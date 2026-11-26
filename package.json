@@ -1,0 +1,9 @@
+{
+  "name": "studentenhuis-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Altijd-aan dashboard en turflijst voor Huize Simba",
+  "dependencies": {
+    "nodemailer": "^6.9.16"
+  }
+}
