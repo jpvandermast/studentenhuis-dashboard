@@ -539,13 +539,16 @@
 
   function updateClockTick() {
     var parts = SD.utils.getAmsterdamParts();
-    var timeEl = document.getElementById('clock-time');
-    var dateEl = document.getElementById('clock-date');
-    var monthEl = document.getElementById('clock-month');
-
-    if (timeEl) timeEl.textContent = parts.hour + ':' + parts.minute;
-    if (dateEl) dateEl.textContent = parts.weekdayName + ' ' + parts.day + ' ' + parts.monthName;
-    if (monthEl) monthEl.textContent = SD.utils.capitalize(parts.monthName) + ' ' + parts.year;
+    if (SD.clockWakeLock && SD.clockWakeLock.renderClock) {
+      SD.clockWakeLock.renderClock();
+    } else {
+      var timeEl = document.getElementById('clock-time');
+      var dateEl = document.getElementById('clock-date');
+      var monthEl = document.getElementById('clock-month');
+      if (timeEl) timeEl.textContent = parts.hour + ':' + parts.minute;
+      if (dateEl) dateEl.textContent = SD.utils.capitalize(parts.weekdayName) + ' ' + parts.day + ' ' + parts.monthName;
+      if (monthEl) monthEl.textContent = SD.utils.capitalize(parts.monthName) + ' ' + parts.year;
+    }
 
     // Automatische maandwissel om 00:00 Nederlandse tijd
     if (lastRenderedMonthKey && parts.monthKey !== lastRenderedMonthKey) {

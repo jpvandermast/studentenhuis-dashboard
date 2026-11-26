@@ -232,12 +232,19 @@ button {
 }
 
 .clock-time {
-  font-size: 48px;
+  font-size: 46px;
   line-height: 1;
   font-weight: 800;
   letter-spacing: -0.03em;
   color: var(--text-primary);
-  margin: 0 0 6px 0;
+  margin: 0 0 8px 0;
+}
+
+.clock-seconds {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-left: 2px;
 }
 
 .clock-date {
