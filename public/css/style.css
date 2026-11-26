@@ -289,47 +289,49 @@ button {
   border-color: rgba(239, 68, 68, 0.42);
 }
 
+.voorraad-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  margin-right: 10px;
+}
+
 .voorraad-name {
   font-size: 15px;
   font-weight: 700;
   color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-right: 8px;
-}
-
-.voorraad-right {
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
+  line-height: 1.25;
 }
 
 .voorraad-badge {
-  font-size: 11px;
+  display: inline-block;
+  font-size: 10px;
   font-weight: 800;
   text-transform: uppercase;
+  letter-spacing: 0.04em;
   padding: 2px 6px;
-  border-radius: 6px;
-  margin-right: 8px;
+  border-radius: 5px;
+  margin-top: 3px;
 }
 
 .voorraad-row.is-low .voorraad-badge {
-  background-color: rgba(245, 158, 11, 0.25);
+  background-color: rgba(245, 158, 11, 0.28);
   color: #FDE68A;
 }
 
 .voorraad-row.is-empty .voorraad-badge {
-  background-color: rgba(239, 68, 68, 0.28);
+  background-color: rgba(239, 68, 68, 0.3);
   color: #FECACA;
 }
 
 .voorraad-count {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 800;
   color: var(--text-primary);
-  min-width: 28px;
+  min-width: 30px;
   text-align: right;
+  flex-shrink: 0;
 }
 
 /* Ruimte voor toekomstige blokken */
@@ -1443,8 +1445,16 @@ button {
     border-bottom: none;
   }
 
+  .modal-dialog.modal-wide {
+    min-height: 86vh;
+  }
+
   .modal-header {
     padding: 14px 16px;
+  }
+
+  .modal-title {
+    font-size: 17px;
   }
 
   .modal-body {
@@ -1452,7 +1462,16 @@ button {
   }
 
   .admin-tabs {
-    padding: 0 12px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 6px 10px 0 10px;
+    overflow-x: visible;
+  }
+
+  .admin-tab {
+    padding: 10px 8px;
+    font-size: 13px;
+    text-align: center;
   }
 
   .form-grid {

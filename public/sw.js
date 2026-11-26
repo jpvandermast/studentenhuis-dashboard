@@ -1,6 +1,6 @@
 /* Service Worker voor Huize Simba — laadt de app ook zonder wifi */
 
-var CACHE_NAME = 'huize-simba-v1';
+var CACHE_NAME = 'huize-simba-v2';
 var APP_SHELL = [
   '/',
   '/index.html',

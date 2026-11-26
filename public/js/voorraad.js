@@ -37,11 +37,11 @@
 
       rowsHtml +=
         '<div class="' + rowCls + '">' +
-          '<span class="voorraad-name">' + SD.utils.escapeHtml(p.naam) + '</span>' +
-          '<div class="voorraad-right">' +
+          '<div class="voorraad-left">' +
+            '<span class="voorraad-name">' + SD.utils.escapeHtml(p.naam) + '</span>' +
             badgeHtml +
-            '<span class="voorraad-count tabular">' + p.voorraad + '</span>' +
           '</div>' +
+          '<span class="voorraad-count tabular">' + p.voorraad + '</span>' +
         '</div>';
     }
 

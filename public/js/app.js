@@ -169,7 +169,7 @@
       bar.className = 'undo-bar has-undo';
       info.innerHTML =
         'Laatste turf: <strong>' + SD.utils.escapeHtml(latest.huisgenoot_naam) + '</strong> · ' +
-        SD.utils.escapeHtml(latest.product_naam) + ' (' + SD.utils.escapeHtml(SD.utils.formatEuro(latest.prijs_centen)) + ')' +
+        SD.utils.escapeHtml(latest.product_naam) + ' (' + SD.utils.escapeHtml(SD.utils.formatEuro(latest.prijs_centen)) + ') ' +
         '<span class="undo-timer tabular" id="undo-countdown">· nog ' + SD.utils.formatCountdown(latest.seconden_over) + '</span>';
       btn.className = 'btn-undo';
       btn.disabled = undoInProgress;
