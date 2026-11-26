@@ -1,0 +1,958 @@
+(function (global) {
+  'use strict';
+
+  var SD = global.SD || {};
+
+  var COLOR_PALETTE = [
+    '#F97316', '#EC4899', '#A855F7', '#3B82F6',
+    '#10B981', '#EAB308', '#06B6D4', '#F43F5E',
+    '#84CC16', '#6366F1', '#14B8A6', '#F59E0B'
+  ];
+
+  var currentSession = null;
+  var isAdminVerified = false;
+  var activeTab = 'producten';
+  var adminCache = {
+    producten: [],
+    huisgenoten: [],
+    turven: [],
+    mutaties: [],
+    maandoverzichten: [],
+    logs: []
+  };
+  var editingProductId = null;
+  var editingHuisgenootId = null;
+  var selectedHuisgenootColor = COLOR_PALETTE[0];
+  var expandedOverzichtId = null;
+
+  function updateAdminCornerButton() {
+    var btn = document.getElementById('btn-open-admin');
+    if (!btn) return;
+    if (isAdminVerified) {
+      btn.classList.add('is-logged-in');
+      btn.textContent = 'Admin (ingelogd)';
+    } else {
+      btn.classList.remove('is-logged-in');
+      btn.textContent = 'Admin';
+    }
+  }
+
+  function verifyExistingSession() {
+    return SD.api
+      .getSession()
+      .then(function (session) {
+        if (!session) {
+          currentSession = null;
+          isAdminVerified = false;
+          updateAdminCornerButton();
+          return false;
+        }
+        return SD.api.checkIsAdmin().then(function (ok) {
+          if (ok) {
+            currentSession = session;
+            isAdminVerified = true;
+          } else {
+            currentSession = null;
+            isAdminVerified = false;
+          }
+          updateAdminCornerButton();
+          return isAdminVerified;
+        });
+      })
+      .catch(function () {
+        currentSession = null;
+        isAdminVerified = false;
+        updateAdminCornerButton();
+        return false;
+      });
+  }
+
+  function openAdmin() {
+    if (!SD.app.isOnline()) {
+      SD.utils.showToast('Admin werkt alleen als er internetverbinding is.', 'error');
+      return;
+    }
+    verifyExistingSession().then(function (ok) {
+      if (ok) {
+        loadAndRenderAdminPanel();
+      } else {
+        renderLoginModal('');
+      }
+    });
+  }
+
+  function renderLoginModal(errorMsg) {
+    var html =
+      '<div class="modal-header">' +
+        '<h2 class="modal-title">Admin inloggen</h2>' +
+        '<button type="button" class="modal-close" id="admin-close-btn">Sluiten</button>' +
+      '</div>' +
+      '<div class="modal-body">' +
+        (errorMsg ? '<div class="form-error">' + SD.utils.escapeHtml(errorMsg) + '</div>' : '') +
+        '<form id="admin-login-form">' +
+          '<div class="form-field">' +
+            '<label class="form-label" for="admin-email">E-mailadres</label>' +
+            '<input class="form-input" id="admin-email" type="email" autocomplete="username" required placeholder="admin@huizesimba.nl">' +
+          '</div>' +
+          '<div class="form-field">' +
+            '<label class="form-label" for="admin-password">Wachtwoord</label>' +
+            '<input class="form-input" id="admin-password" type="password" autocomplete="current-password" required>' +
+          '</div>' +
+          '<button type="submit" class="btn btn-primary" id="admin-login-submit" style="width:100%;margin-top:6px;">Inloggen</button>' +
+        '</form>' +
+        '<p class="form-help" style="margin-top:12px;">Alleen het admin-account van Huize Simba kan producten, prijzen, huisgenoten en maandafsluitingen beheren.</p>' +
+      '</div>';
+
+    SD.app.openModal(html, 'modal-narrow');
+
+    document.getElementById('admin-close-btn').addEventListener('click', SD.app.closeModal);
+    var emailInput = document.getElementById('admin-email');
+    if (emailInput) emailInput.focus();
+
+    document.getElementById('admin-login-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var email = document.getElementById('admin-email').value.trim();
+      var password = document.getElementById('admin-password').value;
+      var submitBtn = document.getElementById('admin-login-submit');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Bezig met inloggen...';
+
+      SD.api
+        .signInAdmin(email, password)
+        .then(function (session) {
+          currentSession = session;
+          isAdminVerified = true;
+          updateAdminCornerButton();
+          loadAndRenderAdminPanel();
+        })
+        .catch(function (err) {
+          renderLoginModal(err.message || 'Inloggen mislukt. Controleer je e-mailadres en wachtwoord.');
+        });
+    });
+  }
+
+  function loadAndRenderAdminPanel() {
+    renderAdminShell('<div style="padding:30px;text-align:center;color:var(--text-secondary);">Admin-gegevens laden...</div>');
+
+    Promise.all([
+      SD.api.adminFetchAllProducten(),
+      SD.api.adminFetchAllHuisgenoten(),
+      SD.api.adminFetchRecentTurven(25),
+      SD.api.adminFetchRecentVoorraadMutaties(15),
+      SD.api.adminFetchMaandoverzichten(),
+      SD.api.adminFetchMaandafsluitingLogs(25)
+    ])
+      .then(function (results) {
+        adminCache.producten = results[0] || [];
+        adminCache.huisgenoten = results[1] || [];
+        adminCache.turven = results[2] || [];
+        adminCache.mutaties = results[3] || [];
+        adminCache.maandoverzichten = results[4] || [];
+        adminCache.logs = results[5] || [];
+        renderCurrentTab();
+      })
+      .catch(function (err) {
+        renderAdminShell('<div class="form-error">Kon admin-gegevens niet laden: ' + SD.utils.escapeHtml(err.message || '') + '</div>');
+      });
+  }
+
+  function renderAdminShell(bodyHtml) {
+    var userEmail = (currentSession && currentSession.user && currentSession.user.email) || '';
+    var tabs = [
+      { id: 'producten', label: 'Producten & prijzen' },
+      { id: 'huisgenoten', label: 'Huisgenoten' },
+      { id: 'correcties', label: 'Correcties & voorraad' },
+      { id: 'maandafsluiting', label: 'Maandafsluiting' }
+    ];
+
+    var tabsHtml = '';
+    for (var i = 0; i < tabs.length; i++) {
+      var t = tabs[i];
+      tabsHtml +=
+        '<button type="button" class="admin-tab' + (activeTab === t.id ? ' is-active' : '') + '"' +
+        ' data-admin-tab="' + t.id + '">' + t.label + '</button>';
+    }
+
+    var html =
+      '<div class="modal-header">' +
+        '<div>' +
+          '<h2 class="modal-title">Admin — Huize Simba</h2>' +
+          (userEmail ? '<div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Ingelogd als ' + SD.utils.escapeHtml(userEmail) + '</div>' : '') +
+        '</div>' +
+        '<div style="display:flex;align-items:center;">' +
+          '<button type="button" class="btn btn-sm" id="admin-logout-btn" style="margin-right:8px;">Uitloggen</button>' +
+          '<button type="button" class="modal-close" id="admin-close-btn">Sluiten</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="admin-tabs" id="admin-tabs">' + tabsHtml + '</div>' +
+      '<div class="modal-body" id="admin-tab-body">' + bodyHtml + '</div>';
+
+    SD.app.openModal(html, 'modal-wide');
+
+    document.getElementById('admin-close-btn').addEventListener('click', SD.app.closeModal);
+    document.getElementById('admin-logout-btn').addEventListener('click', function () {
+      SD.api.signOutAdmin().then(function () {
+        currentSession = null;
+        isAdminVerified = false;
+        updateAdminCornerButton();
+        SD.app.closeModal();
+        SD.utils.showToast('Uitgelogd als admin.', 'info');
+      });
+    });
+
+    document.getElementById('admin-tabs').addEventListener('click', function (e) {
+      var btn = e.target.closest('.admin-tab');
+      if (!btn) return;
+      activeTab = btn.getAttribute('data-admin-tab');
+      editingProductId = null;
+      editingHuisgenootId = null;
+      renderCurrentTab();
+    });
+  }
+
+  function renderCurrentTab() {
+    if (activeTab === 'producten') {
+      renderProductenTab();
+    } else if (activeTab === 'huisgenoten') {
+      renderHuisgenotenTab();
+    } else if (activeTab === 'correcties') {
+      renderCorrectiesTab();
+    } else if (activeTab === 'maandafsluiting') {
+      renderMaandafsluitingTab();
+    }
+  }
+
+  // --- TAB 1: PRODUCTEN & PRIJZEN ---
+
+  function renderProductenTab() {
+    var editing = null;
+    if (editingProductId) {
+      for (var k = 0; k < adminCache.producten.length; k++) {
+        if (adminCache.producten[k].id === editingProductId) {
+          editing = adminCache.producten[k];
+          break;
+        }
+      }
+    }
+
+    var listHtml = '';
+    for (var i = 0; i < adminCache.producten.length; i++) {
+      var p = adminCache.producten[i];
+      listHtml +=
+        '<div class="admin-list-item' + (p.actief ? '' : ' is-inactive') + '">' +
+          '<div class="admin-item-main">' +
+            '<div>' +
+              '<div class="admin-item-title">' +
+                SD.utils.escapeHtml(p.naam) +
+                (p.is_standaard ? '<span class="tag tag-orange">Standaard</span>' : '') +
+                (!p.actief ? '<span class="tag tag-muted">Inactief</span>' : '') +
+              '</div>' +
+              '<div class="admin-item-meta tabular">' +
+                'Prijs: <strong>' + SD.utils.escapeHtml(SD.utils.formatEuro(p.prijs_centen)) + '</strong>' +
+                ' · Voorraad: <strong>' + p.voorraad + '</strong>' +
+                ' · Waarschuwing &le; ' + p.lage_voorraad_drempel +
+                ' · Krat/verpakking: +' + p.standaard_verpakking +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="admin-item-actions">' +
+            '<button type="button" class="btn btn-sm" data-edit-product="' + SD.utils.escapeHtml(p.id) + '">Bewerken</button>' +
+            (!p.is_standaard && p.actief
+              ? '<button type="button" class="btn btn-sm" data-default-product="' + SD.utils.escapeHtml(p.id) + '">Maak standaard</button>'
+              : '') +
+          '</div>' +
+        '</div>';
+    }
+
+    var nextOrder = adminCache.producten.length + 1;
+    var formTitle = editing ? 'Product bewerken: ' + editing.naam : 'Nieuw product toevoegen';
+
+    var bodyHtml =
+      '<div class="admin-card">' +
+        '<h3 class="admin-section-title">' + SD.utils.escapeHtml(formTitle) + '</h3>' +
+        '<p class="form-help" style="margin:0 0 12px 0;">Een nieuwe prijs geldt alleen voor nieuwe turven. Eerdere turven bewaren altijd de prijs van dat moment.</p>' +
+        '<form id="admin-product-form">' +
+          '<div class="form-grid">' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="prod-naam">Naam</label>' +
+              '<input class="form-input" id="prod-naam" type="text" required maxlength="60" value="' + SD.utils.escapeHtml(editing ? editing.naam : '') + '" placeholder="Bijv. Radler">' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="prod-prijs">Prijs in euro</label>' +
+              '<input class="form-input tabular" id="prod-prijs" type="text" inputmode="decimal" required value="' + SD.utils.escapeHtml(editing ? SD.utils.formatCentenInput(editing.prijs_centen) : '') + '" placeholder="Bijv. 0,52">' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="prod-drempel">Waarschuwing bij voorraad &le;</label>' +
+              '<input class="form-input tabular" id="prod-drempel" type="number" min="0" max="500" required value="' + (editing ? editing.lage_voorraad_drempel : 12) + '">' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="prod-verpakking">Standaard verpakking (snelle knop)</label>' +
+              '<input class="form-input tabular" id="prod-verpakking" type="number" min="1" max="500" required value="' + (editing ? editing.standaard_verpakking : 24) + '">' +
+            '</div>' +
+            (!editing
+              ? '<div class="form-field">' +
+                  '<label class="form-label" for="prod-voorraad">Beginvoorraad</label>' +
+                  '<input class="form-input tabular" id="prod-voorraad" type="number" min="0" max="10000" value="0">' +
+                '</div>'
+              : '') +
+            '<div class="form-field">' +
+              '<label class="form-label" for="prod-volgorde">Volgorde</label>' +
+              '<input class="form-input tabular" id="prod-volgorde" type="number" min="1" max="99" required value="' + (editing ? editing.volgorde : nextOrder) + '">' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="prod-actief">Status</label>' +
+              '<select class="form-select" id="prod-actief">' +
+                '<option value="true"' + (!editing || editing.actief ? ' selected' : '') + '>Actief (zichtbaar op tablet)</option>' +
+                '<option value="false"' + (editing && !editing.actief ? ' selected' : '') + '>Inactief (verborgen)</option>' +
+              '</select>' +
+            '</div>' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;margin-top:14px;">' +
+            '<button type="submit" class="btn btn-primary" style="margin-right:8px;">' + (editing ? 'Wijzigingen opslaan' : 'Product toevoegen') + '</button>' +
+            (editing ? '<button type="button" class="btn" id="prod-cancel-edit">Annuleren</button>' : '') +
+          '</div>' +
+        '</form>' +
+      '</div>' +
+      '<h3 class="admin-section-title">Bestaande producten</h3>' +
+      (listHtml || '<p style="color:var(--text-muted);">Nog geen producten.</p>');
+
+    renderAdminShell(bodyHtml);
+
+    var cancelBtn = document.getElementById('prod-cancel-edit');
+    if (cancelBtn) {
+      cancelBtn.addEventListener('click', function () {
+        editingProductId = null;
+        renderProductenTab();
+      });
+    }
+
+    document.getElementById('admin-product-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var naam = document.getElementById('prod-naam').value.trim();
+      var prijsCenten = SD.utils.parseEuroToCenten(document.getElementById('prod-prijs').value);
+      var drempel = parseInt(document.getElementById('prod-drempel').value, 10);
+      var verpakking = parseInt(document.getElementById('prod-verpakking').value, 10);
+      var volgorde = parseInt(document.getElementById('prod-volgorde').value, 10);
+      var actief = document.getElementById('prod-actief').value === 'true';
+      var voorraadEl = document.getElementById('prod-voorraad');
+      var voorraad = voorraadEl ? parseInt(voorraadEl.value, 10) : 0;
+
+      if (!naam) {
+        SD.utils.showToast('Vul een productnaam in.', 'error');
+        return;
+      }
+      if (prijsCenten === null || prijsCenten < 0) {
+        SD.utils.showToast('Vul een geldige prijs in (bijv. 0,52).', 'error');
+        return;
+      }
+
+      SD.api
+        .adminSaveProduct({
+          id: editing ? editing.id : null,
+          naam: naam,
+          prijs_centen: prijsCenten,
+          lage_voorraad_drempel: isNaN(drempel) ? 12 : drempel,
+          standaard_verpakking: isNaN(verpakking) ? 24 : verpakking,
+          volgorde: isNaN(volgorde) ? nextOrder : volgorde,
+          actief: actief,
+          voorraad: isNaN(voorraad) ? 0 : voorraad
+        })
+        .then(function () {
+          editingProductId = null;
+          SD.utils.showToast('Product opgeslagen.', 'success');
+          SD.app.refreshState(true);
+          loadAndRenderAdminPanel();
+        })
+        .catch(function (err) {
+          SD.utils.showToast(err.message || 'Opslaan mislukt.', 'error');
+        });
+    });
+
+    var bodyEl = document.getElementById('admin-tab-body');
+    bodyEl.addEventListener('click', function (e) {
+      var editBtn = e.target.closest('[data-edit-product]');
+      if (editBtn) {
+        editingProductId = editBtn.getAttribute('data-edit-product');
+        renderProductenTab();
+        return;
+      }
+      var defBtn = e.target.closest('[data-default-product]');
+      if (defBtn) {
+        var pid = defBtn.getAttribute('data-default-product');
+        SD.api
+          .adminSetDefaultProduct(pid)
+          .then(function () {
+            SD.utils.showToast('Standaardproduct aangepast.', 'success');
+            SD.app.refreshState(true);
+            loadAndRenderAdminPanel();
+          })
+          .catch(function (err) {
+            SD.utils.showToast(err.message || 'Kon standaardproduct niet wijzigen.', 'error');
+          });
+      }
+    });
+  }
+
+  // --- TAB 2: HUISGENOTEN ---
+
+  function renderHuisgenotenTab() {
+    var editing = null;
+    if (editingHuisgenootId) {
+      for (var k = 0; k < adminCache.huisgenoten.length; k++) {
+        if (adminCache.huisgenoten[k].id === editingHuisgenootId) {
+          editing = adminCache.huisgenoten[k];
+          break;
+        }
+      }
+    }
+    selectedHuisgenootColor = editing ? editing.kleur : selectedHuisgenootColor;
+
+    var chipsHtml = '';
+    for (var c = 0; c < COLOR_PALETTE.length; c++) {
+      var col = COLOR_PALETTE[c];
+      chipsHtml +=
+        '<button type="button" class="color-chip' + (selectedHuisgenootColor.toUpperCase() === col.toUpperCase() ? ' is-selected' : '') + '"' +
+        ' data-pick-color="' + col + '" style="background-color:' + col + ';" aria-label="Kleur ' + col + '"></button>';
+    }
+
+    var listHtml = '';
+    for (var i = 0; i < adminCache.huisgenoten.length; i++) {
+      var h = adminCache.huisgenoten[i];
+      listHtml +=
+        '<div class="admin-list-item' + (h.actief ? '' : ' is-inactive') + '">' +
+          '<div class="admin-item-main">' +
+            '<span class="color-swatch" style="background-color:' + SD.utils.escapeHtml(h.kleur) + ';"></span>' +
+            '<div>' +
+              '<div class="admin-item-title">' +
+                SD.utils.escapeHtml(h.naam) +
+                (!h.actief ? '<span class="tag tag-muted">Inactief</span>' : '') +
+              '</div>' +
+              '<div class="admin-item-meta">Plek #' + h.volgorde + ' · Kleur ' + SD.utils.escapeHtml(h.kleur) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="admin-item-actions">' +
+            '<button type="button" class="btn btn-sm" data-edit-hg="' + SD.utils.escapeHtml(h.id) + '">Bewerken</button>' +
+          '</div>' +
+        '</div>';
+    }
+
+    var nextOrder = adminCache.huisgenoten.length + 1;
+    var formTitle = editing ? 'Huisgenoot bewerken: ' + editing.naam : 'Nieuwe huisgenoot toevoegen';
+
+    var bodyHtml =
+      '<div class="admin-card">' +
+        '<h3 class="admin-section-title">' + SD.utils.escapeHtml(formTitle) + '</h3>' +
+        '<form id="admin-hg-form">' +
+          '<div class="form-grid">' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="hg-naam">Naam</label>' +
+              '<input class="form-input" id="hg-naam" type="text" required maxlength="60" value="' + SD.utils.escapeHtml(editing ? editing.naam : '') + '" placeholder="Voornaam">' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="hg-volgorde">Volgorde op scherm</label>' +
+              '<input class="form-input tabular" id="hg-volgorde" type="number" min="1" max="99" required value="' + (editing ? editing.volgorde : nextOrder) + '">' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="hg-actief">Status</label>' +
+              '<select class="form-select" id="hg-actief">' +
+                '<option value="true"' + (!editing || editing.actief ? ' selected' : '') + '>Actief (tegel zichtbaar)</option>' +
+                '<option value="false"' + (editing && !editing.actief ? ' selected' : '') + '>Inactief (verhuisd / verborgen)</option>' +
+              '</select>' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="hg-kleur-hex">Tegelkleur</label>' +
+              '<input class="form-input" id="hg-kleur-hex" type="text" pattern="^#[0-9A-Fa-f]{6}$" required value="' + SD.utils.escapeHtml(selectedHuisgenootColor) + '">' +
+            '</div>' +
+            '<div class="form-field form-field-full">' +
+              '<span class="form-label">Kies een kleur</span>' +
+              '<div class="color-picker-row" id="hg-color-chips">' + chipsHtml + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;margin-top:10px;">' +
+            '<button type="submit" class="btn btn-primary" style="margin-right:8px;">' + (editing ? 'Wijzigingen opslaan' : 'Huisgenoot toevoegen') + '</button>' +
+            (editing ? '<button type="button" class="btn" id="hg-cancel-edit">Annuleren</button>' : '') +
+          '</div>' +
+        '</form>' +
+      '</div>' +
+      '<h3 class="admin-section-title">Alle huisgenoten (' + adminCache.huisgenoten.length + ')</h3>' +
+      listHtml;
+
+    renderAdminShell(bodyHtml);
+
+    var cancelBtn = document.getElementById('hg-cancel-edit');
+    if (cancelBtn) {
+      cancelBtn.addEventListener('click', function () {
+        editingHuisgenootId = null;
+        renderHuisgenotenTab();
+      });
+    }
+
+    document.getElementById('hg-color-chips').addEventListener('click', function (e) {
+      var chip = e.target.closest('[data-pick-color]');
+      if (!chip) return;
+      selectedHuisgenootColor = chip.getAttribute('data-pick-color');
+      document.getElementById('hg-kleur-hex').value = selectedHuisgenootColor;
+      var allChips = document.querySelectorAll('#hg-color-chips .color-chip');
+      for (var j = 0; j < allChips.length; j++) {
+        allChips[j].classList.toggle('is-selected', allChips[j] === chip);
+      }
+    });
+
+    document.getElementById('admin-hg-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var naam = document.getElementById('hg-naam').value.trim();
+      var volgorde = parseInt(document.getElementById('hg-volgorde').value, 10);
+      var actief = document.getElementById('hg-actief').value === 'true';
+      var kleur = document.getElementById('hg-kleur-hex').value.trim();
+
+      if (!naam) {
+        SD.utils.showToast('Vul een naam in.', 'error');
+        return;
+      }
+      if (!/^#[0-9A-Fa-f]{6}$/.test(kleur)) {
+        SD.utils.showToast('Gebruik een geldige kleurcode zoals #F97316.', 'error');
+        return;
+      }
+
+      SD.api
+        .adminSaveHuisgenoot({
+          id: editing ? editing.id : null,
+          naam: naam,
+          kleur: kleur,
+          volgorde: isNaN(volgorde) ? nextOrder : volgorde,
+          actief: actief
+        })
+        .then(function () {
+          editingHuisgenootId = null;
+          SD.utils.showToast('Huisgenoot opgeslagen.', 'success');
+          SD.app.refreshState(true);
+          loadAndRenderAdminPanel();
+        })
+        .catch(function (err) {
+          SD.utils.showToast(err.message || 'Opslaan mislukt.', 'error');
+        });
+    });
+
+    document.getElementById('admin-tab-body').addEventListener('click', function (e) {
+      var editBtn = e.target.closest('[data-edit-hg]');
+      if (editBtn) {
+        editingHuisgenootId = editBtn.getAttribute('data-edit-hg');
+        renderHuisgenotenTab();
+      }
+    });
+  }
+
+  // --- TAB 3: CORRECTIES & VOORRAAD ---
+
+  function renderCorrectiesTab() {
+    var hgOptions = '';
+    for (var i = 0; i < adminCache.huisgenoten.length; i++) {
+      var h = adminCache.huisgenoten[i];
+      hgOptions += '<option value="' + SD.utils.escapeHtml(h.id) + '">' + SD.utils.escapeHtml(h.naam) + (h.actief ? '' : ' (inactief)') + '</option>';
+    }
+
+    var prodOptions = '';
+    for (var j = 0; j < adminCache.producten.length; j++) {
+      var p = adminCache.producten[j];
+      prodOptions += '<option value="' + SD.utils.escapeHtml(p.id) + '">' + SD.utils.escapeHtml(p.naam) + ' (nu ' + p.voorraad + ' op voorraad · ' + SD.utils.escapeHtml(SD.utils.formatEuro(p.prijs_centen)) + ')</option>';
+    }
+
+    var turvenHtml = '';
+    for (var t = 0; t < adminCache.turven.length; t++) {
+      var tr = adminCache.turven[t];
+      var hNaam = tr.sd_huisgenoten ? tr.sd_huisgenoten.naam : 'Onbekend';
+      var pNaam = tr.sd_producten ? tr.sd_producten.naam : 'Onbekend';
+      var undone = !!tr.ongedaan_op;
+      var sign = tr.aantal > 0 ? '+' : '';
+      turvenHtml +=
+        '<div class="admin-list-item' + (undone ? ' is-inactive' : '') + '">' +
+          '<div class="admin-item-main">' +
+            '<div>' +
+              '<div class="admin-item-title">' +
+                SD.utils.escapeHtml(hNaam) + ' · ' + sign + tr.aantal + '× ' + SD.utils.escapeHtml(pNaam) +
+                ' (' + SD.utils.escapeHtml(SD.utils.formatEuro(tr.aantal * tr.prijs_centen)) + ')' +
+                (undone ? '<span class="tag tag-muted">Ongedaan</span>' : '') +
+                (tr.bron === 'admin_correctie' ? '<span class="tag tag-amber">Correctie</span>' : '') +
+                (tr.bron === 'offline' ? '<span class="tag tag-orange">Offline sync</span>' : '') +
+              '</div>' +
+              '<div class="admin-item-meta">' +
+                SD.utils.escapeHtml(SD.utils.formatDutchDateTime(tr.created_at)) +
+                (tr.notitie ? ' · ' + SD.utils.escapeHtml(tr.notitie) : '') +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          (!undone
+            ? '<div class="admin-item-actions"><button type="button" class="btn btn-sm btn-danger" data-admin-undo="' + SD.utils.escapeHtml(tr.id) + '">Ongedaan maken</button></div>'
+            : '') +
+        '</div>';
+    }
+
+    var mutatiesHtml = '';
+    for (var m = 0; m < adminCache.mutaties.length; m++) {
+      var mu = adminCache.mutaties[m];
+      var mpNaam = mu.sd_producten ? mu.sd_producten.naam : 'Product';
+      var mSign = mu.aantal_delta > 0 ? '+' : '';
+      mutatiesHtml +=
+        '<div class="admin-list-item">' +
+          '<div class="admin-item-main">' +
+            '<div>' +
+              '<div class="admin-item-title tabular">' +
+                SD.utils.escapeHtml(mpNaam) + ': ' + mSign + mu.aantal_delta + ' (nieuw: ' + mu.nieuwe_voorraad + ')' +
+                '<span class="tag ' + (mu.bron === 'admin' ? 'tag-amber' : 'tag-green') + '">' + SD.utils.escapeHtml(mu.bron) + '</span>' +
+              '</div>' +
+              '<div class="admin-item-meta">' +
+                SD.utils.escapeHtml(SD.utils.formatDutchDateTime(mu.created_at)) +
+                (mu.notitie ? ' · ' + SD.utils.escapeHtml(mu.notitie) : '') +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+    }
+
+    var bodyHtml =
+      '<div class="admin-card">' +
+        '<h3 class="admin-section-title">Turf-correctie uitvoeren</h3>' +
+        '<p class="form-help" style="margin:0 0 12px 0;">Gebruik een negatief getal (bijv. -2) om teveel geturfde drankjes af te trekken, of een positief getal om bij te boeken.</p>' +
+        '<form id="admin-correctie-form">' +
+          '<div class="form-grid">' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="corr-hg">Huisgenoot</label>' +
+              '<select class="form-select" id="corr-hg">' + hgOptions + '</select>' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="corr-prod">Product</label>' +
+              '<select class="form-select" id="corr-prod">' + prodOptions + '</select>' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="corr-aantal">Aantal (+ of -)</label>' +
+              '<input class="form-input tabular" id="corr-aantal" type="number" required value="-1" min="-200" max="200">' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="corr-notitie">Reden (optioneel)</label>' +
+              '<input class="form-input" id="corr-notitie" type="text" placeholder="Bijv. per ongeluk te vaak getikt">' +
+            '</div>' +
+          '</div>' +
+          '<label style="display:flex;align-items:center;margin-top:12px;font-size:14px;color:var(--text-secondary);">' +
+            '<input type="checkbox" id="corr-voorraad" style="margin-right:8px;width:18px;height:18px;">' +
+            'Voorraad ook mee aanpassen' +
+          '</label>' +
+          '<button type="submit" class="btn btn-primary" style="margin-top:12px;">Correctie toepassen</button>' +
+        '</form>' +
+      '</div>' +
+
+      '<div class="admin-card">' +
+        '<h3 class="admin-section-title">Exacte voorraad instellen (na tellen)</h3>' +
+        '<form id="admin-set-voorraad-form">' +
+          '<div class="form-grid">' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="sv-prod">Product</label>' +
+              '<select class="form-select" id="sv-prod">' + prodOptions + '</select>' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="sv-aantal">Getelde totale voorraad</label>' +
+              '<input class="form-input tabular" id="sv-aantal" type="number" min="0" max="10000" required placeholder="Bijv. 36">' +
+            '</div>' +
+            '<div class="form-field form-field-full">' +
+              '<label class="form-label" for="sv-notitie">Notitie (optioneel)</label>' +
+              '<input class="form-input" id="sv-notitie" type="text" placeholder="Bijv. Kratjes geteld in de gang">' +
+            '</div>' +
+          '</div>' +
+          '<button type="submit" class="btn btn-primary" style="margin-top:12px;">Voorraad opslaan</button>' +
+        '</form>' +
+      '</div>' +
+
+      '<h3 class="admin-section-title">Laatste 25 turven (ook na 10 min ongedaan te maken)</h3>' +
+      (turvenHtml || '<p style="color:var(--text-muted);">Nog geen turven.</p>') +
+
+      '<h3 class="admin-section-title" style="margin-top:18px;">Laatste voorraadwijzigingen</h3>' +
+      (mutatiesHtml || '<p style="color:var(--text-muted);">Nog geen voorraadwijzigingen.</p>');
+
+    renderAdminShell(bodyHtml);
+
+    document.getElementById('admin-correctie-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var hgId = document.getElementById('corr-hg').value;
+      var prodId = document.getElementById('corr-prod').value;
+      var aantal = parseInt(document.getElementById('corr-aantal').value, 10);
+      var notitie = document.getElementById('corr-notitie').value.trim();
+      var pasVoorraad = document.getElementById('corr-voorraad').checked;
+
+      if (isNaN(aantal) || aantal === 0) {
+        SD.utils.showToast('Vul een getal ongelijk aan 0 in.', 'error');
+        return;
+      }
+
+      SD.api
+        .adminCorrectieTurf(hgId, prodId, aantal, notitie, pasVoorraad)
+        .then(function () {
+          SD.utils.showToast('Correctie opgeslagen.', 'success');
+          SD.app.refreshState(true);
+          loadAndRenderAdminPanel();
+        })
+        .catch(function (err) {
+          SD.utils.showToast(err.message || 'Correctie mislukt.', 'error');
+        });
+    });
+
+    document.getElementById('admin-set-voorraad-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var prodId = document.getElementById('sv-prod').value;
+      var aantal = parseInt(document.getElementById('sv-aantal').value, 10);
+      var notitie = document.getElementById('sv-notitie').value.trim();
+
+      if (isNaN(aantal) || aantal < 0) {
+        SD.utils.showToast('Vul een geldig aantal (0 of hoger) in.', 'error');
+        return;
+      }
+
+      SD.api
+        .adminSetVoorraad(prodId, aantal, notitie)
+        .then(function () {
+          SD.utils.showToast('Voorraad bijgewerkt naar ' + aantal + '.', 'success');
+          SD.app.refreshState(true);
+          loadAndRenderAdminPanel();
+        })
+        .catch(function (err) {
+          SD.utils.showToast(err.message || 'Kon voorraad niet opslaan.', 'error');
+        });
+    });
+
+    document.getElementById('admin-tab-body').addEventListener('click', function (e) {
+      var undoBtn = e.target.closest('[data-admin-undo]');
+      if (!undoBtn) return;
+      var tid = undoBtn.getAttribute('data-admin-undo');
+      undoBtn.disabled = true;
+      SD.api
+        .adminUndoTurf(tid)
+        .then(function () {
+          SD.utils.showToast('Turf ongedaan gemaakt.', 'success');
+          SD.app.refreshState(true);
+          loadAndRenderAdminPanel();
+        })
+        .catch(function (err) {
+          undoBtn.disabled = false;
+          SD.utils.showToast(err.message || 'Ongedaan maken mislukt.', 'error');
+        });
+    });
+  }
+
+  // --- TAB 4: MAANDAFSLUITING ---
+
+  function statusTag(status, labelPrefix) {
+    var cls = 'tag-muted';
+    var txt = status || 'onbekend';
+    if (status === 'sent' || status === 'synced' || status === 'success') {
+      cls = 'tag-green';
+      txt = status === 'sent' ? 'verstuurd' : (status === 'synced' ? 'bijgewerkt' : 'gelukt');
+    } else if (status === 'failed') {
+      cls = 'tag-red';
+      txt = 'mislukt';
+    } else if (status === 'partial' || status === 'pending' || status === 'skipped') {
+      cls = 'tag-amber';
+      txt = status === 'skipped' ? 'niet ingesteld' : (status === 'pending' ? 'wachtend' : 'gedeeltelijk');
+    } else if (status === 'already_closed') {
+      cls = 'tag-muted';
+      txt = 'al afgesloten';
+    }
+    return '<span class="tag ' + cls + '">' + SD.utils.escapeHtml((labelPrefix ? labelPrefix + ': ' : '') + txt) + '</span>';
+  }
+
+  function renderMaandafsluitingTab() {
+    var nowParts = SD.utils.getAmsterdamParts();
+    var prevYear = nowParts.month === 1 ? nowParts.year - 1 : nowParts.year;
+    var prevMonth = nowParts.month === 1 ? 12 : nowParts.month - 1;
+
+    var monthOptions = '';
+    for (var offset = 0; offset < 6; offset++) {
+      var m = nowParts.month - offset;
+      var y = nowParts.year;
+      while (m <= 0) {
+        m += 12;
+        y -= 1;
+      }
+      var isPrev = (y === prevYear && m === prevMonth);
+      var label = SD.utils.capitalize(SD.utils.DUTCH_MONTHS[m - 1]) + ' ' + y + (offset === 0 ? ' (lopende maand)' : (isPrev ? ' (vorige maand)' : ''));
+      monthOptions += '<option value="' + y + '-' + m + '"' + (isPrev ? ' selected' : '') + '>' + SD.utils.escapeHtml(label) + '</option>';
+    }
+
+    var overzichtenHtml = '';
+    for (var i = 0; i < adminCache.maandoverzichten.length; i++) {
+      var ov = adminCache.maandoverzichten[i];
+      var mNaam = SD.utils.capitalize(SD.utils.DUTCH_MONTHS[ov.maand - 1] || '') + ' ' + ov.jaar;
+      var isExp = expandedOverzichtId === ov.id;
+      overzichtenHtml +=
+        '<div class="admin-card">' +
+          '<div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;">' +
+            '<div style="margin-bottom:8px;">' +
+              '<div class="admin-item-title">' +
+                SD.utils.escapeHtml(mNaam) + ' · ' + SD.utils.escapeHtml(SD.utils.formatEuro(ov.totaal_centen)) +
+                ' (' + ov.totaal_aantal + ' stuks)' +
+              '</div>' +
+              '<div class="admin-item-meta" style="margin-top:4px;">' +
+                'Afgesloten op ' + SD.utils.escapeHtml(SD.utils.formatDutchDateTime(ov.afgesloten_op)) +
+                ' ' + statusTag(ov.mail_status, 'Mail') +
+                ' ' + statusTag(ov.sheet_status, 'Sheet') +
+              '</div>' +
+              (ov.mail_fout ? '<div style="font-size:12px;color:#FCA5A5;margin-top:4px;">Mail-fout: ' + SD.utils.escapeHtml(ov.mail_fout) + '</div>' : '') +
+              (ov.sheet_fout ? '<div style="font-size:12px;color:#FCA5A5;margin-top:4px;">Sheet-fout: ' + SD.utils.escapeHtml(ov.sheet_fout) + '</div>' : '') +
+            '</div>' +
+            '<div class="admin-item-actions">' +
+              '<button type="button" class="btn btn-sm" data-resend-mail="' + ov.jaar + '-' + ov.maand + '">Mail opnieuw versturen</button>' +
+              '<button type="button" class="btn btn-sm" data-resync-sheet="' + ov.jaar + '-' + ov.maand + '">Sheet opnieuw bijwerken</button>' +
+              '<button type="button" class="btn btn-sm" data-toggle-preview="' + SD.utils.escapeHtml(ov.id) + '">' + (isExp ? 'Verberg tekst' : 'Bekijk tekst') + '</button>' +
+            '</div>' +
+          '</div>' +
+          (isExp
+            ? '<div style="margin-top:10px;">' +
+                '<div class="form-label">Wie Betaalt Wat-overzicht</div>' +
+                '<pre class="pre-box">' + SD.utils.escapeHtml(ov.wbw_tekst || '') + '</pre>' +
+                '<div class="form-label" style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;">' +
+                  '<span>Groepsapp-bericht</span>' +
+                  '<button type="button" class="btn btn-sm" data-copy-wa="' + SD.utils.escapeHtml(ov.id) + '">Kopieer bericht</button>' +
+                '</div>' +
+                '<pre class="pre-box">' + SD.utils.escapeHtml(ov.groepsapp_tekst || '') + '</pre>' +
+              '</div>'
+            : '') +
+        '</div>';
+    }
+
+    var logsHtml = '';
+    for (var l = 0; l < adminCache.logs.length; l++) {
+      var lg = adminCache.logs[l];
+      logsHtml +=
+        '<div class="admin-list-item">' +
+          '<div class="admin-item-main">' +
+            '<div>' +
+              '<div class="admin-item-title">' +
+                SD.utils.escapeHtml(lg.maand_sleutel) + ' · ' + SD.utils.escapeHtml(lg.actie) +
+                statusTag(lg.status, '') +
+              '</div>' +
+              '<div class="admin-item-meta">' +
+                SD.utils.escapeHtml(SD.utils.formatDutchDateTime(lg.created_at)) +
+                (lg.details ? ' — ' + SD.utils.escapeHtml(lg.details) : '') +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+    }
+
+    var bodyHtml =
+      '<div class="admin-card">' +
+        '<h3 class="admin-section-title">Handmatige maandafsluiting starten</h3>' +
+        '<p class="form-help" style="margin:0 0 12px 0;">Op de 1e van elke maand draait dit automatisch via Vercel Cron. Een maand wordt nooit twee keer afgesloten. Hier kun je een afsluiting ook handmatig starten of testen.</p>' +
+        '<div id="mc-status-box"></div>' +
+        '<form id="admin-close-month-form">' +
+          '<div class="form-grid">' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="mc-month-select">Kies maand</label>' +
+              '<select class="form-select" id="mc-month-select">' + monthOptions + '</select>' +
+            '</div>' +
+            '<div class="form-field" style="justify-content:flex-end;">' +
+              '<button type="submit" class="btn btn-primary" id="mc-submit-btn">Maand afsluiten &amp; versturen</button>' +
+            '</div>' +
+          '</div>' +
+        '</form>' +
+      '</div>' +
+
+      '<h3 class="admin-section-title">Afgesloten maanden</h3>' +
+      (overzichtenHtml || '<p style="color:var(--text-muted);">Nog geen maanden afgesloten.</p>') +
+
+      '<h3 class="admin-section-title" style="margin-top:18px;">Logboek maandafsluiting</h3>' +
+      (logsHtml || '<p style="color:var(--text-muted);">Nog geen logregels.</p>');
+
+    renderAdminShell(bodyHtml);
+
+    function runMonthlyAction(action, year, month, btnEl) {
+      var origText = btnEl ? btnEl.textContent : '';
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = 'Bezig...';
+      }
+      var statusBox = document.getElementById('mc-status-box');
+      if (statusBox) statusBox.innerHTML = '';
+
+      SD.api
+        .adminTriggerMonthlyClose(action, year, month)
+        .then(function (res) {
+          SD.utils.showToast(res.message || 'Actie uitgevoerd.', res.status === 'failed' ? 'error' : 'success');
+          loadAndRenderAdminPanel();
+        })
+        .catch(function (err) {
+          if (btnEl) {
+            btnEl.disabled = false;
+            btnEl.textContent = origText;
+          }
+          if (statusBox) {
+            statusBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Mislukt.') + '</div>';
+          }
+          SD.utils.showToast(err.message || 'Actie mislukt.', 'error');
+        });
+    }
+
+    document.getElementById('admin-close-month-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var val = document.getElementById('mc-month-select').value.split('-');
+      var y = parseInt(val[0], 10);
+      var m = parseInt(val[1], 10);
+      runMonthlyAction('manual_close', y, m, document.getElementById('mc-submit-btn'));
+    });
+
+    document.getElementById('admin-tab-body').addEventListener('click', function (e) {
+      var mailBtn = e.target.closest('[data-resend-mail]');
+      if (mailBtn) {
+        var mp = mailBtn.getAttribute('data-resend-mail').split('-');
+        runMonthlyAction('resend_mail', parseInt(mp[0], 10), parseInt(mp[1], 10), mailBtn);
+        return;
+      }
+      var sheetBtn = e.target.closest('[data-resync-sheet]');
+      if (sheetBtn) {
+        var sp = sheetBtn.getAttribute('data-resync-sheet').split('-');
+        runMonthlyAction('resync_sheet', parseInt(sp[0], 10), parseInt(sp[1], 10), sheetBtn);
+        return;
+      }
+      var prevBtn = e.target.closest('[data-toggle-preview]');
+      if (prevBtn) {
+        var oid = prevBtn.getAttribute('data-toggle-preview');
+        expandedOverzichtId = expandedOverzichtId === oid ? null : oid;
+        renderMaandafsluitingTab();
+        return;
+      }
+      var copyBtn = e.target.closest('[data-copy-wa]');
+      if (copyBtn) {
+        var cid = copyBtn.getAttribute('data-copy-wa');
+        for (var q = 0; q < adminCache.maandoverzichten.length; q++) {
+          if (adminCache.maandoverzichten[q].id === cid) {
+            var txt = adminCache.maandoverzichten[q].groepsapp_tekst || '';
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(txt).then(function () {
+                SD.utils.showToast('Groepsapp-bericht gekopieerd!', 'success');
+              });
+            }
+            break;
+          }
+        }
+      }
+    });
+  }
+
+  function initAdmin() {
+    var btn = document.getElementById('btn-open-admin');
+    if (btn) {
+      btn.addEventListener('click', openAdmin);
+    }
+    verifyExistingSession();
+  }
+
+  SD.admin = {
+    open: openAdmin,
+    verifyExistingSession: verifyExistingSession
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAdmin);
+  } else {
+    initAdmin();
+  }
+
+  global.SD = SD;
+})(window);
