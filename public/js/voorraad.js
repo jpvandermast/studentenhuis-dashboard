@@ -58,7 +58,7 @@
       alertNote +
       '<div class="voorraad-list">' + rowsHtml + '</div>' +
       '<button type="button" class="btn-sidebar-action btn-sidebar-primary" id="btn-open-voorraad">' +
-        '+ Voorraad aanvullen' +
+        'Voorraad aanvullen' +
       '</button>';
 
     var openBtn = document.getElementById('btn-open-voorraad');
@@ -221,7 +221,7 @@
     var html =
       '<div class="modal-header">' +
         '<h2 class="modal-title">Voorraad aanvullen</h2>' +
-        '<button type="button" class="modal-close" id="voorraad-close-btn">Klaar</button>' +
+        '<button type="button" class="modal-close" id="voorraad-close-btn">Sluiten</button>' +
       '</div>' +
       '<div class="modal-body">' +
         '<p class="form-help" style="margin:0 0 12px 0;">Nieuwe krat of tray gehaald? Kies het product en tik op het aantal. Dit telt op bij de totale voorraad (geen login nodig).</p>' +
@@ -229,16 +229,16 @@
         '<div class="admin-card" style="display:flex;align-items:center;justify-content:space-between;">' +
           '<div>' +
             '<div style="font-size:13px;color:var(--text-secondary);">Huidige totale voorraad</div>' +
-            '<div style="font-size:20px;font-weight:800;">' + SD.utils.escapeHtml(selected.naam) + ' ' + statusMsg + '</div>' +
+            '<div style="font-size:20px;font-weight:700;">' + SD.utils.escapeHtml(selected.naam) + ' ' + statusMsg + '</div>' +
           '</div>' +
-          '<div class="tabular" style="font-size:38px;font-weight:900;color:var(--orange-bright);">' + selected.voorraad + '</div>' +
+          '<div class="tabular" style="font-family:var(--font-display);font-size:38px;font-weight:700;color:var(--accent-hover);">' + selected.voorraad + '</div>' +
         '</div>' +
         '<div class="voorraad-quick-grid" id="voorraad-quick-grid">' + quickHtml + '</div>' +
         '<form id="voorraad-custom-form" class="admin-card">' +
           '<label class="form-label" for="voorraad-custom-input">Of voeg een eigen aantal toe</label>' +
           '<div style="display:flex;align-items:center;">' +
-            '<input class="form-input tabular" id="voorraad-custom-input" type="number" min="1" max="500" placeholder="Bijv. 18" style="margin-right:10px;">' +
-            '<button type="submit" class="btn btn-primary" style="white-space:nowrap;">+ Toevoegen</button>' +
+            '<input class="form-input tabular" id="voorraad-custom-input" type="number" min="1" max="500" placeholder="Aantal" style="margin-right:10px;">' +
+            '<button type="submit" class="btn btn-primary" style="white-space:nowrap;">Aantal toevoegen</button>' +
           '</div>' +
         '</form>' +
       '</div>';

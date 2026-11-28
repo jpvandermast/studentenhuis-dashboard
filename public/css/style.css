@@ -1,40 +1,104 @@
 /* ============================================================================
-   Huize Simba — studentenhuis-dashboard
-   Donker thema met oranje accent, geoptimaliseerd voor liggende tablet
-   (1280x800, 1024x768), telefoon (390x844 voor admin) en MacBook.
+   Huize Simba — Warm Huisbord (Espresso & Terracotta-Koper)
+   Eén ontwerpsysteem voor liggende tablet (1280x800, 1024x768),
+   telefoon (390x844) en desktop (1440px).
    Compatibel met Android 9 WebView en Safari iPadOS 15+.
    ============================================================================ */
 
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  src: url('/fonts/bricolage-grotesque-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  src: url('/fonts/bricolage-grotesque-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Manrope';
+  src: url('/fonts/manrope-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Manrope';
+  src: url('/fonts/manrope-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Manrope';
+  src: url('/fonts/manrope-600.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Manrope';
+  src: url('/fonts/manrope-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
-  --bg-base: #0E0C0A;
-  --bg-panel: #171411;
-  --bg-card: #201C18;
-  --bg-card-hover: #29231D;
-  --bg-elevated: #2A241E;
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
+  /* Ondergrond en oppervlakken */
+  --bg-base: #110F0D;
+  --bg-panel: #181512;
+  --bg-card: #211D19;
+  --bg-card-hover: #2A2520;
+  --bg-elevated: #28231E;
 
-  --orange: #F97316;
-  --orange-bright: #FB923C;
-  --orange-deep: #C2410C;
-  --orange-soft: rgba(249, 115, 22, 0.16);
-  --orange-glow: rgba(249, 115, 22, 0.42);
+  /* Randen */
+  --border-subtle: #2E2924;
+  --border-strong: #413A33;
 
-  --amber: #F59E0B;
-  --amber-soft: rgba(245, 158, 11, 0.18);
-  --green: #22C55E;
-  --green-soft: rgba(34, 197, 94, 0.16);
-  --red: #EF4444;
-  --red-soft: rgba(239, 68, 68, 0.18);
+  /* Eén accentkleur: Terracotta-Koper */
+  --accent: #D96B27;
+  --accent-hover: #E67E3B;
+  --accent-soft: rgba(217, 107, 39, 0.16);
+  --accent-ink: #120B05;
 
-  --text-primary: #FAFAF9;
-  --text-secondary: #B8B0A6;
-  --text-muted: #847B72;
+  /* Aliassen voor bestaande JS-referenties */
+  --orange: var(--accent);
+  --orange-bright: var(--accent-hover);
+  --orange-soft: var(--accent-soft);
 
-  --radius-sm: 10px;
+  /* Functionele statuskleuren (spaarzaam) */
+  --green: #4CAF72;
+  --green-soft: rgba(76, 175, 114, 0.15);
+  --amber: #D99B26;
+  --amber-soft: rgba(217, 155, 38, 0.16);
+  --red: #D9534F;
+  --red-soft: rgba(217, 83, 79, 0.16);
+
+  /* Tekst (WCAG AA+) */
+  --text-primary: #F5F0EA;
+  --text-secondary: #B8AEA3;
+  --text-muted: #8C8277;
+
+  /* Typografie */
+  --font-display: 'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'Manrope', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Maximaal 2 afrondingen */
+  --radius-sm: 8px;
   --radius-md: 14px;
-  --radius-lg: 18px;
-  --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.35);
+
+  /* Spaarzame schaduw alleen voor overlays */
+  --shadow-overlay: 0 18px 44px rgba(0, 0, 0, 0.55);
 }
 
 *, *::before, *::after {
@@ -47,7 +111,9 @@ html, body {
   height: 100%;
   background-color: var(--bg-base);
   color: var(--text-primary);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
@@ -65,6 +131,14 @@ button {
   -webkit-user-select: none;
 }
 
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-hover);
+  outline-offset: 2px;
+}
+
 .tabular {
   font-variant-numeric: tabular-nums;
 }
@@ -80,27 +154,26 @@ button {
   align-items: center;
   justify-content: center;
   padding: 10px 18px;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
-  letter-spacing: 0.01em;
-  background-color: #7C2D12;
-  color: #FFF7ED;
-  border-bottom: 2px solid var(--orange);
+  background-color: #5C2812;
+  color: #FFF4EC;
+  border-bottom: 1px solid var(--accent);
   text-align: center;
   z-index: 50;
 }
 
 .offline-banner.is-syncing {
-  background-color: #713F12;
+  background-color: #4D3811;
   border-bottom-color: var(--amber);
 }
 
-.offline-banner-dot {
+.offline-banner-icon {
   display: inline-block;
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background-color: var(--orange-bright);
+  background-color: var(--accent-hover);
   margin-right: 10px;
   flex-shrink: 0;
 }
@@ -114,9 +187,15 @@ button {
   min-height: 100vh;
 }
 
+.phone-header,
+.phone-main,
+.phone-bottom-nav {
+  display: none;
+}
+
 .dashboard-shell {
   display: grid;
-  grid-template-columns: 280px 1fr;
+  grid-template-columns: 276px 1fr;
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
@@ -129,7 +208,7 @@ button {
   border-right: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
-  padding: 16px;
+  padding: 18px 16px;
   min-height: 0;
   overflow-y: auto;
 }
@@ -138,66 +217,34 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 14px;
-}
-
-.brand-title-wrap {
-  display: flex;
-  align-items: center;
-}
-
-.brand-accent-bar {
-  width: 6px;
-  height: 26px;
-  border-radius: 4px;
-  background-color: var(--orange);
-  margin-right: 10px;
-  flex-shrink: 0;
+  margin-bottom: 16px;
 }
 
 .brand-title {
   margin: 0;
-  font-size: 22px;
-  font-weight: 800;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--text-primary);
 }
 
-.status-pill {
+.status-badge {
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px;
-  border-radius: 999px;
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
   font-weight: 700;
-  background-color: var(--green-soft);
-  color: #86EFAC;
-}
-
-.status-pill.is-offline {
-  background-color: var(--red-soft);
-  color: #FCA5A5;
-}
-
-.status-pill.is-syncing {
   background-color: var(--amber-soft);
-  color: #FDE68A;
+  color: #F4CF81;
+  border: 1px solid rgba(217, 155, 38, 0.35);
 }
 
-.status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background-color: var(--green);
-  margin-right: 6px;
-}
-
-.status-pill.is-offline .status-dot {
-  background-color: var(--red);
-}
-
-.status-pill.is-syncing .status-dot {
-  background-color: var(--amber);
+.status-badge.is-offline {
+  background-color: var(--red-soft);
+  color: #F6A8A6;
+  border-color: rgba(217, 83, 79, 0.38);
 }
 
 .sidebar-widgets {
@@ -221,36 +268,37 @@ button {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-muted);
-  margin: 0 0 8px 0;
+  margin: 0 0 10px 0;
 }
 
 /* Klok-widget */
 
 .clock-widget {
-  background: linear-gradient(155deg, #251E18 0%, #1C1814 100%);
-  border-color: rgba(249, 115, 22, 0.22);
+  background-color: var(--bg-card);
+  border-color: var(--border-subtle);
 }
 
 .clock-time {
+  font-family: var(--font-display);
   font-size: 46px;
   line-height: 1;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.03em;
   color: var(--text-primary);
   margin: 0 0 8px 0;
 }
 
 .clock-seconds {
-  font-size: 22px;
-  font-weight: 700;
+  font-size: 20px;
+  font-weight: 500;
   color: var(--text-muted);
   margin-left: 2px;
 }
 
 .clock-date {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
-  color: var(--orange-bright);
+  color: var(--accent-hover);
   margin: 0 0 2px 0;
 }
 
@@ -275,18 +323,18 @@ button {
   justify-content: space-between;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
-  background-color: rgba(255, 255, 255, 0.03);
-  border: 1px solid transparent;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
 }
 
 .voorraad-row.is-low {
   background-color: var(--amber-soft);
-  border-color: rgba(245, 158, 11, 0.38);
+  border-color: rgba(217, 155, 38, 0.4);
 }
 
 .voorraad-row.is-empty {
   background-color: var(--red-soft);
-  border-color: rgba(239, 68, 68, 0.42);
+  border-color: rgba(217, 83, 79, 0.45);
 }
 
 .voorraad-left {
@@ -298,7 +346,7 @@ button {
 }
 
 .voorraad-name {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--text-primary);
   line-height: 1.25;
@@ -307,45 +355,81 @@ button {
 .voorraad-badge {
   display: inline-block;
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   padding: 2px 6px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   margin-top: 3px;
 }
 
 .voorraad-row.is-low .voorraad-badge {
-  background-color: rgba(245, 158, 11, 0.28);
-  color: #FDE68A;
+  background-color: rgba(217, 155, 38, 0.25);
+  color: #F4CF81;
 }
 
 .voorraad-row.is-empty .voorraad-badge {
-  background-color: rgba(239, 68, 68, 0.3);
-  color: #FECACA;
+  background-color: rgba(217, 83, 79, 0.28);
+  color: #F6A8A6;
 }
 
 .voorraad-count {
+  font-family: var(--font-display);
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--text-primary);
   min-width: 30px;
   text-align: right;
   flex-shrink: 0;
 }
 
-/* Ruimte voor toekomstige blokken */
-
-.future-slot {
-  border: 1px dashed rgba(255, 255, 255, 0.08);
-  border-radius: var(--radius-md);
-  padding: 10px 12px;
-  color: var(--text-muted);
-  font-size: 12px;
-  text-align: center;
+.sidebar-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-gap: 8px;
 }
 
-/* Sidebar onderkant met kleine Admin-knop */
+.btn-sidebar-action {
+  width: 100%;
+  min-height: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 700;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.btn-sidebar-action:hover,
+.btn-sidebar-action:active {
+  background-color: var(--bg-card-hover);
+  border-color: var(--accent);
+}
+
+.btn-sidebar-primary {
+  background-color: var(--accent-soft);
+  border-color: rgba(217, 107, 39, 0.48);
+  color: #F6C39F;
+}
+
+.btn-sidebar-primary:hover,
+.btn-sidebar-primary:active {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.btn-svg-icon {
+  margin-right: 8px;
+  flex-shrink: 0;
+}
+
+/* Sidebar onderkant */
 
 .sidebar-footer {
   margin-top: 12px;
@@ -356,54 +440,33 @@ button {
   justify-content: space-between;
 }
 
+.sync-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 .btn-admin-corner {
   background: transparent;
   border: 1px solid var(--border-subtle);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-size: 12px;
   font-weight: 600;
-  padding: 6px 12px;
-  border-radius: 8px;
-  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
 }
 
 .btn-admin-corner:hover,
 .btn-admin-corner:focus {
   color: var(--text-primary);
-  border-color: var(--orange);
-  background-color: var(--orange-soft);
-  outline: none;
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
 }
 
 .btn-admin-corner.is-logged-in {
-  border-color: var(--orange);
-  color: var(--orange-bright);
-  background-color: var(--orange-soft);
-}
-
-.btn-sidebar-action {
-  width: 100%;
-  background-color: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
-  color: var(--text-primary);
-  font-size: 14px;
-  font-weight: 700;
-  padding: 11px 12px;
-  border-radius: var(--radius-sm);
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-
-.btn-sidebar-action:hover,
-.btn-sidebar-action:active {
-  background-color: var(--orange-soft);
-  border-color: var(--orange);
-  color: #FFF7ED;
-}
-
-.btn-sidebar-primary {
-  background-color: var(--orange-soft);
-  border-color: rgba(249, 115, 22, 0.5);
-  color: var(--orange-bright);
+  border-color: var(--accent);
+  color: var(--accent-hover);
+  background-color: var(--accent-soft);
 }
 
 /* --- Rechtergedeelte: Turflijst --- */
@@ -411,7 +474,7 @@ button {
 .main-area {
   display: flex;
   flex-direction: column;
-  padding: 16px 18px 18px 18px;
+  padding: 18px;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -425,7 +488,7 @@ button {
   flex-wrap: nowrap;
   overflow-x: auto;
   padding-bottom: 2px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   flex-shrink: 0;
   -webkit-overflow-scrolling: touch;
 }
@@ -436,62 +499,68 @@ button {
   display: inline-flex;
   align-items: baseline;
   justify-content: center;
+  min-height: 56px;
   padding: 13px 22px;
   margin-right: 10px;
   border-radius: var(--radius-md);
-  border: 2px solid var(--border-strong);
+  border: 1.5px solid var(--border-strong);
   background-color: var(--bg-card);
   color: var(--text-primary);
+  font-family: var(--font-display);
   font-size: 19px;
-  font-weight: 800;
+  font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
 }
 
 .product-pill:last-child {
   margin-right: 0;
 }
 
+.product-pill:hover {
+  background-color: var(--bg-card-hover);
+}
+
 .product-pill:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 
 .product-pill-price {
+  font-family: var(--font-body);
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
   margin-left: 10px;
   color: var(--text-secondary);
 }
 
 .product-pill.is-active {
-  background-color: var(--orange);
-  border-color: var(--orange-bright);
-  color: #140B04;
-  box-shadow: 0 0 22px var(--orange-glow);
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .product-pill.is-active .product-pill-price {
-  color: #361905;
+  color: #3A1B07;
 }
 
 .product-reset-bar {
   position: absolute;
   left: 0;
   bottom: 0;
-  height: 4px;
+  height: 3px;
   width: 100%;
-  background-color: rgba(20, 11, 4, 0.45);
+  background-color: rgba(18, 11, 5, 0.4);
   transform-origin: left center;
 }
 
-/* Vaste hoogte Ongedaan-maken-balk (geen layout shift!) */
+/* Vaste hoogte Ongedaan-maken-balk */
 
 .undo-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 52px;
+  min-height: 54px;
   padding: 8px 14px;
   margin-bottom: 12px;
   border-radius: var(--radius-md);
@@ -501,12 +570,12 @@ button {
 }
 
 .undo-bar.has-undo {
-  border-color: rgba(249, 115, 22, 0.45);
-  background-color: #1F1812;
+  border-color: rgba(217, 107, 39, 0.5);
+  background-color: #1D1712;
 }
 
 .undo-info {
-  font-size: 15px;
+  font-size: 14px;
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -519,28 +588,29 @@ button {
 }
 
 .undo-timer {
-  color: var(--orange-bright);
+  color: var(--accent-hover);
   font-weight: 700;
   margin-left: 6px;
 }
 
 .btn-undo {
-  background-color: var(--orange-soft);
-  border: 1.5px solid var(--orange);
-  color: #FFF7ED;
-  font-size: 15px;
-  font-weight: 800;
-  padding: 8px 18px;
+  background-color: var(--accent-soft);
+  border: 1.5px solid var(--accent);
+  color: #F8D3B7;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 40px;
+  padding: 8px 16px;
   border-radius: var(--radius-sm);
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color 0.15s ease, transform 0.12s ease;
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
 .btn-undo:hover,
 .btn-undo:active {
-  background-color: var(--orange);
-  color: #140B04;
+  background-color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .btn-undo:disabled {
@@ -567,20 +637,20 @@ button {
   justify-content: space-between;
   text-align: left;
   padding: 14px 16px 14px 20px;
-  border-radius: var(--radius-lg);
-  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
   background-color: var(--bg-card);
   color: var(--text-primary);
-  box-shadow: var(--shadow-card);
-  transition: transform 0.12s ease, border-color 0.18s ease, background-color 0.15s ease;
+  transition: transform 0.1s ease, border-color 0.15s ease, background-color 0.14s ease;
 }
 
 .turf-tile:hover {
   background-color: var(--bg-card-hover);
+  border-color: var(--border-strong);
 }
 
 .turf-tile:active {
-  transform: scale(0.965);
+  transform: scale(0.975);
 }
 
 .turf-tile-stripe {
@@ -588,8 +658,7 @@ button {
   left: 0;
   top: 0;
   bottom: 0;
-  width: 8px;
-  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  width: 6px;
 }
 
 .turf-tile-top {
@@ -599,8 +668,9 @@ button {
 }
 
 .turf-tile-name {
-  font-size: 24px;
-  font-weight: 800;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.02em;
   color: var(--text-primary);
@@ -614,15 +684,15 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 38px;
-  height: 30px;
+  min-width: 36px;
+  height: 28px;
   padding: 0 8px;
-  border-radius: 9px;
-  background-color: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: var(--orange-bright);
-  font-size: 14px;
-  font-weight: 800;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  color: var(--accent-hover);
+  font-size: 13px;
+  font-weight: 700;
   flex-shrink: 0;
 }
 
@@ -634,22 +704,23 @@ button {
 }
 
 .turf-tile-count {
-  font-size: 38px;
-  font-weight: 900;
+  font-family: var(--font-display);
+  font-size: 36px;
+  font-weight: 700;
   line-height: 1;
   letter-spacing: -0.03em;
   color: var(--text-primary);
 }
 
 .turf-tile-euro {
-  font-size: 20px;
-  font-weight: 800;
-  color: var(--orange-bright);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--accent-hover);
 }
 
 .turf-tile-breakdown {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -658,23 +729,23 @@ button {
   min-height: 18px;
 }
 
-/* Animatie bij tik (lichtgewicht GPU transform + opacity) */
+/* Tik-bevestiging zonder geluid */
 
 .turf-tile.is-flashing {
-  border-color: var(--orange);
-  box-shadow: 0 0 0 2px var(--orange-glow), var(--shadow-card);
-  animation: sd-tile-pop 0.34s ease-out;
+  border-color: var(--accent);
+  background-color: #2A211A;
+  animation: sd-tile-pop 0.3s ease-out;
 }
 
 .turf-tile.is-flashing .turf-tile-plus {
-  background-color: var(--orange);
-  border-color: var(--orange-bright);
-  color: #140B04;
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
 }
 
 @keyframes sd-tile-pop {
-  0% { transform: scale(0.95); }
-  45% { transform: scale(1.02); }
+  0% { transform: scale(0.96); }
+  50% { transform: scale(1.015); }
   100% { transform: scale(1); }
 }
 
@@ -683,30 +754,30 @@ button {
   right: 16px;
   top: 42%;
   pointer-events: none;
-  font-size: 28px;
-  font-weight: 900;
-  color: var(--orange-bright);
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
-  animation: sd-float-up 0.65s ease-out forwards;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--accent-hover);
+  animation: sd-float-up 0.6s ease-out forwards;
   z-index: 4;
 }
 
 @keyframes sd-float-up {
   0% {
     opacity: 0;
-    transform: translateY(10px) scale(0.85);
+    transform: translateY(8px) scale(0.9);
   }
   20% {
     opacity: 1;
-    transform: translateY(-4px) scale(1.08);
+    transform: translateY(-4px) scale(1.05);
   }
   100% {
     opacity: 0;
-    transform: translateY(-46px) scale(1);
+    transform: translateY(-40px) scale(1);
   }
 }
 
-/* 12e tegel: Maandtotaal huis */
+/* 12e tegel: Maandtotaal huis (vlak, geen gradient) */
 
 .total-tile {
   display: flex;
@@ -714,42 +785,40 @@ button {
   justify-content: space-between;
   text-align: left;
   padding: 14px 16px;
-  border-radius: var(--radius-lg);
-  border: 1.5px solid rgba(249, 115, 22, 0.35);
-  background: linear-gradient(155deg, #271C13 0%, #1B1612 100%);
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(217, 107, 39, 0.45);
+  background-color: #1D1712;
   color: var(--text-primary);
-  box-shadow: var(--shadow-card);
-  transition: border-color 0.15s ease, transform 0.12s ease;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
 .total-tile:hover {
-  border-color: var(--orange);
-}
-
-.total-tile:active {
-  transform: scale(0.98);
+  border-color: var(--accent);
+  background-color: #241C16;
 }
 
 .total-tile-label {
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 11px;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--orange-bright);
+  color: var(--accent-hover);
 }
 
 .total-tile-month {
+  font-family: var(--font-display);
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--text-primary);
   margin-top: 2px;
 }
 
 .total-tile-euro {
-  font-size: 32px;
-  font-weight: 900;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 700;
   line-height: 1.05;
-  color: var(--orange-bright);
+  color: var(--accent-hover);
   margin-top: 8px;
 }
 
@@ -757,18 +826,16 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--text-secondary);
   margin-top: 6px;
 }
 
 .total-tile-link {
   font-size: 12px;
-  color: var(--orange-bright);
+  color: var(--accent-hover);
 }
-
-/* Laad- en foutstatus */
 
 .loading-box {
   grid-column: 1 / -1;
@@ -778,11 +845,11 @@ button {
   justify-content: center;
   padding: 40px 20px;
   color: var(--text-secondary);
-  font-size: 17px;
+  font-size: 15px;
   text-align: center;
 }
 
-/* --- Modals (Voorraad, Jaaroverzicht, Admin) --- */
+/* --- Modals --- */
 
 .modal-backdrop {
   position: fixed;
@@ -790,7 +857,7 @@ button {
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: rgba(0, 0, 0, 0.76);
+  background-color: rgba(8, 6, 5, 0.8);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -804,15 +871,15 @@ button {
   max-height: 90vh;
   background-color: var(--bg-panel);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  box-shadow: var(--shadow-overlay);
 }
 
 .modal-dialog.modal-wide {
-  max-width: 920px;
+  max-width: 940px;
 }
 
 .modal-dialog.modal-narrow {
@@ -830,8 +897,9 @@ button {
 
 .modal-title {
   margin: 0;
+  font-family: var(--font-display);
   font-size: 20px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--text-primary);
 }
 
@@ -839,15 +907,16 @@ button {
   background-color: var(--bg-card);
   border: 1px solid var(--border-strong);
   color: var(--text-primary);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
+  min-height: 40px;
   padding: 8px 14px;
   border-radius: var(--radius-sm);
 }
 
 .modal-close:hover {
-  border-color: var(--orange);
-  color: var(--orange-bright);
+  border-color: var(--accent);
+  color: var(--accent-hover);
 }
 
 .modal-body {
@@ -857,25 +926,30 @@ button {
   -webkit-overflow-scrolling: touch;
 }
 
-/* Knoppen en formulieren */
+/* --- Knoppen en formulieren --- */
 
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 11px 16px;
+  min-height: 44px;
+  padding: 10px 16px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background-color: var(--bg-card);
   color: var(--text-primary);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
 }
 
 .btn:hover {
   background-color: var(--bg-card-hover);
-  border-color: var(--orange);
+  border-color: var(--accent);
+}
+
+.btn:active {
+  transform: translateY(1px);
 }
 
 .btn:disabled {
@@ -884,21 +958,33 @@ button {
 }
 
 .btn-primary {
-  background-color: var(--orange);
-  border-color: var(--orange-bright);
-  color: #140B04;
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .btn-primary:hover {
-  background-color: var(--orange-bright);
-  border-color: #FDBA74;
-  color: #140B04;
+  background-color: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--accent-ink);
+}
+
+.btn-success {
+  background-color: var(--green);
+  border-color: var(--green);
+  color: #08180E;
+}
+
+.btn-success:hover {
+  background-color: #5EC082;
+  border-color: #5EC082;
+  color: #08180E;
 }
 
 .btn-danger {
   background-color: var(--red-soft);
-  border-color: rgba(239, 68, 68, 0.5);
-  color: #FECACA;
+  border-color: rgba(217, 83, 79, 0.5);
+  color: #F6A8A6;
 }
 
 .btn-danger:hover {
@@ -907,8 +993,19 @@ button {
 }
 
 .btn-sm {
-  padding: 7px 12px;
+  min-height: 36px;
+  padding: 6px 12px;
   font-size: 13px;
+}
+
+.btn-lg {
+  min-height: 56px;
+  padding: 14px 20px;
+  font-size: 16px;
+}
+
+.btn-full {
+  width: 100%;
 }
 
 .form-grid {
@@ -939,20 +1036,28 @@ button {
 }
 
 .form-input,
-.form-select {
+.form-select,
+.form-textarea {
   width: 100%;
   padding: 11px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background-color: var(--bg-base);
   color: var(--text-primary);
-  font-size: 16px;
+  font-size: 15px;
+}
+
+.form-textarea {
+  min-height: 110px;
+  resize: vertical;
+  line-height: 1.5;
 }
 
 .form-input:focus,
-.form-select:focus {
+.form-select:focus,
+.form-textarea:focus {
   outline: none;
-  border-color: var(--orange);
+  border-color: var(--accent);
 }
 
 .form-help {
@@ -965,8 +1070,8 @@ button {
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   background-color: var(--red-soft);
-  border: 1px solid rgba(239, 68, 68, 0.45);
-  color: #FECACA;
+  border: 1px solid rgba(217, 83, 79, 0.45);
+  color: #F6A8A6;
   font-size: 14px;
   font-weight: 600;
   margin-bottom: 12px;
@@ -976,14 +1081,14 @@ button {
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   background-color: var(--green-soft);
-  border: 1px solid rgba(34, 197, 94, 0.45);
-  color: #BBF7D0;
+  border: 1px solid rgba(76, 175, 114, 0.45);
+  color: #A7E3BC;
   font-size: 14px;
   font-weight: 600;
   margin-bottom: 12px;
 }
 
-/* Admin tabs & kaarten */
+/* --- Admin tabs & kaarten --- */
 
 .admin-tabs {
   display: flex;
@@ -998,23 +1103,24 @@ button {
 .admin-tab {
   background: transparent;
   border: none;
-  border-bottom: 3px solid transparent;
+  border-bottom: 2px solid transparent;
   color: var(--text-secondary);
   font-size: 14px;
   font-weight: 700;
-  padding: 13px 16px;
+  padding: 13px 14px;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .admin-tab.is-active {
-  color: var(--orange-bright);
-  border-bottom-color: var(--orange);
+  color: var(--accent-hover);
+  border-bottom-color: var(--accent);
 }
 
 .admin-section-title {
-  font-size: 15px;
-  font-weight: 800;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
   color: var(--text-primary);
   margin: 0 0 10px 0;
 }
@@ -1053,15 +1159,15 @@ button {
 .color-swatch {
   width: 18px;
   height: 18px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   margin-right: 10px;
   flex-shrink: 0;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
 .admin-item-title {
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--text-primary);
 }
 
@@ -1090,39 +1196,38 @@ button {
 .tag {
   display: inline-block;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
   padding: 2px 7px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   margin-left: 6px;
   vertical-align: middle;
 }
 
 .tag-orange {
-  background-color: var(--orange-soft);
-  color: var(--orange-bright);
+  background-color: var(--accent-soft);
+  color: #F6C39F;
 }
 
 .tag-green {
   background-color: var(--green-soft);
-  color: #86EFAC;
+  color: #A7E3BC;
 }
 
 .tag-red {
   background-color: var(--red-soft);
-  color: #FCA5A5;
+  color: #F6A8A6;
 }
 
 .tag-amber {
   background-color: var(--amber-soft);
-  color: #FDE68A;
+  color: #F4CF81;
 }
 
 .tag-muted {
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
 }
-
-/* Kleurkiezer-stalen */
 
 .color-picker-row {
   display: flex;
@@ -1131,20 +1236,20 @@ button {
 }
 
 .color-chip {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
   border: 2px solid transparent;
   margin-right: 8px;
   margin-bottom: 8px;
 }
 
 .color-chip.is-selected {
-  border-color: #FFFFFF;
-  transform: scale(1.1);
+  border-color: var(--text-primary);
+  transform: scale(1.08);
 }
 
-/* Voorraad-modal snelle knoppen */
+/* Voorraad-modal */
 
 .voorraad-quick-grid {
   display: grid;
@@ -1156,16 +1261,18 @@ button {
 .voorraad-quick-btn {
   padding: 16px 10px;
   border-radius: var(--radius-md);
-  border: 1.5px solid var(--border-strong);
+  border: 1px solid var(--border-strong);
   background-color: var(--bg-card);
   color: var(--text-primary);
+  font-family: var(--font-display);
   font-size: 20px;
-  font-weight: 900;
+  font-weight: 700;
   text-align: center;
 }
 
 .voorraad-quick-btn span {
   display: block;
+  font-family: var(--font-body);
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
@@ -1174,17 +1281,17 @@ button {
 
 .voorraad-quick-btn:hover,
 .voorraad-quick-btn:active {
-  background-color: var(--orange);
-  border-color: var(--orange-bright);
-  color: #140B04;
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .voorraad-quick-btn:hover span,
 .voorraad-quick-btn:active span {
-  color: #361905;
+  color: #3A1B07;
 }
 
-/* Jaaroverzicht-tabel */
+/* Jaaroverzicht */
 
 .month-pill-bar {
   display: flex;
@@ -1195,7 +1302,8 @@ button {
 }
 
 .month-pill {
-  padding: 9px 14px;
+  min-height: 40px;
+  padding: 8px 14px;
   margin-right: 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
@@ -1208,9 +1316,9 @@ button {
 }
 
 .month-pill.is-active {
-  background-color: var(--orange);
-  border-color: var(--orange-bright);
-  color: #140B04;
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .summary-table {
@@ -1220,14 +1328,14 @@ button {
 
 .summary-table th,
 .summary-table td {
-  padding: 10px 10px;
+  padding: 10px;
   text-align: left;
   border-bottom: 1px solid var(--border-subtle);
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .summary-table th {
-  font-size: 12px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text-muted);
@@ -1239,9 +1347,9 @@ button {
 }
 
 .summary-table tfoot td {
-  font-weight: 800;
-  color: var(--orange-bright);
-  border-top: 2px solid var(--border-strong);
+  font-weight: 700;
+  color: var(--accent-hover);
+  border-top: 1px solid var(--border-strong);
   border-bottom: none;
 }
 
@@ -1259,6 +1367,268 @@ button {
   margin: 8px 0 0 0;
 }
 
+/* ============================================================================
+   HUISTAKEN, ROOSTER, CHECKER & TABLET-AFVINKEN
+   ============================================================================ */
+
+.task-hero-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 20px 18px;
+  margin-bottom: 14px;
+}
+
+.task-hero-card.is-done {
+  border-color: rgba(76, 175, 114, 0.55);
+}
+
+.task-hero-card.is-vrij {
+  border-color: var(--border-subtle);
+  background-color: var(--bg-panel);
+}
+
+.task-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent-hover);
+  margin: 0 0 6px 0;
+}
+
+.task-title-lg {
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  margin: 0 0 8px 0;
+  text-transform: capitalize;
+}
+
+.task-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.task-checklist {
+  list-style: none;
+  margin: 0 0 18px 0;
+  padding: 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.task-checklist li {
+  position: relative;
+  padding: 10px 0 10px 22px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 15px;
+  color: var(--text-primary);
+}
+
+.task-checklist li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 17px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--accent);
+}
+
+.task-actions-stack {
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-gap: 10px;
+}
+
+.section-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  margin-bottom: 14px;
+}
+
+.section-card-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  margin: 0 0 8px 0;
+  color: var(--text-primary);
+}
+
+.segmented-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-gap: 6px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 14px;
+}
+
+.segmented-btn {
+  min-height: 40px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 700;
+  padding: 8px 10px;
+}
+
+.segmented-btn.is-active {
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+}
+
+.week-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+.week-nav-title {
+  text-align: center;
+}
+
+.week-nav-title strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--text-primary);
+}
+
+.week-nav-title span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.rooster-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 8px;
+}
+
+.rooster-row.is-me {
+  border-color: var(--accent);
+  background-color: #241B14;
+}
+
+.rooster-row.is-vrij {
+  background-color: var(--bg-panel);
+  opacity: 0.78;
+}
+
+.rooster-task-name {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+  text-transform: capitalize;
+}
+
+.rooster-person-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+  text-align: right;
+}
+
+.rooster-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.tablet-person-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-gap: 10px;
+}
+
+.tablet-person-btn {
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.tablet-person-btn:hover {
+  border-color: var(--accent);
+  background-color: var(--bg-card-hover);
+}
+
+.tablet-person-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 10px;
+  flex-shrink: 0;
+}
+
+.checker-row {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.checker-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.checker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.step-list {
+  margin: 8px 0 0 0;
+  padding-left: 20px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.step-list li {
+  margin-bottom: 6px;
+}
+
 /* Toast-meldingen */
 
 .toast-container {
@@ -1270,18 +1640,18 @@ button {
 }
 
 .toast {
-  background-color: #29221C;
-  border: 1.5px solid var(--orange);
+  background-color: var(--bg-card);
+  border: 1px solid var(--accent);
   color: var(--text-primary);
-  padding: 12px 18px;
+  padding: 12px 16px;
   border-radius: var(--radius-md);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--shadow-overlay);
   margin-top: 8px;
   opacity: 0;
   transform: translateY(10px);
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition: opacity 0.18s ease, transform 0.18s ease;
   max-width: 360px;
 }
 
@@ -1292,7 +1662,7 @@ button {
 
 .toast.toast-error {
   border-color: var(--red);
-  background-color: #311414;
+  background-color: #2A1616;
 }
 
 .toast.toast-success {
@@ -1310,11 +1680,11 @@ button {
   }
 
   .sidebar {
-    padding: 12px;
+    padding: 14px 12px;
   }
 
   .brand-title {
-    font-size: 19px;
+    font-size: 20px;
   }
 
   .clock-time {
@@ -1326,7 +1696,7 @@ button {
   }
 
   .main-area {
-    padding: 12px 14px 14px 14px;
+    padding: 14px;
   }
 
   .product-pill {
@@ -1343,7 +1713,7 @@ button {
   }
 
   .turf-tile-name {
-    font-size: 20px;
+    font-size: 19px;
   }
 
   .turf-tile-count {
@@ -1351,7 +1721,7 @@ button {
   }
 
   .turf-tile-euro {
-    font-size: 17px;
+    font-size: 16px;
   }
 
   .total-tile-euro {
@@ -1359,39 +1729,149 @@ button {
   }
 }
 
-/* Telefoon (390x844) en staande tablets */
+/* Telefoon (390x844) en staande schermen: Huistaken als hoofdscherm */
 @media (max-width: 820px) {
   .app-root {
     height: auto;
     min-height: 100vh;
+    padding-bottom: 76px;
+  }
+
+  .phone-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background-color: var(--bg-panel);
+    border-bottom: 1px solid var(--border-subtle);
+    position: sticky;
+    top: 0;
+    z-index: 40;
+  }
+
+  .phone-header-left {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .phone-brand {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--text-primary);
+  }
+
+  .phone-week-label {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 2px;
+  }
+
+  .phone-header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .btn-icon-text {
+    min-height: 40px;
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background-color: var(--bg-card);
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .btn-icon-only {
+    width: 40px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background-color: var(--bg-card);
+    color: var(--text-secondary);
+  }
+
+  .phone-main {
+    display: block;
+    padding: 16px;
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
   }
 
   .dashboard-shell {
+    display: none;
     grid-template-columns: 1fr;
     overflow: visible;
+  }
+
+  body.phone-view-turven .phone-main {
+    display: none;
+  }
+
+  body.phone-view-turven .dashboard-shell {
+    display: grid;
+  }
+
+  .phone-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: var(--bg-panel);
+    border-top: 1px solid var(--border-subtle);
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)) 8px;
+    z-index: 45;
+  }
+
+  .phone-nav-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 52px;
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 700;
+    gap: 4px;
+    padding: 4px 2px;
+  }
+
+  .phone-nav-btn.is-active {
+    color: var(--accent-hover);
+    background-color: var(--accent-soft);
   }
 
   .sidebar {
     border-right: none;
     border-bottom: 1px solid var(--border-subtle);
     overflow: visible;
-    padding: 14px;
+    padding: 16px;
   }
 
   .clock-time {
     font-size: 36px;
   }
 
-  .future-slot {
-    display: none;
-  }
-
   .main-area {
-    padding: 14px;
+    padding: 16px;
     overflow: visible;
   }
 
   .product-pill {
+    min-height: 48px;
     padding: 10px 14px;
     font-size: 16px;
   }
@@ -1409,24 +1889,28 @@ button {
 
   .turf-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: minmax(116px, auto);
+    grid-auto-rows: minmax(112px, auto);
     grid-gap: 10px;
   }
 
   .turf-tile-name {
-    font-size: 19px;
+    font-size: 18px;
   }
 
   .turf-tile-count {
-    font-size: 30px;
+    font-size: 28px;
   }
 
   .turf-tile-euro {
-    font-size: 16px;
+    font-size: 15px;
   }
 
   .total-tile {
     grid-column: 1 / -1;
+  }
+
+  .tablet-person-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .modal-backdrop {
@@ -1439,7 +1923,7 @@ button {
   .modal-dialog.modal-narrow {
     max-width: 100%;
     max-height: 94vh;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
     border-left: none;
     border-right: none;
     border-bottom: none;
@@ -1454,7 +1938,7 @@ button {
   }
 
   .modal-title {
-    font-size: 17px;
+    font-size: 18px;
   }
 
   .modal-body {
@@ -1463,14 +1947,14 @@ button {
 
   .admin-tabs {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     padding: 6px 10px 0 10px;
     overflow-x: visible;
   }
 
   .admin-tab {
-    padding: 10px 8px;
-    font-size: 13px;
+    padding: 10px 6px;
+    font-size: 12px;
     text-align: center;
   }
 
@@ -1480,5 +1964,24 @@ button {
 
   .voorraad-quick-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .toast-container {
+    right: 12px;
+    left: 12px;
+    bottom: 78px;
+  }
+
+  .toast {
+    max-width: 100%;
+  }
+}
+
+/* Respecteer voorkeur voor verminderde beweging */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

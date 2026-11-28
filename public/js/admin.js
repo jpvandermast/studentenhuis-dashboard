@@ -4,9 +4,9 @@
   var SD = global.SD || {};
 
   var COLOR_PALETTE = [
-    '#F97316', '#EC4899', '#A855F7', '#3B82F6',
-    '#10B981', '#EAB308', '#06B6D4', '#F43F5E',
-    '#84CC16', '#6366F1', '#14B8A6', '#F59E0B'
+    '#D96B27', '#C98A3A', '#D9534F', '#C85A7C',
+    '#4CAF72', '#2F9E8F', '#3F83A8', '#5D9B59',
+    '#D99B26', '#B5633F', '#6B8E7A', '#A67C52'
   ];
 
   var currentSession = null;

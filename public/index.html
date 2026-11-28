@@ -2,81 +2,114 @@
 <html lang="nl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="theme-color" content="#0E0C0A">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#110F0D">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Huize Simba">
-  <title>Huize Simba — Dashboard</title>
+  <title>Huize Simba — Dashboard &amp; Huistaken</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <link rel="stylesheet" href="/css/style.css">
 </head>
-<body>
+<body class="phone-view-huistaken">
   <div class="app-root">
-    <!-- Duidelijke offline- of synchronisatiebalk -->
+    <!-- Offline- of synchronisatiebalk (alleen zichtbaar wanneer nodig) -->
     <div id="offline-banner" class="offline-banner hidden" role="status" aria-live="polite">
-      <span class="offline-banner-dot"></span>
+      <span class="offline-banner-icon" aria-hidden="true"></span>
       <span id="offline-banner-text">Offline — geen wifi</span>
     </div>
 
-    <div class="dashboard-shell">
-      <!-- Linkerkolom: modulaire dashboard-blokken -->
+    <!-- Mobiele bovenbalk (alleen zichtbaar op telefoon <= 820px) -->
+    <header class="phone-header" id="phone-header">
+      <div class="phone-header-left">
+        <span class="phone-brand">Huize Simba</span>
+        <span class="phone-week-label" id="phone-week-label"></span>
+      </div>
+      <div class="phone-header-right">
+        <button type="button" class="btn-icon-text" id="btn-phone-identity" aria-label="Kies wie je bent">
+          <span id="phone-identity-label">Wie ben ik?</span>
+        </button>
+        <button type="button" class="btn-icon-only" id="btn-phone-admin" aria-label="Admin openen" title="Admin openen">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Telefoon-hoofdscherm: Huistaken, Rooster, Meldingen (standaard op <= 820px) -->
+    <main class="phone-main" id="phone-huistaken-root" aria-label="Huistaken"></main>
+
+    <!-- Tablet-hoofdscherm: 2-koloms dashboard & turflijst (standaard op > 820px, ook bereikbaar via tab Turven op telefoon) -->
+    <div class="dashboard-shell" id="dashboard-shell">
       <aside class="sidebar">
         <div class="brand-bar">
-          <div class="brand-title-wrap">
-            <span class="brand-accent-bar" aria-hidden="true"></span>
-            <h1 class="brand-title">Huize Simba</h1>
-          </div>
-          <span id="connection-pill" class="status-pill">
-            <span class="status-dot"></span>
-            <span id="connection-pill-text">Online</span>
+          <h1 class="brand-title">Huize Simba</h1>
+          <span id="connection-pill" class="status-badge hidden">
+            <span id="connection-pill-text"></span>
           </span>
         </div>
 
         <div class="sidebar-widgets" id="sidebar-widgets">
-          <!-- Klok & datum blok (wordt in stap 5 volledig uitgewerkt) -->
           <section class="widget-card clock-widget" id="clock-widget" aria-label="Klok en datum">
             <p class="clock-time tabular" id="clock-time">--:--</p>
-            <p class="clock-date" id="clock-date">Laden...</p>
+            <p class="clock-date" id="clock-date">&nbsp;</p>
             <p class="clock-month" id="clock-month"></p>
           </section>
 
-          <!-- Voorraad-blok (wordt in stap 3 gevuld) -->
           <section class="widget-card hidden" id="voorraad-widget" aria-label="Voorraad"></section>
 
-          <!-- Jaaroverzicht-knop (wordt in stap 4 actief) -->
-          <button type="button" class="btn-sidebar-action hidden" id="btn-open-jaaroverzicht">
-            Jaaroverzicht bekijken
-          </button>
-
-          <!-- Modulaire ruimte voor toekomstige blokken (weer, afvalkalender, enz.) -->
-          <div class="future-slot" aria-hidden="true">
-            Ruimte voor extra blokken
+          <div class="sidebar-actions">
+            <button type="button" class="btn-sidebar-action" id="btn-tablet-huistaak">
+              <svg class="btn-svg-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              <span>Huistaak afvinken</span>
+            </button>
+            <button type="button" class="btn-sidebar-action hidden" id="btn-open-jaaroverzicht">
+              <svg class="btn-svg-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <span>Jaaroverzicht openen</span>
+            </button>
           </div>
         </div>
 
         <div class="sidebar-footer">
           <button type="button" class="btn-admin-corner" id="btn-open-admin">Admin</button>
-          <span id="sync-hint" style="font-size: 11px; color: var(--text-muted);"></span>
+          <span id="sync-hint" class="sync-hint"></span>
         </div>
       </aside>
 
-      <!-- Rechtergedeelte: productkiezer, ongedaan maken en 11 tegels -->
       <main class="main-area">
         <div class="product-bar" id="product-bar" role="radiogroup" aria-label="Kies product"></div>
 
         <div class="undo-bar" id="undo-bar" aria-live="polite">
-          <div class="undo-info" id="undo-info">Laden...</div>
-          <button type="button" class="btn-undo hidden" id="btn-undo">Ongedaan maken</button>
+          <div class="undo-info" id="undo-info">Tik op een naam om te turven</div>
+          <button type="button" class="btn-undo hidden" id="btn-undo">Turf ongedaan maken</button>
         </div>
 
         <div class="turf-grid" id="turf-grid">
-          <div class="loading-box">Gegevens van Huize Simba laden...</div>
+          <div class="loading-box">Turflijst ophalen…</div>
         </div>
       </main>
     </div>
+
+    <!-- Mobiele onderbalk (alleen zichtbaar op telefoon <= 820px) -->
+    <nav class="phone-bottom-nav" id="phone-bottom-nav" aria-label="Hoofdnavigatie">
+      <button type="button" class="phone-nav-btn is-active" data-phone-nav="huistaken">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <span>Mijn taak</span>
+      </button>
+      <button type="button" class="phone-nav-btn" data-phone-nav="rooster">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <span>Rooster</span>
+      </button>
+      <button type="button" class="phone-nav-btn" data-phone-nav="turven">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>
+        <span>Turven</span>
+      </button>
+      <button type="button" class="phone-nav-btn" data-phone-nav="meldingen">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span>Meldingen</span>
+      </button>
+    </nav>
   </div>
 
   <!-- Herbruikbare modal-container -->
@@ -88,10 +121,13 @@
   <script src="/vendor/supabase.min.js"></script>
   <script src="/js/config.js"></script>
   <script src="/js/utils.js"></script>
+  <script src="/js/rooster-engine.js"></script>
   <script src="/js/offline.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/voorraad.js"></script>
   <script src="/js/jaaroverzicht.js"></script>
+  <script src="/js/push-ui.js"></script>
+  <script src="/js/huistaken.js"></script>
   <script src="/js/admin.js"></script>
   <script src="/js/clock-wakelock.js"></script>
   <script src="/js/app.js"></script>
