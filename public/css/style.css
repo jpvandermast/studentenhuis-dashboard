@@ -411,13 +411,13 @@ textarea:focus-visible {
 }
 
 .voorraad-row.is-low .voorraad-badge {
-  background-color: rgba(217, 155, 38, 0.25);
-  color: #F4CF81;
+  background-color: var(--amber-soft);
+  color: var(--amber-ink);
 }
 
 .voorraad-row.is-empty .voorraad-badge {
-  background-color: rgba(217, 83, 79, 0.28);
-  color: #F6A8A6;
+  background-color: var(--red-soft);
+  color: var(--red-ink);
 }
 
 .voorraad-count {
@@ -588,7 +588,8 @@ textarea:focus-visible {
 }
 
 .product-pill.is-active .product-pill-price {
-  color: #3A1B07;
+  color: var(--accent-ink);
+  opacity: 0.88;
 }
 
 .product-reset-bar {
@@ -1252,22 +1253,22 @@ textarea:focus-visible {
 
 .tag-orange {
   background-color: var(--accent-soft);
-  color: #F6C39F;
+  color: var(--accent);
 }
 
 .tag-green {
   background-color: var(--green-soft);
-  color: #A7E3BC;
+  color: var(--green-ink);
 }
 
 .tag-red {
   background-color: var(--red-soft);
-  color: #F6A8A6;
+  color: var(--red-ink);
 }
 
 .tag-amber {
   background-color: var(--amber-soft);
-  color: #F4CF81;
+  color: var(--amber-ink);
 }
 
 .tag-muted {
