@@ -1,0 +1,341 @@
+/* ============================================================================
+   Huize Simba — Agenda (Apple Agenda-stijl)
+   - Maandoverzicht met puntjes per dag + tik op dag -> daglijst
+   - Lijstweergave voor komende 60 dagen
+   - Mobiel: eigen huistaken (op hun uitvoerdagen, na ruilen) + huisactiviteiten
+   - iPad: ALLEEN huisactiviteiten, geen huistaken
+   ============================================================================ */
+
+(function (global) {
+  'use strict';
+
+  var SD = global.SD || {};
+
+  var viewStyle = 'maand'; // 'maand' | 'lijst'
+  var viewYear = null;
+  var viewMonth = null; // 1..12
+  var selectedDateStr = null;
+
+  var WEEKDAY_LABELS = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'];
+
+  function pad2(n) {
+    return (n < 10 ? '0' : '') + n;
+  }
+
+  function ensureInitDate() {
+    var today = SD.roosterEngine.getAmsterdamDateParts();
+    if (!viewYear || !viewMonth) {
+      viewYear = today.year;
+      viewMonth = today.month;
+    }
+    if (!selectedDateStr) {
+      selectedDateStr = today.dateStr;
+    }
+    return today.dateStr;
+  }
+
+  function formatFullDutchDate(dateStr) {
+    var parts = String(dateStr).split('-');
+    var y = parseInt(parts[0], 10);
+    var m = parseInt(parts[1], 10);
+    var d = parseInt(parts[2], 10);
+    var wd = SD.roosterEngine.getWeekdayUTC(dateStr);
+    var wdNames = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'];
+    var mName = SD.utils.DUTCH_MONTHS[m - 1] || '';
+    return SD.utils.capitalize(wdNames[wd]) + ' ' + d + ' ' + mName + ' ' + y;
+  }
+
+  function buildEventsMap(state, mode, startDateStr, endDateStr) {
+    var byDate = {};
+
+    function addEvent(dateStr, ev) {
+      if (dateStr < startDateStr || dateStr > endDateStr) return;
+      if (!byDate[dateStr]) byDate[dateStr] = [];
+      byDate[dateStr].push(ev);
+    }
+
+    // 1. Huisactiviteiten (zichtbaar op mobiel én iPad)
+    var activiteiten = (state && state.activiteiten) || [];
+    for (var i = 0; i < activiteiten.length; i++) {
+      var act = activiteiten[i];
+      if (!act || !act.datum) continue;
+      var timeLabel = act.hele_dag || !act.start_tijd
+        ? 'Hele dag'
+        : (act.start_tijd + (act.eind_tijd ? ' – ' + act.eind_tijd : ''));
+      addEvent(act.datum, {
+        kind: 'activity',
+        id: act.id,
+        datum: act.datum,
+        titel: act.titel,
+        tijd: timeLabel,
+        locatie: act.locatie || '',
+        omschrijving: act.omschrijving || ''
+      });
+    }
+
+    // 2. Eigen huistaken (ALLEEN op mobiel, nooit op iPad!)
+    if (mode === 'mobiel' && state && state.config) {
+      var myId = SD.huistaken && SD.huistaken.getSelectedHuisgenootId
+        ? SD.huistaken.getSelectedHuisgenootId()
+        : (state.mijn_huisgenoot_id || null);
+
+      if (myId) {
+        var curMonday = SD.roosterEngine.getTaskWeekMonday(startDateStr);
+        var lastMonday = SD.roosterEngine.addDays(SD.roosterEngine.getTaskWeekMonday(endDateStr), 7);
+        var guard = 0;
+        while (curMonday <= lastMonday && guard < 40) {
+          guard++;
+          var weekData = SD.roosterEngine.computeWeekAssignments({
+            startMonday: state.config.start_maandag,
+            orderIds: state.config.huisgenoot_volgorde || [],
+            taken: state.taken || [],
+            vasteRuilen: state.vaste_ruilen || [],
+            weekRuilen: state.week_ruilen || [],
+            overdrachten: state.overdrachten || [],
+            weekMonday: curMonday
+          });
+
+          var myTasks = (weekData.byPersonTasks && weekData.byPersonTasks[myId]) || [];
+          for (var t = 0; t < myTasks.length; t++) {
+            var taak = myTasks[t].taak;
+            if (!taak || taak.is_vrij) continue;
+            var uitvoerdagen = Array.isArray(taak.uitvoerdagen) && taak.uitvoerdagen.length
+              ? taak.uitvoerdagen
+              : (taak.is_vuilnis ? [1, 5] : [1]);
+            var dates = SD.roosterEngine.getTaskDatesForWeek(curMonday, uitvoerdagen);
+            for (var d = 0; d < dates.length; d++) {
+              var isFridayVuilnis = taak.is_vuilnis && dates[d].weekday === 5;
+              addEvent(dates[d].dateStr, {
+                kind: 'task',
+                slug: taak.slug,
+                datum: dates[d].dateStr,
+                titel: isFridayVuilnis ? 'Vuilnis wegbrengen' : ('Huistaak: ' + taak.naam),
+                tijd: isFridayVuilnis ? 'Vrijdag · extra ronde' : 'Huistaak',
+                locatie: 'Huize Simba',
+                omschrijving: Array.isArray(taak.beschrijving) && taak.beschrijving.length
+                  ? taak.beschrijving.slice(0, 2).join(' · ')
+                  : ''
+              });
+            }
+          }
+          curMonday = SD.roosterEngine.addDays(curMonday, 7);
+        }
+      }
+    }
+
+    return byDate;
+  }
+
+  function renderEventItem(ev) {
+    var isTask = ev.kind === 'task';
+    return (
+      '<div class="agenda-event-item"' + (isTask && ev.slug ? ' data-agenda-task="' + SD.utils.escapeHtml(ev.slug) + '" style="cursor:pointer;"' : '') + '>' +
+        '<span class="agenda-event-bar ' + (isTask ? 'is-task' : 'is-activity') + '"></span>' +
+        '<div style="flex:1;min-width:0;">' +
+          '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">' +
+            '<strong style="font-size:15px;color:var(--text-primary);text-transform:capitalize;">' + SD.utils.escapeHtml(ev.titel) + '</strong>' +
+            '<span style="font-size:12px;color:var(--text-secondary);white-space:nowrap;">' + SD.utils.escapeHtml(ev.tijd) + '</span>' +
+          '</div>' +
+          (ev.locatie && !isTask ? '<div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">Locatie: ' + SD.utils.escapeHtml(ev.locatie) + '</div>' : '') +
+          (ev.omschrijving ? '<div style="font-size:13px;color:var(--text-secondary);margin-top:3px;">' + SD.utils.escapeHtml(ev.omschrijving) + '</div>' : '') +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function renderAgendaPage(container, options) {
+    if (!container) return;
+    var mode = (options && options.mode) || 'mobiel';
+    var state = SD.huistaken && SD.huistaken.getState ? SD.huistaken.getState() : null;
+    if (!state) {
+      container.innerHTML = '<div class="loading-box">Agenda ophalen…</div>';
+      if (SD.huistaken && SD.huistaken.loadState) {
+        SD.huistaken.loadState(null).then(function () {
+          renderAgendaPage(container, options);
+        });
+      }
+      return;
+    }
+
+    var todayStr = ensureInitDate();
+
+    var segHtml =
+      '<div class="segmented-bar" style="margin-bottom:12px;">' +
+        '<button type="button" class="segmented-btn' + (viewStyle === 'maand' ? ' is-active' : '') + '" data-agenda-view="maand">Maand</button>' +
+        '<button type="button" class="segmented-btn' + (viewStyle === 'lijst' ? ' is-active' : '') + '" data-agenda-view="lijst">Lijst</button>' +
+      '</div>';
+
+    var subInfo = mode === 'ipad'
+      ? '<p class="form-help" style="margin:0 0 12px 0;">Overzicht van alle huisactiviteiten (huistaken staan onder het tabblad <strong>Huistaken</strong>).</p>'
+      : '<p class="form-help" style="margin:0 0 12px 0;">Jouw eigen huistaken (oranje punt) en alle huisactiviteiten (groene punt).</p>';
+
+    if (viewStyle === 'lijst') {
+      var listEnd = SD.roosterEngine.addDays(todayStr, 60);
+      var listMap = buildEventsMap(state, mode, todayStr, listEnd);
+      var dates = Object.keys(listMap).sort();
+
+      var listHtml = '';
+      if (!dates.length) {
+        listHtml = '<div class="section-card" style="color:var(--text-secondary);">Geen ' + (mode === 'ipad' ? 'huisactiviteiten' : 'afspraken of huistaken') + ' in de komende 60 dagen.</div>';
+      } else {
+        for (var dIdx = 0; dIdx < dates.length; dIdx++) {
+          var ds = dates[dIdx];
+          var items = listMap[ds] || [];
+          listHtml +=
+            '<div style="margin-bottom:14px;">' +
+              '<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:' + (ds === todayStr ? 'var(--accent)' : 'var(--text-muted)') + ';margin-bottom:6px;">' +
+                SD.utils.escapeHtml(formatFullDutchDate(ds)) + (ds === todayStr ? ' · Vandaag' : '') +
+              '</div>' +
+              items.map(renderEventItem).join('') +
+            '</div>';
+        }
+      }
+
+      container.innerHTML =
+        '<div class="agenda-shell">' +
+          segHtml +
+          subInfo +
+          listHtml +
+        '</div>';
+
+      bindAgendaEvents(container, options);
+      return;
+    }
+
+    // Maandweergave (Apple Agenda-stijl)
+    var firstOfMonth = viewYear + '-' + pad2(viewMonth) + '-01';
+    var firstWd = SD.roosterEngine.getWeekdayUTC(firstOfMonth); // 0=zo, 1=ma..6=za
+    var leadingDays = firstWd === 0 ? 6 : (firstWd - 1);
+    var gridStart = SD.roosterEngine.addDays(firstOfMonth, -leadingDays);
+    var gridEnd = SD.roosterEngine.addDays(gridStart, 41); // 6 rijen x 7 dagen
+
+    var eventsMap = buildEventsMap(state, mode, gridStart, gridEnd);
+    var monthName = SD.utils.DUTCH_MONTHS[viewMonth - 1] || '';
+
+    var cellsHtml = '';
+    for (var c = 0; c < 42; c++) {
+      var cellDate = SD.roosterEngine.addDays(gridStart, c);
+      var cellParts = cellDate.split('-');
+      var cellMonth = parseInt(cellParts[1], 10);
+      var cellDay = parseInt(cellParts[2], 10);
+      var isOtherMonth = cellMonth !== viewMonth;
+      var isToday = cellDate === todayStr;
+      var isSelected = cellDate === selectedDateStr;
+      var dayEvents = eventsMap[cellDate] || [];
+
+      var hasTask = false;
+      var hasActivity = false;
+      for (var e = 0; e < dayEvents.length; e++) {
+        if (dayEvents[e].kind === 'task') hasTask = true;
+        else hasActivity = true;
+      }
+
+      cellsHtml +=
+        '<button type="button" class="agenda-day-cell' +
+          (isOtherMonth ? ' is-other-month' : '') +
+          (isToday ? ' is-today' : '') +
+          (isSelected ? ' is-selected' : '') +
+          '" data-agenda-date="' + cellDate + '">' +
+          '<span class="agenda-day-num tabular">' + cellDay + '</span>' +
+          '<span class="agenda-dots">' +
+            (hasTask ? '<span class="agenda-dot dot-task"></span>' : '') +
+            (hasActivity ? '<span class="agenda-dot dot-activity"></span>' : '') +
+          '</span>' +
+        '</button>';
+    }
+
+    var selectedEvents = eventsMap[selectedDateStr] || [];
+    var dayListHtml = selectedEvents.length
+      ? selectedEvents.map(renderEventItem).join('')
+      : '<div class="admin-card" style="color:var(--text-secondary);margin-bottom:0;">Geen ' + (mode === 'ipad' ? 'huisactiviteiten' : 'items') + ' op deze dag.</div>';
+
+    container.innerHTML =
+      '<div class="agenda-shell">' +
+        segHtml +
+        subInfo +
+        '<div class="agenda-header">' +
+          '<h1 class="agenda-month-title">' + SD.utils.escapeHtml(monthName + ' ' + viewYear) + '</h1>' +
+          '<div style="display:flex;gap:6px;align-items:center;">' +
+            '<button type="button" class="btn btn-sm" id="agenda-prev-month" aria-label="Vorige maand">' + SD.utils.ICONS.chevronLeft + '</button>' +
+            '<button type="button" class="btn btn-sm" id="agenda-today-btn">Vandaag</button>' +
+            '<button type="button" class="btn btn-sm" id="agenda-next-month" aria-label="Volgende maand">' + SD.utils.ICONS.chevronRight + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="agenda-cal-card">' +
+          '<div class="agenda-weekdays">' +
+            WEEKDAY_LABELS.map(function (l) { return '<span>' + l + '</span>'; }).join('') +
+          '</div>' +
+          '<div class="agenda-days-grid">' + cellsHtml + '</div>' +
+        '</div>' +
+        '<section class="section-card">' +
+          '<h2 class="section-card-title" style="margin-bottom:10px;">' + SD.utils.escapeHtml(formatFullDutchDate(selectedDateStr)) + '</h2>' +
+          dayListHtml +
+        '</section>' +
+      '</div>';
+
+    bindAgendaEvents(container, options);
+  }
+
+  function bindAgendaEvents(container, options) {
+    container.querySelectorAll('[data-agenda-view]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        viewStyle = btn.getAttribute('data-agenda-view');
+        renderAgendaPage(container, options);
+      });
+    });
+
+    var prevBtn = container.querySelector('#agenda-prev-month');
+    if (prevBtn) {
+      prevBtn.addEventListener('click', function () {
+        viewMonth--;
+        if (viewMonth < 1) { viewMonth = 12; viewYear--; }
+        renderAgendaPage(container, options);
+      });
+    }
+
+    var nextBtn = container.querySelector('#agenda-next-month');
+    if (nextBtn) {
+      nextBtn.addEventListener('click', function () {
+        viewMonth++;
+        if (viewMonth > 12) { viewMonth = 1; viewYear++; }
+        renderAgendaPage(container, options);
+      });
+    }
+
+    var todayBtn = container.querySelector('#agenda-today-btn');
+    if (todayBtn) {
+      todayBtn.addEventListener('click', function () {
+        var today = SD.roosterEngine.getAmsterdamDateParts();
+        viewYear = today.year;
+        viewMonth = today.month;
+        selectedDateStr = today.dateStr;
+        renderAgendaPage(container, options);
+      });
+    }
+
+    container.querySelectorAll('[data-agenda-date]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        selectedDateStr = btn.getAttribute('data-agenda-date');
+        var p = selectedDateStr.split('-');
+        viewYear = parseInt(p[0], 10);
+        viewMonth = parseInt(p[1], 10);
+        renderAgendaPage(container, options);
+      });
+    });
+
+    container.querySelectorAll('[data-agenda-task]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        var slug = el.getAttribute('data-agenda-task');
+        if (SD.huistaken && SD.huistaken.openTaskDescriptionModal) {
+          SD.huistaken.openTaskDescriptionModal(slug);
+        }
+      });
+    });
+  }
+
+  SD.agenda = {
+    renderAgendaPage: renderAgendaPage
+  };
+
+  global.SD = SD;
+})(window);
