@@ -34,11 +34,12 @@ module.exports = async function handler(req, res) {
     const nowParts = engine.getAmsterdamDateParts(simulatedDate ? new Date(simulatedDate) : new Date());
     const weekMonday = engine.getTaskWeekMonday(nowParts.dateStr);
 
-    const [cfgRows, taken, vasteRuilen, weekRuilen, statussen, huisgenoten] = await Promise.all([
+    const [cfgRows, taken, vasteRuilen, weekRuilen, overdrachten, statussen, huisgenoten] = await Promise.all([
       supabaseFetch('/rest/v1/sd_rooster_config?id=eq.1&select=*'),
       supabaseFetch('/rest/v1/sd_huistaken?select=*&order=volgorde.asc'),
       supabaseFetch('/rest/v1/sd_vaste_ruilen?select=*'),
       supabaseFetch(`/rest/v1/sd_taak_ruilen?week_maandag=eq.${weekMonday}&ongedaan_op=is.null&select=*`),
+      supabaseFetch(`/rest/v1/sd_taak_overdrachten?week_maandag=eq.${weekMonday}&ongedaan_op=is.null&select=*`).catch(() => []),
       supabaseFetch(`/rest/v1/sd_taak_statussen?week_maandag=eq.${weekMonday}&select=*`),
       supabaseFetch('/rest/v1/sd_huisgenoten?actief=eq.true&select=id,naam')
     ]);
@@ -58,6 +59,7 @@ module.exports = async function handler(req, res) {
       taken: taken || [],
       vasteRuilen: vasteRuilen || [],
       weekRuilen: weekRuilen || [],
+      overdrachten: overdrachten || [],
       weekMonday
     });
 
