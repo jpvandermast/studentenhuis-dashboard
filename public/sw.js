@@ -1,18 +1,27 @@
-/* Service Worker voor Huize Simba — laadt de app ook zonder wifi */
+/* Service Worker voor Huize Simba — offline turven én webpush-meldingen */
 
-var CACHE_NAME = 'huize-simba-v2';
+var CACHE_NAME = 'huize-simba-v3';
 var APP_SHELL = [
   '/',
   '/index.html',
   '/manifest.json',
   '/css/style.css',
+  '/fonts/bricolage-grotesque-500.woff2',
+  '/fonts/bricolage-grotesque-700.woff2',
+  '/fonts/manrope-400.woff2',
+  '/fonts/manrope-500.woff2',
+  '/fonts/manrope-600.woff2',
+  '/fonts/manrope-700.woff2',
   '/vendor/supabase.min.js',
   '/js/config.js',
   '/js/utils.js',
+  '/js/rooster-engine.js',
   '/js/offline.js',
   '/js/api.js',
   '/js/voorraad.js',
   '/js/jaaroverzicht.js',
+  '/js/push-ui.js',
+  '/js/huistaken.js',
   '/js/admin.js',
   '/js/clock-wakelock.js',
   '/js/app.js',
@@ -80,5 +89,52 @@ self.addEventListener('fetch', function (event) {
           return new Response('Offline', { status: 503, statusText: 'Offline' });
         });
       })
+  );
+});
+
+// Webpush-melding ontvangen
+self.addEventListener('push', function (event) {
+  var data = {};
+  if (event.data) {
+    try {
+      data = event.data.json();
+    } catch (e) {
+      data = { title: 'Huize Simba', body: event.data.text() };
+    }
+  }
+
+  var title = data.title || 'Huize Simba';
+  var options = {
+    body: data.body || 'Bekijk je huistaak in de app.',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    tag: data.tag || 'huize-simba-huistaak',
+    renotify: true,
+    data: {
+      url: data.url || '/'
+    }
+  };
+
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+// Tik op melding opent of focust de app
+self.addEventListener('notificationclick', function (event) {
+  event.notification.close();
+  var targetUrl = (event.notification.data && event.notification.data.url) || '/';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clientList) {
+      for (var i = 0; i < clientList.length; i++) {
+        var client = clientList[i];
+        if (client.url.indexOf(self.location.origin) === 0 && 'focus' in client) {
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return null;
+    })
   );
 });

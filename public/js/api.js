@@ -88,6 +88,8 @@
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_turven' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_producten' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_huisgenoten' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_taak_statussen' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_taak_ruilen' }, onChange)
         .subscribe();
     } catch (e) {
       // Realtime is optioneel; periodieke verversing vangt updates op
@@ -304,6 +306,197 @@
     });
   }
 
+  // --- Huistaken, Rooster, Ruilen, Checker & Push ---
+
+  function fetchHuistakenState(weekMaandag) {
+    return getClient()
+      .rpc('sd_get_huistaken_state', { p_week_maandag: weekMaandag || null })
+      .then(unwrap);
+  }
+
+  function toggleTaakStatus(weekMaandag, huisgenootId, gedaan, bron) {
+    return getClient()
+      .rpc('sd_toggle_taak_status', {
+        p_week_maandag: weekMaandag,
+        p_huisgenoot_id: huisgenootId,
+        p_gedaan: !!gedaan,
+        p_bron: bron || 'telefoon'
+      })
+      .then(unwrap);
+  }
+
+  function createRuil(weekMaandag, huisgenootAId, huisgenootBId, doorId) {
+    return getClient()
+      .rpc('sd_create_ruil', {
+        p_week_maandag: weekMaandag,
+        p_huisgenoot_a_id: huisgenootAId,
+        p_huisgenoot_b_id: huisgenootBId,
+        p_door_id: doorId || null
+      })
+      .then(unwrap);
+  }
+
+  function undoRuil(ruilId) {
+    return getClient()
+      .rpc('sd_undo_ruil', { p_ruil_id: ruilId })
+      .then(unwrap);
+  }
+
+  function checkerUpdateStatus(weekMaandag, huisgenootId, status, gedaanDoorId, notitie, bron) {
+    return getClient()
+      .rpc('sd_checker_update_status', {
+        p_week_maandag: weekMaandag,
+        p_huisgenoot_id: huisgenootId,
+        p_status: status,
+        p_gedaan_door_id: gedaanDoorId || null,
+        p_notitie: notitie || null,
+        p_bron: bron || 'checker'
+      })
+      .then(unwrap);
+  }
+
+  function signInHuisgenoot(email, password) {
+    return getClient()
+      .auth.signInWithPassword({ email: email, password: password })
+      .then(function (res) {
+        if (res.error) throw new Error(res.error.message || 'Inloggen mislukt.');
+        return linkMyAccount().then(function (linkRes) {
+          if (!linkRes || !linkRes.linked) {
+            return signOutAdmin().then(function () {
+              throw new Error('Dit e-mailadres is nog niet gekoppeld aan een huisgenoot van Huize Simba.');
+            });
+          }
+          return { session: res.data.session, link: linkRes };
+        });
+      });
+  }
+
+  function linkMyAccount() {
+    return getClient().rpc('sd_link_my_account').then(unwrap);
+  }
+
+  function savePushSubscription(huisgenootId, subscription) {
+    var keys = (subscription && subscription.keys) || {};
+    return getClient()
+      .rpc('sd_save_push_subscription', {
+        p_huisgenoot_id: huisgenootId,
+        p_endpoint: subscription.endpoint,
+        p_p256dh: keys.p256dh || '',
+        p_auth: keys.auth || '',
+        p_user_agent: navigator.userAgent || ''
+      })
+      .then(unwrap);
+  }
+
+  function deletePushSubscription(endpoint) {
+    return getClient()
+      .rpc('sd_delete_push_subscription', { p_endpoint: endpoint })
+      .then(unwrap);
+  }
+
+  function triggerNotificationEvent(payload) {
+    return fetch('/api/notifications/event', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload || {})
+    })
+      .then(function (r) { return r.json().catch(function () { return {}; }); })
+      .catch(function () { return null; });
+  }
+
+  function sendTestNotification(huisgenootId, endpoint) {
+    return getSession().then(function (session) {
+      var headers = { 'Content-Type': 'application/json' };
+      if (session && session.access_token) {
+        headers['Authorization'] = 'Bearer ' + session.access_token;
+      }
+      return fetch('/api/notifications/test', {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify({ huisgenoot_id: huisgenootId, endpoint: endpoint || null })
+      }).then(function (resp) {
+        return resp.json().catch(function () {
+          return { error: 'Ongeldig serverantwoord (HTTP ' + resp.status + ').' };
+        }).then(function (data) {
+          if (!resp.ok) throw new Error(data.error || 'Testmelding mislukt.');
+          return data;
+        });
+      });
+    });
+  }
+
+  function fetchPushConfig() {
+    return fetch('/api/push-config')
+      .then(function (r) { return r.json(); })
+      .catch(function () { return { configured: false, publicKey: '' }; });
+  }
+
+  function adminFetchAccountsStatus() {
+    return getClient().rpc('sd_admin_get_accounts_status').then(unwrap);
+  }
+
+  function adminSetHuisgenootEmail(huisgenootId, email) {
+    return getClient()
+      .rpc('sd_admin_set_huisgenoot_email', { p_huisgenoot_id: huisgenootId, p_email: email || '' })
+      .then(unwrap);
+  }
+
+  function adminSaveRoosterConfig(patch) {
+    var payload = Object.assign({}, patch, { updated_at: new Date().toISOString() });
+    return getClient()
+      .from('sd_rooster_config')
+      .update(payload)
+      .eq('id', 1)
+      .select()
+      .single()
+      .then(unwrap);
+  }
+
+  function adminSaveHuistaak(id, patch) {
+    var payload = Object.assign({}, patch, { updated_at: new Date().toISOString() });
+    return getClient()
+      .from('sd_huistaken')
+      .update(payload)
+      .eq('id', id)
+      .select()
+      .single()
+      .then(unwrap);
+  }
+
+  function adminToggleVasteRuil(id, actief) {
+    return getClient()
+      .from('sd_vaste_ruilen')
+      .update({ actief: !!actief })
+      .eq('id', id)
+      .select()
+      .single()
+      .then(unwrap);
+  }
+
+  function adminCreateVasteRuil(aId, bId, vanafWeek, notitie) {
+    return getClient()
+      .from('sd_vaste_ruilen')
+      .insert({
+        huisgenoot_a_id: aId,
+        huisgenoot_b_id: bId,
+        vanaf_week: vanafWeek,
+        actief: true,
+        notitie: notitie || null
+      })
+      .select()
+      .single()
+      .then(unwrap);
+  }
+
+  function adminFetchMeldingLogs(limit) {
+    return getClient()
+      .from('sd_melding_logs')
+      .select('id, soort, week_maandag, titel, bericht, status, fout, created_at, sd_huisgenoten(naam)')
+      .order('created_at', { ascending: false })
+      .limit(limit || 40)
+      .then(unwrap);
+  }
+
   SD.api = {
     getClient: getClient,
     fetchDashboardState: fetchDashboardState,
@@ -328,7 +521,26 @@
     adminFetchRecentVoorraadMutaties: adminFetchRecentVoorraadMutaties,
     adminFetchMaandoverzichten: adminFetchMaandoverzichten,
     adminFetchMaandafsluitingLogs: adminFetchMaandafsluitingLogs,
-    adminTriggerMonthlyClose: adminTriggerMonthlyClose
+    adminTriggerMonthlyClose: adminTriggerMonthlyClose,
+    fetchHuistakenState: fetchHuistakenState,
+    toggleTaakStatus: toggleTaakStatus,
+    createRuil: createRuil,
+    undoRuil: undoRuil,
+    checkerUpdateStatus: checkerUpdateStatus,
+    signInHuisgenoot: signInHuisgenoot,
+    linkMyAccount: linkMyAccount,
+    savePushSubscription: savePushSubscription,
+    deletePushSubscription: deletePushSubscription,
+    triggerNotificationEvent: triggerNotificationEvent,
+    sendTestNotification: sendTestNotification,
+    fetchPushConfig: fetchPushConfig,
+    adminFetchAccountsStatus: adminFetchAccountsStatus,
+    adminSetHuisgenootEmail: adminSetHuisgenootEmail,
+    adminSaveRoosterConfig: adminSaveRoosterConfig,
+    adminSaveHuistaak: adminSaveHuistaak,
+    adminToggleVasteRuil: adminToggleVasteRuil,
+    adminCreateVasteRuil: adminCreateVasteRuil,
+    adminFetchMeldingLogs: adminFetchMeldingLogs
   };
 
   global.SD = SD;
