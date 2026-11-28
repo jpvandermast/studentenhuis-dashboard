@@ -18,7 +18,10 @@
     turven: [],
     mutaties: [],
     maandoverzichten: [],
-    logs: []
+    logs: [],
+    accounts: [],
+    huistakenState: null,
+    meldingLogs: []
   };
   var editingProductId = null;
   var editingHuisgenootId = null;
@@ -140,7 +143,10 @@
       SD.api.adminFetchRecentTurven(25),
       SD.api.adminFetchRecentVoorraadMutaties(15),
       SD.api.adminFetchMaandoverzichten(),
-      SD.api.adminFetchMaandafsluitingLogs(25)
+      SD.api.adminFetchMaandafsluitingLogs(25),
+      SD.api.adminFetchAccountsStatus().catch(function () { return []; }),
+      SD.api.fetchHuistakenState(null).catch(function () { return null; }),
+      SD.api.adminFetchMeldingLogs(35).catch(function () { return []; })
     ])
       .then(function (results) {
         adminCache.producten = results[0] || [];
@@ -149,6 +155,9 @@
         adminCache.mutaties = results[3] || [];
         adminCache.maandoverzichten = results[4] || [];
         adminCache.logs = results[5] || [];
+        adminCache.accounts = results[6] || [];
+        adminCache.huistakenState = results[7] || null;
+        adminCache.meldingLogs = results[8] || [];
         renderCurrentTab();
       })
       .catch(function (err) {
@@ -159,9 +168,11 @@
   function renderAdminShell(bodyHtml) {
     var userEmail = (currentSession && currentSession.user && currentSession.user.email) || '';
     var tabs = [
-      { id: 'producten', label: 'Producten & prijzen' },
+      { id: 'producten', label: 'Producten' },
       { id: 'huisgenoten', label: 'Huisgenoten' },
-      { id: 'correcties', label: 'Correcties & voorraad' },
+      { id: 'huistaken', label: 'Huistaken' },
+      { id: 'meldingen', label: 'Meldingen' },
+      { id: 'correcties', label: 'Correcties' },
       { id: 'maandafsluiting', label: 'Maandafsluiting' }
     ];
 
@@ -215,6 +226,10 @@
       renderProductenTab();
     } else if (activeTab === 'huisgenoten') {
       renderHuisgenotenTab();
+    } else if (activeTab === 'huistaken') {
+      renderHuistakenTab();
+    } else if (activeTab === 'meldingen') {
+      renderMeldingenTab();
     } else if (activeTab === 'correcties') {
       renderCorrectiesTab();
     } else if (activeTab === 'maandafsluiting') {
@@ -415,19 +430,39 @@
         ' data-pick-color="' + col + '" style="background-color:' + col + ';" aria-label="Kleur ' + col + '"></button>';
     }
 
+    var accMap = {};
+    for (var a = 0; a < adminCache.accounts.length; a++) {
+      accMap[adminCache.accounts[a].huisgenoot_id] = adminCache.accounts[a];
+    }
+
     var listHtml = '';
     for (var i = 0; i < adminCache.huisgenoten.length; i++) {
       var h = adminCache.huisgenoten[i];
+      var acc = accMap[h.id] || null;
+      var accTag = '<span class="tag tag-muted">Geen e-mail</span>';
+      if (acc && acc.user_id) {
+        accTag = '<span class="tag tag-green">Account gekoppeld</span>';
+      } else if (acc && acc.email && acc.has_auth_user) {
+        accTag = '<span class="tag tag-orange">Wacht op eerste login</span>';
+      } else if (acc && acc.email) {
+        accTag = '<span class="tag tag-amber">Account aanmaken in Supabase</span>';
+      }
+
       listHtml +=
         '<div class="admin-list-item' + (h.actief ? '' : ' is-inactive') + '">' +
-          '<div class="admin-item-main">' +
-            '<span class="color-swatch" style="background-color:' + SD.utils.escapeHtml(h.kleur) + ';"></span>' +
-            '<div>' +
+          '<div class="admin-item-main" style="flex:1 1 260px;">' +
+            '<span class="color-swatch" style="background-color:' + SD.utils.escapeHtml(SD.utils.safeTileColor(h.kleur)) + ';"></span>' +
+            '<div style="min-width:0;flex:1;">' +
               '<div class="admin-item-title">' +
                 SD.utils.escapeHtml(h.naam) +
                 (!h.actief ? '<span class="tag tag-muted">Inactief</span>' : '') +
+                accTag +
               '</div>' +
-              '<div class="admin-item-meta">Plek #' + h.volgorde + ' · Kleur ' + SD.utils.escapeHtml(h.kleur) + '</div>' +
+              '<div class="admin-item-meta">Plek #' + h.volgorde + (acc && acc.push_count ? ' · ' + acc.push_count + ' toestel(len) voor meldingen' : '') + '</div>' +
+              '<div style="display:flex;gap:6px;margin-top:8px;max-width:400px;">' +
+                '<input type="email" class="form-input" style="padding:7px 10px;font-size:13px;" data-hg-email-input="' + SD.utils.escapeHtml(h.id) + '" value="' + SD.utils.escapeHtml(acc && acc.email ? acc.email : '') + '" placeholder="E-mailadres huisgenoot">' +
+                '<button type="button" class="btn btn-sm" data-save-hg-email="' + SD.utils.escapeHtml(h.id) + '">Opslaan</button>' +
+              '</div>' +
             '</div>' +
           '</div>' +
           '<div class="admin-item-actions">' +
@@ -538,6 +573,24 @@
       if (editBtn) {
         editingHuisgenootId = editBtn.getAttribute('data-edit-hg');
         renderHuisgenotenTab();
+        return;
+      }
+      var saveEmailBtn = e.target.closest('[data-save-hg-email]');
+      if (saveEmailBtn) {
+        var hgId = saveEmailBtn.getAttribute('data-save-hg-email');
+        var input = document.querySelector('[data-hg-email-input="' + hgId + '"]');
+        var emailVal = input ? input.value.trim() : '';
+        saveEmailBtn.disabled = true;
+        SD.api
+          .adminSetHuisgenootEmail(hgId, emailVal)
+          .then(function (res) {
+            SD.utils.showToast(res && res.linked ? 'E-mail opgeslagen en direct gekoppeld aan account.' : 'E-mailadres opgeslagen (wachtwoord voor nieuwe accounts: huizesimba).', 'success');
+            loadAndRenderAdminPanel();
+          })
+          .catch(function (err) {
+            saveEmailBtn.disabled = false;
+            SD.utils.showToast(err.message || 'Kon e-mail niet opslaan.', 'error');
+          });
       }
     });
   }
@@ -932,6 +985,306 @@
           }
         }
       }
+    });
+  }
+
+  // --- TAB 5: HUISTAKEN & ROOSTER ---
+
+  function renderHuistakenTab() {
+    var st = adminCache.huistakenState;
+    if (!st || !st.config) {
+      renderAdminShell('<div class="form-error">De huistaken-tabellen staan nog niet in Supabase. Voer eerst <code>app/supabase/migration_huistaken.sql</code> uit in de Supabase SQL Editor.</div>');
+      return;
+    }
+
+    var cfg = st.config;
+    var hgMap = {};
+    (adminCache.huisgenoten || []).forEach(function (h) { hgMap[h.id] = h; });
+
+    // Volgorde-lijst
+    var orderIds = (cfg.huisgenoot_volgorde || []).slice();
+    var orderHtml = '';
+    for (var i = 0; i < orderIds.length; i++) {
+      var h = hgMap[orderIds[i]];
+      orderHtml +=
+        '<div class="admin-list-item">' +
+          '<div class="admin-item-title">' + (i + 1) + '. ' + SD.utils.escapeHtml(h ? h.naam : orderIds[i]) + '</div>' +
+          '<div class="admin-item-actions">' +
+            '<button type="button" class="btn btn-sm" data-move-order="' + i + '" data-dir="-1"' + (i === 0 ? ' disabled' : '') + '>Omhoog</button>' +
+            '<button type="button" class="btn btn-sm" data-move-order="' + i + '" data-dir="1"' + (i === orderIds.length - 1 ? ' disabled' : '') + '>Omlaag</button>' +
+          '</div>' +
+        '</div>';
+    }
+
+    // Vaste ruilen
+    var vasteHtml = '';
+    var vasteList = st.vaste_ruilen || [];
+    for (var v = 0; v < vasteList.length; v++) {
+      var vr = vasteList[v];
+      var pA = hgMap[vr.huisgenoot_a_id];
+      var pB = hgMap[vr.huisgenoot_b_id];
+      vasteHtml +=
+        '<div class="admin-list-item">' +
+          '<div>' +
+            '<div class="admin-item-title">' + SD.utils.escapeHtml((pA ? pA.naam : '?') + ' \u2194 ' + (pB ? pB.naam : '?')) +
+              (vr.actief ? '<span class="tag tag-green">Aan</span>' : '<span class="tag tag-muted">Uit</span>') +
+            '</div>' +
+            '<div class="admin-item-meta">Vanaf ma ' + SD.utils.escapeHtml(vr.vanaf_week) + (vr.notitie ? ' · ' + SD.utils.escapeHtml(vr.notitie) : '') + '</div>' +
+          '</div>' +
+          '<div class="admin-item-actions">' +
+            '<button type="button" class="btn btn-sm" data-toggle-vaste="' + SD.utils.escapeHtml(vr.id) + '" data-next-state="' + (vr.actief ? 'false' : 'true') + '">' +
+              (vr.actief ? 'Uitzetten' : 'Aanzetten') +
+            '</button>' +
+          '</div>' +
+        '</div>';
+    }
+
+    // Taken en beschrijvingen bewerken
+    var takenHtml = '';
+    var taken = st.taken || [];
+    for (var t = 0; t < taken.length; t++) {
+      var tk = taken[t];
+      if (tk.is_vrij) continue;
+      var linesStr = Array.isArray(tk.beschrijving) ? tk.beschrijving.join('\n') : '';
+      takenHtml +=
+        '<form class="admin-card" data-save-taak-form="' + SD.utils.escapeHtml(tk.id) + '">' +
+          '<div class="form-field">' +
+            '<label class="form-label">Taaknaam</label>' +
+            '<input class="form-input" name="naam" value="' + SD.utils.escapeHtml(tk.naam) + '" required>' +
+          '</div>' +
+          '<div class="form-field">' +
+            '<label class="form-label">Beschrijving (één punt per regel)</label>' +
+            '<textarea class="form-textarea" name="beschrijving">' + SD.utils.escapeHtml(linesStr) + '</textarea>' +
+          '</div>' +
+          '<button type="submit" class="btn btn-sm btn-primary">Beschrijving opslaan</button>' +
+        '</form>';
+    }
+
+    var bodyHtml =
+      '<div class="admin-card">' +
+        '<h3 class="admin-section-title">Huidige week corrigeren (als admin)</h3>' +
+        '<p class="form-help" style="margin:0 0 10px 0;">Open het checker-overzicht om voor deze week statussen, vrijstellingen of "gedaan door ander" aan te passen.</p>' +
+        '<button type="button" class="btn btn-primary" id="admin-open-checker">Checker-overzicht openen</button>' +
+      '</div>' +
+
+      '<div class="admin-card">' +
+        '<h3 class="admin-section-title">Startweek van het rooster</h3>' +
+        '<form id="admin-startweek-form" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">' +
+          '<div class="form-field" style="margin-bottom:0;flex:1 1 200px;">' +
+            '<label class="form-label" for="rooster-start-date">Startmaandag (week 0)</label>' +
+            '<input class="form-input" id="rooster-start-date" type="date" value="' + SD.utils.escapeHtml(cfg.start_maandag) + '" required>' +
+          '</div>' +
+          '<button type="submit" class="btn btn-primary">Startweek opslaan</button>' +
+        '</form>' +
+      '</div>' +
+
+      '<div class="admin-card">' +
+        '<h3 class="admin-section-title">Vaste ruilen (bijv. Aimee \u2194 Sophie)</h3>' +
+        '<p class="form-help" style="margin:0 0 10px 0;">Een vaste ruil wisselt twee huisgenoten elke week vanaf de ingestelde datum.</p>' +
+        (vasteHtml || '<p style="color:var(--text-muted);">Geen vaste ruilen ingesteld.</p>') +
+      '</div>' +
+
+      '<div class="admin-card">' +
+        '<h3 class="admin-section-title">Startvolgorde huisgenoten</h3>' +
+        '<p class="form-help" style="margin:0 0 10px 0;">Bepaalt wie op week 0 bij keuken 1 t/m checker staat.</p>' +
+        orderHtml +
+      '</div>' +
+
+      '<h3 class="admin-section-title">Beschrijvingen per huistaak</h3>' +
+      takenHtml;
+
+    renderAdminShell(bodyHtml);
+
+    document.getElementById('admin-open-checker').addEventListener('click', function () {
+      if (SD.huistaken && SD.huistaken.openCheckerModal) {
+        SD.huistaken.openCheckerModal(st.huidige_week_maandag);
+      }
+    });
+
+    document.getElementById('admin-startweek-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var startVal = document.getElementById('rooster-start-date').value;
+      SD.api
+        .adminSaveRoosterConfig({ start_maandag: startVal })
+        .then(function () {
+          SD.utils.showToast('Startweek opgeslagen.', 'success');
+          if (SD.huistaken) SD.huistaken.loadState(null);
+          loadAndRenderAdminPanel();
+        })
+        .catch(function (err) { SD.utils.showToast(err.message || 'Opslaan mislukt.', 'error'); });
+    });
+
+    var bodyEl = document.getElementById('admin-tab-body');
+    bodyEl.addEventListener('click', function (e) {
+      var moveBtn = e.target.closest('[data-move-order]');
+      if (moveBtn) {
+        var idx = parseInt(moveBtn.getAttribute('data-move-order'), 10);
+        var dir = parseInt(moveBtn.getAttribute('data-dir'), 10);
+        var nextIdx = idx + dir;
+        if (nextIdx < 0 || nextIdx >= orderIds.length) return;
+        var copy = orderIds.slice();
+        var tmp = copy[idx];
+        copy[idx] = copy[nextIdx];
+        copy[nextIdx] = tmp;
+        SD.api
+          .adminSaveRoosterConfig({ huisgenoot_volgorde: copy })
+          .then(function () {
+            SD.utils.showToast('Volgorde bijgewerkt.', 'success');
+            if (SD.huistaken) SD.huistaken.loadState(null);
+            loadAndRenderAdminPanel();
+          })
+          .catch(function (err) { SD.utils.showToast(err.message || 'Volgorde opslaan mislukt.', 'error'); });
+        return;
+      }
+
+      var vasteBtn = e.target.closest('[data-toggle-vaste]');
+      if (vasteBtn) {
+        var vid = vasteBtn.getAttribute('data-toggle-vaste');
+        var nextState = vasteBtn.getAttribute('data-next-state') === 'true';
+        SD.api
+          .adminToggleVasteRuil(vid, nextState)
+          .then(function () {
+            SD.utils.showToast(nextState ? 'Vaste ruil aangezet.' : 'Vaste ruil uitgezet.', 'success');
+            if (SD.huistaken) SD.huistaken.loadState(null);
+            loadAndRenderAdminPanel();
+          })
+          .catch(function (err) { SD.utils.showToast(err.message || 'Wijzigen mislukt.', 'error'); });
+      }
+    });
+
+    bodyEl.querySelectorAll('[data-save-taak-form]').forEach(function (form) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var tid = form.getAttribute('data-save-taak-form');
+        var naam = form.querySelector('[name="naam"]').value.trim();
+        var rawLines = form.querySelector('[name="beschrijving"]').value.split('\n');
+        var cleanLines = [];
+        for (var k = 0; k < rawLines.length; k++) {
+          var line = rawLines[k].trim();
+          if (line) cleanLines.push(line);
+        }
+        SD.api
+          .adminSaveHuistaak(tid, { naam: naam, beschrijving: cleanLines })
+          .then(function () {
+            SD.utils.showToast('Beschrijving opgeslagen.', 'success');
+            if (SD.huistaken) SD.huistaken.loadState(null);
+            loadAndRenderAdminPanel();
+          })
+          .catch(function (err) { SD.utils.showToast(err.message || 'Opslaan mislukt.', 'error'); });
+      });
+    });
+  }
+
+  // --- TAB 6: MELDINGEN ---
+
+  function renderMeldingenTab() {
+    var st = adminCache.huistakenState;
+    if (!st || !st.config) {
+      renderAdminShell('<div class="form-error">Voer eerst <code>app/supabase/migration_huistaken.sql</code> uit in Supabase om meldingen te beheren.</div>');
+      return;
+    }
+
+    var cfg = st.config;
+    var testOptions = '';
+    (adminCache.accounts || []).forEach(function (a) {
+      testOptions += '<option value="' + SD.utils.escapeHtml(a.huisgenoot_id) + '">' +
+        SD.utils.escapeHtml(a.naam) + ' (' + (a.push_count || 0) + ' toestel' + (a.push_count === 1 ? '' : 'len') + ')</option>';
+    });
+
+    var logsHtml = '';
+    for (var i = 0; i < adminCache.meldingLogs.length; i++) {
+      var lg = adminCache.meldingLogs[i];
+      var hgNaam = lg.sd_huisgenoten ? lg.sd_huisgenoten.naam : '—';
+      logsHtml +=
+        '<div class="admin-list-item">' +
+          '<div class="admin-item-main">' +
+            '<div>' +
+              '<div class="admin-item-title">' +
+                SD.utils.escapeHtml(lg.titel) + ' · ' + SD.utils.escapeHtml(hgNaam) +
+                statusTag(lg.status === 'no_subscription' ? 'skipped' : lg.status, '') +
+              '</div>' +
+              '<div class="admin-item-meta">' +
+                SD.utils.escapeHtml(SD.utils.formatDutchDateTime(lg.created_at)) + ' · ' + SD.utils.escapeHtml(lg.bericht) +
+                (lg.fout ? ' (' + SD.utils.escapeHtml(lg.fout) + ')' : '') +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+    }
+
+    var bodyHtml =
+      '<div class="admin-card">' +
+        '<h3 class="admin-section-title">Tijdstippen &amp; vakantiepauze (Europe/Amsterdam)</h3>' +
+        '<form id="admin-melding-config-form">' +
+          '<div class="form-grid">' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="m-ma-uur">Maandag (huistaak)</label>' +
+              '<input class="form-input" id="m-ma-uur" type="time" value="' + SD.utils.escapeHtml(cfg.maandag_uur || '09:00') + '" required>' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="m-di-uur">Dinsdag (herinnering)</label>' +
+              '<input class="form-input" id="m-di-uur" type="time" value="' + SD.utils.escapeHtml(cfg.dinsdag_uur || '12:00') + '" required>' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="m-vr-uur">Vrijdag (vuilnis)</label>' +
+              '<input class="form-input" id="m-vr-uur" type="time" value="' + SD.utils.escapeHtml(cfg.vrijdag_uur || '09:00') + '" required>' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="m-pauze-tot">Gepauzeerd tot (optioneel)</label>' +
+              '<input class="form-input" id="m-pauze-tot" type="date" value="' + SD.utils.escapeHtml(cfg.pauze_tot || '') + '">' +
+            '</div>' +
+          '</div>' +
+          '<label style="display:flex;align-items:center;margin-top:12px;font-size:14px;color:var(--text-secondary);">' +
+            '<input type="checkbox" id="m-gepauzeerd" style="margin-right:8px;width:18px;height:18px;"' + (cfg.meldingen_gepauzeerd ? ' checked' : '') + '>' +
+            'Alle automatische meldingen pauzeren (bijv. tijdens vakantie)' +
+          '</label>' +
+          '<button type="submit" class="btn btn-primary" style="margin-top:12px;">Instellingen opslaan</button>' +
+        '</form>' +
+      '</div>' +
+
+      '<div class="admin-card">' +
+        '<h3 class="admin-section-title">Testmelding versturen</h3>' +
+        '<form id="admin-test-push-form" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">' +
+          '<div class="form-field" style="margin-bottom:0;flex:1 1 220px;">' +
+            '<label class="form-label" for="m-test-hg">Kies huisgenoot</label>' +
+            '<select class="form-select" id="m-test-hg">' + testOptions + '</select>' +
+          '</div>' +
+          '<button type="submit" class="btn btn-primary">Testmelding sturen</button>' +
+        '</form>' +
+      '</div>' +
+
+      '<h3 class="admin-section-title">Verstuurde meldingen (logboek)</h3>' +
+      (logsHtml || '<p style="color:var(--text-muted);">Nog geen meldingen verstuurd.</p>');
+
+    renderAdminShell(bodyHtml);
+
+    document.getElementById('admin-melding-config-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      SD.api
+        .adminSaveRoosterConfig({
+          maandag_uur: document.getElementById('m-ma-uur').value,
+          dinsdag_uur: document.getElementById('m-di-uur').value,
+          vrijdag_uur: document.getElementById('m-vr-uur').value,
+          meldingen_gepauzeerd: document.getElementById('m-gepauzeerd').checked,
+          pauze_tot: document.getElementById('m-pauze-tot').value || null
+        })
+        .then(function () {
+          SD.utils.showToast('Meldingsinstellingen opgeslagen.', 'success');
+          loadAndRenderAdminPanel();
+        })
+        .catch(function (err) { SD.utils.showToast(err.message || 'Opslaan mislukt.', 'error'); });
+    });
+
+    document.getElementById('admin-test-push-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var hgId = document.getElementById('m-test-hg').value;
+      SD.api
+        .sendTestNotification(hgId, null)
+        .then(function () {
+          SD.utils.showToast('Testmelding verstuurd.', 'success');
+          loadAndRenderAdminPanel();
+        })
+        .catch(function (err) { SD.utils.showToast(err.message || 'Testmelding mislukt.', 'error'); });
     });
   }
 
