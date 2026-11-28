@@ -109,26 +109,17 @@
   }
 
   function getSelectedHuisgenootId() {
+    if (SD.settings && SD.settings.getAuthState) {
+      var auth = SD.settings.getAuthState();
+      if (auth && auth.huisgenootId) return auth.huisgenootId;
+    }
     if (huistakenState && huistakenState.mijn_huisgenoot_id) {
       return huistakenState.mijn_huisgenoot_id;
     }
-    try {
-      return localStorage.getItem(SELECTED_HG_KEY) || null;
-    } catch (e) {
-      return null;
-    }
+    return null;
   }
 
-  function setSelectedHuisgenootId(id) {
-    try {
-      if (id) {
-        localStorage.setItem(SELECTED_HG_KEY, id);
-      } else {
-        localStorage.removeItem(SELECTED_HG_KEY);
-      }
-    } catch (e) {
-      // Negeer storage-fout
-    }
+  function setSelectedHuisgenootId() {
     updateHeaderLabels();
   }
 
@@ -157,6 +148,7 @@
       taken: state.taken || [],
       vasteRuilen: state.vaste_ruilen || [],
       weekRuilen: state.week_ruilen || [],
+      overdrachten: state.overdrachten || [],
       weekMonday: weekMonday || state.week_maandag
     });
   }
@@ -233,9 +225,20 @@
   }
 
   function renderCurrentPhoneView() {
+    var mode = SD.settings ? SD.settings.getDeviceMode() : 'mobiel';
+    if (mode === 'ipad') {
+      if (SD.app && SD.app.getIpadPage && SD.app.getIpadPage() === 'huistaken') {
+        var ipadRoot = document.getElementById('ipad-page-root');
+        if (ipadRoot) renderIpadHuistakenPage(ipadRoot);
+      }
+      return;
+    }
+    if (mode === 'macbook') return;
     var view = SD.app && SD.app.getPhoneView ? SD.app.getPhoneView() : 'huistaken';
-    if (view !== 'turven') {
+    if (view === 'huistaken' || view === 'rooster') {
       renderPhoneView(view);
+    } else if (view === 'agenda' && SD.agenda && SD.agenda.renderAgendaPage) {
+      SD.agenda.renderAgendaPage(document.getElementById('phone-huistaken-root'), { mode: 'mobiel' });
     }
   }
 
@@ -248,9 +251,16 @@
       return;
     }
 
-    if (view === 'meldingen') {
-      if (SD.pushUi && SD.pushUi.renderSettingsView) {
-        SD.pushUi.renderSettingsView(root, huistakenState, getSelectedHuisgenootId());
+    if (view === 'instellingen') {
+      if (SD.settings && SD.settings.renderSettingsPage) {
+        SD.settings.renderSettingsPage(root, huistakenState);
+      }
+      return;
+    }
+
+    if (view === 'agenda') {
+      if (SD.agenda && SD.agenda.renderAgendaPage) {
+        SD.agenda.renderAgendaPage(root, { mode: 'mobiel' });
       }
       return;
     }
@@ -261,6 +271,68 @@
     }
 
     renderMijnTaakView(root);
+  }
+
+  // --- iPad PAGINA 2: HUISTAKEN OVERZICHT + 2-STAPS AFVINKEN MET VOLLEDIGE BESCHRIJVING ---
+
+  function renderIpadHuistakenPage(root) {
+    if (!root) return;
+    if (!huistakenState) {
+      root.innerHTML = '<div class="loading-box">Huistaken ophalen…</div>';
+      loadState(null);
+      return;
+    }
+
+    var currentMonday = huistakenState.huidige_week_maandag;
+    var weekData = computeWeek(huistakenState, currentMonday);
+    var statusMap = getStatusMap(huistakenState);
+    var list = huistakenState.huisgenoten || [];
+
+    var cardsHtml = '';
+    for (var i = 0; i < list.length; i++) {
+      var h = list[i];
+      var tasks = (weekData && weekData.byPersonTasks && weekData.byPersonTasks[h.id]) || [];
+      var isVrij = tasks.length === 0;
+      var taskLabel = isVrij
+        ? 'Vrij deze week'
+        : tasks.map(function (t) { return t.taak.naam; }).join(' + ');
+      var st = statusMap[h.id] || null;
+
+      cardsHtml +=
+        '<button type="button" class="ipad-task-card' + (isVrij ? ' is-vrij' : '') + '" data-ipad-person="' + SD.utils.escapeHtml(h.id) + '">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;">' +
+            '<div style="display:flex;align-items:center;">' +
+              '<span class="tablet-person-dot" style="background-color:' + SD.utils.escapeHtml(SD.utils.safeTileColor(h.kleur)) + ';"></span>' +
+              '<span style="font-family:var(--font-display);font-size:20px;font-weight:700;">' + SD.utils.escapeHtml(h.naam) + '</span>' +
+            '</div>' +
+            formatStatusBadge(st, isVrij) +
+          '</div>' +
+          '<div style="font-size:16px;font-weight:700;text-transform:capitalize;color:' + (isVrij ? 'var(--text-muted)' : 'var(--accent)') + ';">' +
+            SD.utils.escapeHtml(taskLabel) +
+          '</div>' +
+          '<div style="font-size:12px;color:var(--text-secondary);">' +
+            (isVrij ? 'Geen huistaak deze week' : 'Tik om beschrijving te lezen &amp; af te vinken') +
+          '</div>' +
+        '</button>';
+    }
+
+    root.innerHTML =
+      '<div style="max-width:1120px;margin:0 auto;">' +
+        '<div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px;">' +
+          '<div>' +
+            '<h1 class="task-title-lg" style="font-size:28px;margin-bottom:4px;">Huistaken deze week</h1>' +
+            '<p class="form-help" style="margin:0;">Taakweek ma ' + SD.utils.escapeHtml(SD.roosterEngine.formatShortDutchDate(currentMonday)) +
+              ' (' + SD.utils.escapeHtml(SD.roosterEngine.formatWeekRange(currentMonday)) + ') · Tik op je eigen naam om je taak met volledige beschrijving te zien en af te vinken.</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="ipad-huistaken-grid">' + cardsHtml + '</div>' +
+      '</div>';
+
+    root.querySelectorAll('[data-ipad-person]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        renderTabletStep2(btn.getAttribute('data-ipad-person'));
+      });
+    });
   }
 
   // --- TAB 1: MIJN TAAK ---
@@ -1043,7 +1115,10 @@
       '</div>';
 
     SD.app.openModal(html, '');
-    document.getElementById('tablet-ht-back').addEventListener('click', renderTabletStep1);
+    document.getElementById('tablet-ht-back').addEventListener('click', function () {
+      clearTabletTimer();
+      SD.app.closeModal();
+    });
 
     var confirmBtn = document.getElementById('btn-tablet-confirm');
     if (confirmBtn) {
@@ -1073,9 +1148,11 @@
   SD.huistaken = {
     loadState: loadState,
     renderPhoneView: renderPhoneView,
+    renderIpadHuistakenPage: renderIpadHuistakenPage,
     openTabletModal: openTabletModal,
     openCheckerModal: openCheckerModal,
     openIdentityModal: openIdentityModal,
+    computeWeek: computeWeek,
     getState: function () { return huistakenState; },
     getSelectedHuisgenootId: getSelectedHuisgenootId,
     setSelectedHuisgenootId: setSelectedHuisgenootId

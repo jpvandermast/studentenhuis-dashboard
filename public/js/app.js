@@ -263,6 +263,208 @@
     if (SD.voorraad && SD.voorraad.renderWidget) {
       SD.voorraad.renderWidget(state);
     }
+
+    // Mobiele makkelijke turfpagina bijwerken als die actief is
+    if (SD.settings && SD.settings.getDeviceMode() === 'mobiel' && currentPhoneView === 'turven') {
+      var phoneRoot = document.getElementById('phone-huistaken-root');
+      if (phoneRoot) renderMobileTurfView(phoneRoot, state);
+    }
+  }
+
+  // --- Mobiele makkelijke turfpagina (turven voor jezelf bovenaan, voorraad & jaaroverzicht onderaan, alert-banner alleen bij laag/op) ---
+
+  function renderMobileTurfView(container, state) {
+    if (!container) return;
+    if (!state) {
+      container.innerHTML = '<div class="loading-box">Turflijst ophalen…</div>';
+      return;
+    }
+
+    var producten = state.producten || [];
+    var huisgenoten = state.huisgenoten || [];
+    var activeProd = ensureSelectedProduct(state);
+
+    // 1. Waarschuwingsbanner ALLEEN als voorraad bijna op of op is
+    var emptyProds = [];
+    var lowProds = [];
+    for (var p = 0; p < producten.length; p++) {
+      if (producten[p].voorraad <= 0) emptyProds.push(producten[p].naam);
+      else if (producten[p].voorraad <= producten[p].lage_voorraad_drempel) lowProds.push(producten[p].naam + ' (' + producten[p].voorraad + ')');
+    }
+
+    var alertBannerHtml = '';
+    if (emptyProds.length > 0 || lowProds.length > 0) {
+      var isEmpty = emptyProds.length > 0;
+      var alertMsg = isEmpty
+        ? 'Op: ' + emptyProds.join(', ') + (lowProds.length ? ' · Bijna op: ' + lowProds.join(', ') : '')
+        : 'Bijna op: ' + lowProds.join(', ');
+      alertBannerHtml =
+        '<div class="voorraad-alert-banner' + (isEmpty ? ' is-empty' : '') + '" role="alert">' +
+          '<div>' +
+            '<div style="font-weight:700;font-size:14px;">' + (isEmpty ? 'Voorraad is op' : 'Voorraad bijna op') + '</div>' +
+            '<div style="font-size:13px;color:var(--text-secondary);">' + SD.utils.escapeHtml(alertMsg) + '</div>' +
+          '</div>' +
+          '<button type="button" class="btn btn-sm btn-primary" data-mobile-open-voorraad="1" style="white-space:nowrap;">Aanvullen</button>' +
+        '</div>';
+    }
+
+    // 2. Productkiezer
+    var prodPillsHtml = '';
+    for (var i = 0; i < producten.length; i++) {
+      var prod = producten[i];
+      var isAct = activeProd && prod.id === activeProd.id;
+      prodPillsHtml +=
+        '<button type="button" class="product-pill' + (isAct ? ' is-active' : '') + '" data-mobile-prod="' + SD.utils.escapeHtml(prod.id) + '">' +
+          '<span>' + SD.utils.escapeHtml(prod.naam) + '</span>' +
+          '<span class="product-pill-price tabular">' + SD.utils.escapeHtml(SD.utils.formatEuro(prod.prijs_centen)) + '</span>' +
+        '</button>';
+    }
+
+    // 3. Jouw eigen kaart bovenaan
+    var auth = SD.settings ? SD.settings.getAuthState() : {};
+    var myId = auth.huisgenootId || (SD.huistaken && SD.huistaken.getSelectedHuisgenootId ? SD.huistaken.getSelectedHuisgenootId() : null);
+    var tellingenMap = {};
+    (state.tellingen || []).forEach(function (t) { tellingenMap[t.huisgenoot_id] = t; });
+
+    var me = null;
+    for (var hIdx = 0; hIdx < huisgenoten.length; hIdx++) {
+      if (huisgenoten[hIdx].id === myId) { me = huisgenoten[hIdx]; break; }
+    }
+
+    var myCardHtml = '';
+    if (me) {
+      var myStats = tellingenMap[me.id] || { totaal_aantal: 0, totaal_centen: 0, per_product: [] };
+      var myBreakdown = (myStats.per_product && myStats.per_product.length)
+        ? myStats.per_product.map(function (pp) { return pp.aantal + '× ' + pp.product_naam; }).join(' · ')
+        : 'Nog niets geturfd deze maand';
+      myCardHtml =
+        '<section class="mobile-my-turf-card">' +
+          '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
+            '<div>' +
+              '<div style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);font-weight:700;">Turven voor jezelf</div>' +
+              '<h2 style="margin:2px 0 0 0;font-family:var(--font-display);font-size:24px;color:var(--text-primary);">' + SD.utils.escapeHtml(me.naam) + '</h2>' +
+            '</div>' +
+            '<div style="text-align:right;">' +
+              '<div class="tabular" style="font-family:var(--font-display);font-size:28px;font-weight:700;line-height:1;">' + myStats.totaal_aantal + '</div>' +
+              '<div class="tabular" style="font-size:14px;font-weight:700;color:var(--accent);">' + SD.utils.escapeHtml(SD.utils.formatEuro(myStats.totaal_centen)) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="font-size:13px;color:var(--text-secondary);margin-bottom:14px;">' + SD.utils.escapeHtml(myBreakdown) + '</div>' +
+          '<button type="button" class="btn btn-primary btn-lg btn-full" data-mobile-turf="' + SD.utils.escapeHtml(me.id) + '">' +
+            '+1 ' + SD.utils.escapeHtml(activeProd ? activeProd.naam : 'drankje') + ' turven' +
+          '</button>' +
+        '</section>';
+    }
+
+    // Ongedaan maken binnen 10 min
+    var undoHtml = '';
+    var latest = state.laatste_turf;
+    if (latest && latest.seconden_over > 0) {
+      undoHtml =
+        '<div class="undo-bar has-undo" style="margin-bottom:0;">' +
+          '<div class="undo-info" style="white-space:normal;">Laatste turf: <strong>' + SD.utils.escapeHtml(latest.huisgenoot_naam) + '</strong> · ' +
+            SD.utils.escapeHtml(latest.product_naam) + ' <span class="undo-timer tabular">· nog ' + SD.utils.formatCountdown(latest.seconden_over) + '</span></div>' +
+          '<button type="button" class="btn-undo" data-mobile-undo="1"' + (undoInProgress ? ' disabled' : '') + '>Ongedaan maken</button>' +
+        '</div>';
+    }
+
+    // 4. Compact uitklapbaar overzicht voor andere huisgenoten
+    var otherBtns = '';
+    for (var o = 0; o < huisgenoten.length; o++) {
+      var hg = huisgenoten[o];
+      if (me && hg.id === me.id) continue;
+      var st = tellingenMap[hg.id] || { totaal_aantal: 0, totaal_centen: 0 };
+      otherBtns +=
+        '<button type="button" class="tablet-person-btn" data-mobile-turf="' + SD.utils.escapeHtml(hg.id) + '" style="flex-direction:column;align-items:flex-start;min-height:54px;padding:10px 12px;">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;width:100%;font-size:15px;">' +
+            '<span>' + SD.utils.escapeHtml(hg.naam) + '</span>' +
+            '<span class="tabular" style="font-size:13px;color:var(--accent);">+1</span>' +
+          '</div>' +
+          '<span class="tabular" style="font-family:var(--font-body);font-size:12px;color:var(--text-secondary);">' + st.totaal_aantal + ' · ' + SD.utils.escapeHtml(SD.utils.formatEuro(st.totaal_centen)) + '</span>' +
+        '</button>';
+    }
+
+    var othersHtml =
+      '<details class="section-card settings-details">' +
+        '<summary class="settings-summary">Voor iemand anders turven (' + (me ? huisgenoten.length - 1 : huisgenoten.length) + ' huisgenoten)</summary>' +
+        '<div class="mobile-turf-other-grid">' + otherBtns + '</div>' +
+      '</details>';
+
+    // 5. Voorraad onderaan
+    var voorraadRows = '';
+    for (var v = 0; v < producten.length; v++) {
+      var vp = producten[v];
+      var vEmpty = vp.voorraad <= 0;
+      var vLow = !vEmpty && vp.voorraad <= vp.lage_voorraad_drempel;
+      voorraadRows +=
+        '<div class="voorraad-row' + (vEmpty ? ' is-empty' : (vLow ? ' is-low' : '')) + '">' +
+          '<div class="voorraad-left">' +
+            '<span class="voorraad-name">' + SD.utils.escapeHtml(vp.naam) + '</span>' +
+            (vEmpty ? '<span class="voorraad-badge">Op</span>' : (vLow ? '<span class="voorraad-badge">Bijna op</span>' : '')) +
+          '</div>' +
+          '<span class="voorraad-count tabular">' + vp.voorraad + '</span>' +
+        '</div>';
+    }
+
+    var voorraadCardHtml =
+      '<section class="section-card">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">' +
+          '<h2 class="section-card-title" style="margin:0;">Voorraad</h2>' +
+          '<button type="button" class="btn btn-sm" data-mobile-open-voorraad="1">Voorraad aanvullen</button>' +
+        '</div>' +
+        '<div class="voorraad-list" style="margin-bottom:0;">' + voorraadRows + '</div>' +
+      '</section>';
+
+    // 6. Jaaroverzicht onderaan
+    var maand = state.huidige_maand || {};
+    var totaal = state.maandtotaal || { totaal_aantal: 0, totaal_centen: 0 };
+    var jaarCardHtml =
+      '<section class="section-card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">' +
+        '<div>' +
+          '<div style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);font-weight:700;">Maandtotaal huis · ' + SD.utils.escapeHtml(SD.utils.capitalize(maand.maand_naam || '')) + '</div>' +
+          '<div class="tabular" style="font-family:var(--font-display);font-size:20px;font-weight:700;margin-top:2px;">' +
+            SD.utils.escapeHtml(SD.utils.formatEuro(totaal.totaal_centen)) + ' <span style="font-size:13px;font-weight:600;color:var(--text-secondary);">(' + totaal.totaal_aantal + ' stuks)</span>' +
+          '</div>' +
+        '</div>' +
+        '<button type="button" class="btn btn-sm" data-mobile-open-jaar="1">Jaaroverzicht</button>' +
+      '</section>';
+
+    container.innerHTML =
+      '<div class="mobile-turf-wrap">' +
+        alertBannerHtml +
+        '<div class="product-bar" style="margin-bottom:0;">' + prodPillsHtml + '</div>' +
+        myCardHtml +
+        undoHtml +
+        othersHtml +
+        voorraadCardHtml +
+        jaarCardHtml +
+      '</div>';
+
+    container.querySelectorAll('[data-mobile-prod]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        selectProduct(btn.getAttribute('data-mobile-prod'));
+      });
+    });
+    container.querySelectorAll('[data-mobile-turf]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        handleTurfTap(btn.getAttribute('data-mobile-turf'));
+      });
+    });
+    var undoBtn = container.querySelector('[data-mobile-undo]');
+    if (undoBtn) {
+      undoBtn.addEventListener('click', handleUndo);
+    }
+    container.querySelectorAll('[data-mobile-open-voorraad]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (SD.voorraad && SD.voorraad.openModal) SD.voorraad.openModal();
+      });
+    });
+    var jaarBtn = container.querySelector('[data-mobile-open-jaar]');
+    if (jaarBtn) {
+      jaarBtn.addEventListener('click', function () {
+        if (SD.jaaroverzicht && SD.jaaroverzicht.open) SD.jaaroverzicht.open();
+      });
+    }
   }
 
   // --- Tik-animatie zonder geluid ---
@@ -607,7 +809,7 @@
       undoBtn.addEventListener('click', handleUndo);
     }
 
-    // Mobiele onderbalk en knoppen
+    // Mobiele onderbalk (5 tabs)
     var phoneNav = document.getElementById('phone-bottom-nav');
     if (phoneNav) {
       phoneNav.addEventListener('click', function (e) {
@@ -617,19 +819,13 @@
       });
     }
 
-    var phoneAdminBtn = document.getElementById('btn-phone-admin');
-    if (phoneAdminBtn) {
-      phoneAdminBtn.addEventListener('click', function () {
-        if (SD.admin && SD.admin.open) SD.admin.open();
-      });
-    }
-
-    var tabletHuistaakBtn = document.getElementById('btn-tablet-huistaak');
-    if (tabletHuistaakBtn) {
-      tabletHuistaakBtn.addEventListener('click', function () {
-        if (SD.huistaken && SD.huistaken.openTabletModal) {
-          SD.huistaken.openTabletModal();
-        }
+    // iPad bovenbalk (4 pagina's)
+    var ipadNav = document.getElementById('ipad-nav');
+    if (ipadNav) {
+      ipadNav.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-ipad-page]');
+        if (!btn) return;
+        setIpadPage(btn.getAttribute('data-ipad-page'));
       });
     }
 
@@ -667,7 +863,13 @@
     updateClockTick();
     setInterval(updateClockTick, 1000);
 
-    // Eerste server-ophaling + Realtime
+    // Eerste auth-check & inlogscherm + server-ophaling + Realtime
+    if (SD.settings && SD.settings.refreshAuthState) {
+      SD.settings.refreshAuthState().then(function () {
+        SD.settings.showOrHideLoginGate();
+        syncActiveDeviceView();
+      });
+    }
     refreshState(false);
     SD.api.subscribeRealtime(scheduleRealtimeRefresh);
 
@@ -697,25 +899,123 @@
   }
 
   var currentPhoneView = 'huistaken';
+  var currentIpadPage = 'turven';
 
   function setPhoneView(view) {
-    var allowed = ['huistaken', 'rooster', 'turven', 'meldingen'];
+    var allowed = ['huistaken', 'rooster', 'agenda', 'turven', 'instellingen'];
     if (allowed.indexOf(view) === -1) view = 'huistaken';
     currentPhoneView = view;
-    document.body.className = 'phone-view-' + view;
+    document.body.classList.remove(
+      'phone-view-huistaken', 'phone-view-rooster', 'phone-view-agenda',
+      'phone-view-turven', 'phone-view-instellingen'
+    );
+    document.body.classList.add('phone-view-' + view);
 
     var navBtns = document.querySelectorAll('.phone-nav-btn');
     for (var i = 0; i < navBtns.length; i++) {
       navBtns[i].classList.toggle('is-active', navBtns[i].getAttribute('data-phone-nav') === view);
     }
 
-    if (view !== 'turven' && SD.huistaken && SD.huistaken.renderPhoneView) {
+    var phoneRoot = document.getElementById('phone-huistaken-root');
+    if (view === 'turven') {
+      renderMobileTurfView(phoneRoot, SD.offline.getEffectiveState());
+    } else if (view === 'agenda') {
+      if (SD.agenda && SD.agenda.renderAgendaPage) {
+        SD.agenda.renderAgendaPage(phoneRoot, { mode: 'mobiel' });
+      }
+    } else if (view === 'instellingen') {
+      if (SD.settings && SD.settings.renderSettingsPage) {
+        SD.settings.renderSettingsPage(phoneRoot, SD.huistaken ? SD.huistaken.getState() : null);
+      }
+    } else if (SD.huistaken && SD.huistaken.renderPhoneView) {
       SD.huistaken.renderPhoneView(view);
+    }
+  }
+
+  function setIpadPage(page) {
+    var allowed = ['turven', 'huistaken', 'agenda', 'instellingen'];
+    if (allowed.indexOf(page) === -1) page = 'turven';
+    currentIpadPage = page;
+    document.body.classList.remove(
+      'ipad-page-turven', 'ipad-page-huistaken', 'ipad-page-agenda', 'ipad-page-instellingen'
+    );
+    document.body.classList.add('ipad-page-' + page);
+
+    var navBtns = document.querySelectorAll('.ipad-nav-btn');
+    for (var i = 0; i < navBtns.length; i++) {
+      navBtns[i].classList.toggle('is-active', navBtns[i].getAttribute('data-ipad-page') === page);
+    }
+
+    var ipadRoot = document.getElementById('ipad-page-root');
+    if (page === 'turven') {
+      renderAll();
+    } else if (page === 'huistaken') {
+      if (SD.huistaken && SD.huistaken.renderIpadHuistakenPage) {
+        SD.huistaken.renderIpadHuistakenPage(ipadRoot);
+      }
+    } else if (page === 'agenda') {
+      if (SD.agenda && SD.agenda.renderAgendaPage) {
+        SD.agenda.renderAgendaPage(ipadRoot, { mode: 'ipad' });
+      }
+    } else if (page === 'instellingen') {
+      if (SD.settings && SD.settings.renderSettingsPage) {
+        SD.settings.renderSettingsPage(ipadRoot, SD.huistaken ? SD.huistaken.getState() : null);
+      }
+    }
+  }
+
+  function syncActiveDeviceView() {
+    var mode = SD.settings ? SD.settings.getDeviceMode() : 'mobiel';
+    var auth = SD.settings ? SD.settings.getAuthState() : {};
+    var userPill = document.getElementById('phone-user-pill');
+    if (userPill) {
+      if (auth.huisgenootNaam) {
+        userPill.textContent = auth.huisgenootNaam;
+        userPill.classList.remove('hidden');
+      } else if (auth.isAdmin) {
+        userPill.textContent = 'Admin';
+        userPill.classList.remove('hidden');
+      } else {
+        userPill.classList.add('hidden');
+      }
+    }
+
+    if (mode === 'macbook') {
+      if (SD.macbook && SD.macbook.render) {
+        SD.macbook.render();
+      }
+    } else if (mode === 'ipad') {
+      setIpadPage(currentIpadPage);
+    } else {
+      setPhoneView(currentPhoneView);
+    }
+  }
+
+  function onDeviceModeChanged(mode) {
+    if (SD.settings) SD.settings.showOrHideLoginGate();
+    if (mode === 'ipad') currentIpadPage = 'turven';
+    syncActiveDeviceView();
+  }
+
+  function onAuthChanged() {
+    if (SD.huistaken && SD.huistaken.loadState) {
+      SD.huistaken.loadState(null).then(function () {
+        syncActiveDeviceView();
+      });
+    } else {
+      syncActiveDeviceView();
+    }
+    if (SD.admin && SD.admin.verifyExistingSession) {
+      SD.admin.verifyExistingSession();
     }
   }
 
   function getPhoneView() {
     return currentPhoneView;
+  }
+
+  function getIpadPage() {
+    return currentIpadPage;
   }
 
   SD.app = {
@@ -725,6 +1025,11 @@
     closeModal: closeModal,
     setPhoneView: setPhoneView,
     getPhoneView: getPhoneView,
+    setIpadPage: setIpadPage,
+    getIpadPage: getIpadPage,
+    syncActiveDeviceView: syncActiveDeviceView,
+    onDeviceModeChanged: onDeviceModeChanged,
+    onAuthChanged: onAuthChanged,
     isOnline: function () { return isOnline; },
     setOnline: function (val) { isOnline = !!val; renderConnectionStatus(); },
     flushOfflineQueue: flushOfflineQueue
