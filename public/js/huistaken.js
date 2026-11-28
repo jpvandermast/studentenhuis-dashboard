@@ -73,6 +73,19 @@
       });
     }
 
+    var weekRuilen = [];
+    if (byName['Sophie'] && byName['Lars']) {
+      weekRuilen.push({ id: 'p-r1', week_maandag: '2026-11-30', huisgenoot_a_id: byName['Sophie'], huisgenoot_b_id: byName['Lars'], created_at: '2026-11-28T01:00:00Z' });
+    }
+    if (byName['Aimee'] && byName['Sophie'] && byName['Lars'] && byName['Jesse']) {
+      weekRuilen.push({ id: 'p-r2', week_maandag: '2026-12-14', huisgenoot_a_id: byName['Aimee'], huisgenoot_b_id: byName['Sophie'], created_at: '2026-11-28T01:01:00Z' });
+      weekRuilen.push({ id: 'p-r3', week_maandag: '2026-12-14', huisgenoot_a_id: byName['Lars'], huisgenoot_b_id: byName['Jesse'], created_at: '2026-11-28T01:02:00Z' });
+    }
+    if (byName['Annabel'] && byName['Lars']) {
+      weekRuilen.push({ id: 'p-r4', week_maandag: '2026-12-21', huisgenoot_a_id: byName['Annabel'], huisgenoot_b_id: byName['Lars'], created_at: '2026-11-28T01:03:00Z' });
+      weekRuilen.push({ id: 'p-r5', week_maandag: '2027-01-18', huisgenoot_a_id: byName['Annabel'], huisgenoot_b_id: byName['Lars'], created_at: '2026-11-28T01:04:00Z' });
+    }
+
     return {
       amsterdam_date: nowParts.dateStr,
       huidige_week_maandag: currentMonday,
@@ -90,7 +103,7 @@
       taken: FALLBACK_TAKEN,
       huisgenoten: huisgenoten,
       vaste_ruilen: vasteRuilen,
-      week_ruilen: [],
+      week_ruilen: weekRuilen,
       statussen: []
     };
   }
