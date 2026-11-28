@@ -1,14 +1,14 @@
 {
-  "name": "Huize Simba — Dashboard",
+  "name": "Huize Simba — Dashboard & Huistaken",
   "short_name": "Huize Simba",
-  "description": "Altijd-aan dashboard en turflijst voor Huize Simba",
+  "description": "Turflijst, schoonmaakrooster en huistaken voor Huize Simba",
   "lang": "nl",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "landscape",
-  "background_color": "#0E0C0A",
-  "theme_color": "#0E0C0A",
+  "orientation": "any",
+  "background_color": "#110F0D",
+  "theme_color": "#110F0D",
   "icons": [
     {
       "src": "/icons/icon-192.png",

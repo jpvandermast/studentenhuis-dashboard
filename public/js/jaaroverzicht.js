@@ -17,7 +17,7 @@
         '<button type="button" class="modal-close" id="jaar-close-btn">Sluiten</button>' +
       '</div>' +
       '<div class="modal-body" style="padding:36px;text-align:center;color:var(--text-secondary);">' +
-        'Jaaroverzicht laden...' +
+        'Overzicht ophalen…' +
       '</div>';
 
     SD.app.openModal(loadingHtml, 'modal-wide');

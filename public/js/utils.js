@@ -203,6 +203,30 @@
     );
   }
 
+  // Vervangt oude paarse/indigo databasekleuren visueel zonder de gedeelde DB aan te passen
+  function safeTileColor(hex) {
+    var upper = String(hex || '#D96B27').toUpperCase();
+    if (upper === '#A855F7' || upper === '#9333EA' || upper === '#8B5CF6') {
+      return '#C98A3A';
+    }
+    if (upper === '#6366F1' || upper === '#4F46E5' || upper === '#7C3AED') {
+      return '#3F83A8';
+    }
+    if (upper === '#F97316') {
+      return '#D96B27';
+    }
+    return hex || '#D96B27';
+  }
+
+  var ICONS = {
+    check: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+    swap: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
+    bell: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
+    shield: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+    chevronLeft: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>',
+    chevronRight: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>'
+  };
+
   SD.utils = {
     DUTCH_MONTHS: DUTCH_MONTHS,
     pad2: pad2,
@@ -216,6 +240,8 @@
     getAmsterdamParts: getAmsterdamParts,
     capitalize: capitalize,
     hexToRgba: hexToRgba,
+    safeTileColor: safeTileColor,
+    ICONS: ICONS,
     showToast: showToast,
     isNetworkError: isNetworkError
   };

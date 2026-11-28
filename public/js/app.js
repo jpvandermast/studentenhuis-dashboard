@@ -92,7 +92,7 @@
     var syncing = SD.offline.isCurrentlySyncing();
 
     if (!isOnline) {
-      pill.className = 'status-pill is-offline';
+      pill.className = 'status-badge is-offline';
       pillText.textContent = 'Offline';
       banner.className = 'offline-banner';
       if (pendingTurven > 0) {
@@ -105,20 +105,20 @@
         bannerText.textContent = 'Offline — geen wifi · turven worden lokaal bewaard en later verstuurd';
       }
     } else if (syncing && pendingTotal > 0) {
-      pill.className = 'status-pill is-syncing';
-      pillText.textContent = 'Versturen...';
+      pill.className = 'status-badge';
+      pillText.textContent = 'Versturen…';
       banner.className = 'offline-banner is-syncing';
       bannerText.textContent = 'Verbinding hersteld — ' + pendingTotal + ' wachtende ' +
-        (pendingTotal === 1 ? 'actie wordt' : 'acties worden') + ' verstuurd...';
+        (pendingTotal === 1 ? 'actie wordt' : 'acties worden') + ' verstuurd…';
     } else if (pendingTotal > 0) {
-      pill.className = 'status-pill is-syncing';
+      pill.className = 'status-badge';
       pillText.textContent = pendingTotal + ' wachtend';
       banner.className = 'offline-banner is-syncing';
       bannerText.textContent = pendingTotal + ' ' +
-        (pendingTotal === 1 ? 'actie wacht' : 'acties wachten') + ' op verzending...';
+        (pendingTotal === 1 ? 'actie wacht' : 'acties wachten') + ' op verzending…';
     } else {
-      pill.className = 'status-pill';
-      pillText.textContent = 'Online';
+      pill.className = 'status-badge hidden';
+      pillText.textContent = '';
       banner.className = 'offline-banner hidden';
     }
   }
@@ -202,7 +202,7 @@
     for (var i = 0; i < huisgenoten.length; i++) {
       var h = huisgenoten[i];
       var stats = tellingenMap[h.id] || { totaal_aantal: 0, totaal_centen: 0, per_product: [] };
-      var tint = SD.utils.hexToRgba(h.kleur, 0.1);
+      var displayColor = SD.utils.safeTileColor(h.kleur);
       var breakdown = '';
       if (stats.per_product && stats.per_product.length > 0) {
         var parts = [];
@@ -215,9 +215,8 @@
       }
 
       html +=
-        '<button type="button" class="turf-tile" data-huisgenoot-id="' + SD.utils.escapeHtml(h.id) + '"' +
-        ' style="background-image: linear-gradient(110deg, ' + tint + ' 0%, rgba(32,28,24,0) 48%);">' +
-          '<span class="turf-tile-stripe" style="background-color:' + SD.utils.escapeHtml(h.kleur) + ';"></span>' +
+        '<button type="button" class="turf-tile" data-huisgenoot-id="' + SD.utils.escapeHtml(h.id) + '">' +
+          '<span class="turf-tile-stripe" style="background-color:' + SD.utils.escapeHtml(displayColor) + ';"></span>' +
           '<div class="turf-tile-top">' +
             '<span class="turf-tile-name">' + SD.utils.escapeHtml(h.naam) + '</span>' +
             '<span class="turf-tile-plus">+1</span>' +
@@ -608,6 +607,32 @@
       undoBtn.addEventListener('click', handleUndo);
     }
 
+    // Mobiele onderbalk en knoppen
+    var phoneNav = document.getElementById('phone-bottom-nav');
+    if (phoneNav) {
+      phoneNav.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-phone-nav]');
+        if (!btn) return;
+        setPhoneView(btn.getAttribute('data-phone-nav'));
+      });
+    }
+
+    var phoneAdminBtn = document.getElementById('btn-phone-admin');
+    if (phoneAdminBtn) {
+      phoneAdminBtn.addEventListener('click', function () {
+        if (SD.admin && SD.admin.open) SD.admin.open();
+      });
+    }
+
+    var tabletHuistaakBtn = document.getElementById('btn-tablet-huistaak');
+    if (tabletHuistaakBtn) {
+      tabletHuistaakBtn.addEventListener('click', function () {
+        if (SD.huistaken && SD.huistaken.openTabletModal) {
+          SD.huistaken.openTabletModal();
+        }
+      });
+    }
+
     // Modal sluiten via backdrop of Escape
     var modalRoot = document.getElementById('modal-root');
     if (modalRoot) {
@@ -671,11 +696,35 @@
     });
   }
 
+  var currentPhoneView = 'huistaken';
+
+  function setPhoneView(view) {
+    var allowed = ['huistaken', 'rooster', 'turven', 'meldingen'];
+    if (allowed.indexOf(view) === -1) view = 'huistaken';
+    currentPhoneView = view;
+    document.body.className = 'phone-view-' + view;
+
+    var navBtns = document.querySelectorAll('.phone-nav-btn');
+    for (var i = 0; i < navBtns.length; i++) {
+      navBtns[i].classList.toggle('is-active', navBtns[i].getAttribute('data-phone-nav') === view);
+    }
+
+    if (view !== 'turven' && SD.huistaken && SD.huistaken.renderPhoneView) {
+      SD.huistaken.renderPhoneView(view);
+    }
+  }
+
+  function getPhoneView() {
+    return currentPhoneView;
+  }
+
   SD.app = {
     refreshState: refreshState,
     renderAll: renderAll,
     openModal: openModal,
     closeModal: closeModal,
+    setPhoneView: setPhoneView,
+    getPhoneView: getPhoneView,
     isOnline: function () { return isOnline; },
     setOnline: function (val) { isOnline = !!val; renderConnectionStatus(); },
     flushOfflineQueue: flushOfflineQueue
