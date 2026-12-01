@@ -96,7 +96,7 @@ Code- en controlewerk doet deze ronde; de stappen die alleen Josse kan doen kome
 - Bestaande "Warm Huisbord"-stijl, donker en licht thema; agenda in de bestaande Apple Agenda-stijl.
 - Pop-up als rustige kaart bovenaan, geen fel rood of schreeuwerige banner; goed leesbaar in beide thema's.
 - Datumprikker-tabel moet op 390 px breed werken (horizontaal scrollen binnen de tabel mag, de pagina zelf niet).
-- Gebruik een frontend-design-skill als die beschikbaar is.
+- Gebruik bij het ontwerpen van alle nieuwe en gewijzigde schermen de skill **apple-design** (in Antigravity geïnstalleerd), binnen de bestaande huisstijl.
 
 ## Niet doen (buiten deze ronde)
 - Vaste ruil Aimee ↔ Sophie niet aanpassen (heeft een reden; zie `../12-rapport-restyle-en-huistaken.md`).

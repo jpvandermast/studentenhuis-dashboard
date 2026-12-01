@@ -14,6 +14,7 @@ Je bent mijn ontwerper, architect en ontwikkelaar. Ik heb beschreven wát ik wil
 - Bouw voort op de bestaande code, stijl en data. Gooi niets weg wat werkt.
 - Supabase is gedeeld met mijn studiewebsite: alleen objecten met prefix `sd_`, migraties additief en idempotent in **`supabase/migration_r01.sql`** (nieuw bestand; de ronde-2-migratie is al uitgevoerd, niet aanpassen), RLS aan op elke nieuwe tabel, geen Auth-instellingen (ook niet de Site URL) of andere tabellen aanraken. **Voer de migratie niet uit op de echte database.**
 - Geen geheimen in de repo. Er zijn geen nieuwe env-variabelen nodig; komt er toch een bij, alleen de naam in `.env.example`.
+- Gebruik voor het ontwerp van alle nieuwe en gewijzigde schermen de skill **apple-design**, binnen de bestaande Warm Huisbord-stijl en Apple Agenda-stijl.
 - Vercel Cron blijft uit; gebruik voor dagelijkse meldingen de GitHub Actions-workflow (eis D8).
 - **Ik ben er niet bij.** Stel geen vragen en wacht nergens op. Probeer alles eerst zelf; wat echt niet lukt, zet je onder "Kon ik niet" in het rapport en je gaat door. Probeer een probleem maximaal drie keer.
 - **Uitvoering: in één keer.** Bouw de onderdelen hieronder in volgorde en rond elk onderdeel af (testen, committen, pushen, rapport bijwerken) voordat je aan het volgende begint. Ga door tot alles af is.
@@ -70,7 +71,7 @@ Je bent mijn ontwerper, architect en ontwikkelaar. Ik heb beschreven wát ik wil
 ## Korte prompt voor Antigravity (voor Josse)
 Plakken in: **Antigravity, nieuw gesprek, map `studentenhuis-dashboard/app` geopend, model Orchestrator** — pas nadat Claude Code stap 0 (crashfix) heeft afgerond.
 ```
-Gebruik de skill app-bouwen.
+Gebruik de skills /app-bouwen en /apple-design.
 Lees AGENTS.md en daarna docs/r01-2-opdracht-antigravity.md helemaal, en voer die volledig uit (uitvoering: in één keer).
 Ik ben er niet bij: stel geen vragen, probeer alles eerst zelf en zet wat echt niet lukt onder "Kon ik niet".
 Werk op branch r01-agenda-prikker-fixes (vanaf de laatste ronde-2), schrijf eerst docs/r01-3-plan.md en houd docs/r01-4-rapport.md bij.
