@@ -6,8 +6,8 @@
 - [x] Plan geschreven (`docs/r01-3-plan.md`, commit `f090777`)
 - [x] Onderdeel 1: fixes (B1–B5) — gebouwd en getest (commit `443bc80`)
 - [x] Onderdeel 2: agenda, aanwezigheid & meldingen (C1–C6, D1–D8) — gebouwd en getest (commit `20a9934`)
-- [x] Onderdeel 3: datumprikker (E1–E9) — gebouwd en getest (`npm test`: 12/12 groen)
-- [ ] Onderdeel 4: turven voor huisactiviteit & kostenverdeling (F1–F6)
+- [x] Onderdeel 3: datumprikker (E1–E9) — gebouwd en getest (commit `c262c6e`)
+- [x] Onderdeel 4: turven voor huisactiviteit & kostenverdeling (F1–F6) — gebouwd en getest (`npm test`: 16/16 groen)
 - [ ] Onderdeel 5: livegang voorbereiden, browsertests & afronden (L1–L9)
 
 ## Per eis

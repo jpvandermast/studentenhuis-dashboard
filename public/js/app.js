@@ -167,9 +167,11 @@
     var latest = state ? state.laatste_turf : null;
     if (latest && latest.seconden_over > 0) {
       bar.className = 'undo-bar has-undo';
+      var qtyPrefix = latest.aantal && latest.aantal > 1 ? (latest.aantal + '× ') : '';
+      var totalCents = (latest.aantal || 1) * (latest.prijs_centen || 0);
       info.innerHTML =
         'Laatste turf: <strong>' + SD.utils.escapeHtml(latest.huisgenoot_naam) + '</strong> · ' +
-        SD.utils.escapeHtml(latest.product_naam) + ' (' + SD.utils.escapeHtml(SD.utils.formatEuro(latest.prijs_centen)) + ') ' +
+        qtyPrefix + SD.utils.escapeHtml(latest.product_naam) + ' (' + SD.utils.escapeHtml(SD.utils.formatEuro(totalCents)) + ') ' +
         '<span class="undo-timer tabular" id="undo-countdown">· nog ' + SD.utils.formatCountdown(latest.seconden_over) + '</span>';
       btn.className = 'btn-undo';
       btn.disabled = undoInProgress;
@@ -360,13 +362,24 @@
     var undoHtml = '';
     var latest = state.laatste_turf;
     if (latest && latest.seconden_over > 0) {
+      var mQtyPrefix = latest.aantal && latest.aantal > 1 ? (latest.aantal + '× ') : '';
       undoHtml =
         '<div class="undo-bar has-undo" style="margin-bottom:0;">' +
           '<div class="undo-info" style="white-space:normal;">Laatste turf: <strong>' + SD.utils.escapeHtml(latest.huisgenoot_naam) + '</strong> · ' +
-            SD.utils.escapeHtml(latest.product_naam) + ' <span class="undo-timer tabular">· nog ' + SD.utils.formatCountdown(latest.seconden_over) + '</span></div>' +
+            mQtyPrefix + SD.utils.escapeHtml(latest.product_naam) + ' <span class="undo-timer tabular">· nog ' + SD.utils.formatCountdown(latest.seconden_over) + '</span></div>' +
           '<button type="button" class="btn-undo" data-mobile-undo="1"' + (undoInProgress ? ' disabled' : '') + '>Ongedaan maken</button>' +
         '</div>';
     }
+
+    // Eis F1: Turven voor huisactiviteit kaart
+    var actTurfCardHtml =
+      '<section class="section-card r01-act-turf-banner">' +
+        '<div style="flex:1;min-width:0;">' +
+          '<div style="font-weight:700;font-size:15px;">Turven voor huisactiviteit</div>' +
+          '<div style="font-size:13px;color:var(--text-secondary);">Biertjes gedeeld over de deelnemers van vandaag</div>' +
+        '</div>' +
+        '<button type="button" class="btn btn-sm btn-primary" data-mobile-open-act-turf="1" style="white-space:nowrap;">Turven</button>' +
+      '</section>';
 
     // 4. Compact uitklapbaar overzicht voor andere huisgenoten
     var otherBtns = '';
@@ -435,6 +448,7 @@
         '<div class="product-bar" style="margin-bottom:0;">' + prodPillsHtml + '</div>' +
         myCardHtml +
         undoHtml +
+        actTurfCardHtml +
         othersHtml +
         voorraadCardHtml +
         jaarCardHtml +
@@ -453,6 +467,10 @@
     var undoBtn = container.querySelector('[data-mobile-undo]');
     if (undoBtn) {
       undoBtn.addEventListener('click', handleUndo);
+    }
+    var actTurfBtn = container.querySelector('[data-mobile-open-act-turf]');
+    if (actTurfBtn) {
+      actTurfBtn.addEventListener('click', openActiviteitTurfModal);
     }
     container.querySelectorAll('[data-mobile-open-voorraad]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -490,6 +508,218 @@
     setTimeout(function () {
       tile.classList.remove('is-flashing');
     }, 360);
+  }
+
+  // --- Eis F1–F3: Turven voor huisactiviteit (Bier, 05:00-venster, laatst geturfde suggestie) ---
+
+  function getLastActTurfStorageKey() {
+    var mode = SD.settings ? SD.settings.getDeviceMode() : 'mobiel';
+    if (mode === 'ipad') return 'sd_last_act_turf_ipad_v1';
+    var auth = SD.settings ? SD.settings.getAuthState() : {};
+    var myId = auth.huisgenootId || (SD.huistaken && SD.huistaken.getSelectedHuisgenootId ? SD.huistaken.getSelectedHuisgenootId() : 'anon');
+    return 'sd_last_act_turf_hg_' + myId;
+  }
+
+  function loadLastTurfedActivityId() {
+    try {
+      return localStorage.getItem(getLastActTurfStorageKey()) || null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function saveLastTurfedActivityId(actId) {
+    try {
+      if (actId) localStorage.setItem(getLastActTurfStorageKey(), actId);
+    } catch (e) {}
+  }
+
+  function getBeerProduct(state) {
+    var prods = (state && state.producten) || [];
+    for (var i = 0; i < prods.length; i++) {
+      if (String(prods[i].naam || '').trim().toLowerCase() === 'bier') return prods[i];
+    }
+    return getDefaultProduct(prods);
+  }
+
+  function openActiviteitTurfModal() {
+    var dashState = SD.offline.getEffectiveState();
+    var beer = getBeerProduct(dashState);
+    if (!beer) {
+      SD.utils.showToast('Product Bier niet gevonden.', 'error');
+      return;
+    }
+
+    var htState = SD.huistaken && SD.huistaken.getState ? SD.huistaken.getState() : null;
+    var loadPromise = (!htState && SD.huistaken && SD.huistaken.loadState)
+      ? SD.huistaken.loadState(null)
+      : Promise.resolve(htState);
+
+    loadPromise.then(function (st) {
+      var allActs = (st && st.activiteiten) || [];
+      var eligible = SD.r01Logic ? SD.r01Logic.getEligibleActivitiesForTurf(allActs) : [];
+
+      if (!eligible.length) {
+        var emptyHtml =
+          '<div class="modal-header">' +
+            '<h2 class="modal-title">Turven voor huisactiviteit</h2>' +
+            '<button type="button" class="modal-close" id="act-turf-close">Sluiten</button>' +
+          '</div>' +
+          '<div class="modal-body">' +
+            '<p style="margin:0 0 10px 0;color:var(--text-secondary);">Er is vandaag (en gisteren tot 05:00) geen geplande huisactiviteit om op te turven.</p>' +
+            '<p class="form-help" style="margin:0;">Alleen huisactiviteiten van vandaag, of van gisteren zolang het vóór 05:00 is, zijn kiesbaar.</p>' +
+          '</div>';
+        openModal(emptyHtml, '');
+        document.getElementById('act-turf-close').addEventListener('click', closeModal);
+        return;
+      }
+
+      // Eis F3: laatst geturfde activiteit als suggestie bovenaan als nog binnen 05:00-venster
+      var lastId = loadLastTurfedActivityId();
+      var suggested = lastId ? eligible.find(function (a) { return a.id === lastId; }) : null;
+      var ordered = suggested
+        ? [suggested].concat(eligible.filter(function (a) { return a.id !== suggested.id; }))
+        : eligible;
+
+      var selectedActId = ordered[0].id;
+      var qty = 1;
+
+      function renderActTurfBody() {
+        var actCards = ordered.map(function (a) {
+          var isSel = a.id === selectedActId;
+          var isSug = suggested && a.id === suggested.id;
+          var jaCount = (Array.isArray(a.aanwezigheid) ? a.aanwezigheid : []).filter(function (x) { return x.status === 'ja'; }).length;
+          return (
+            '<button type="button" class="r01-act-pick-card' + (isSel ? ' is-selected' : '') + '" data-pick-act="' + SD.utils.escapeHtml(a.id) + '">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">' +
+                '<strong>' + SD.utils.escapeHtml(a.titel) + '</strong>' +
+                (isSug ? '<span class="tag tag-orange">Suggestie · laatst geturfd</span>' : '') +
+              '</div>' +
+              '<div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">' +
+                SD.utils.escapeHtml(a.datum) +
+                (a.start_tijd ? ' · ' + SD.utils.escapeHtml(a.start_tijd) : '') +
+                (jaCount > 0 ? ' · ' + jaCount + ' deelnemers (Ja)' : ' · gedeeld over alle genodigden') +
+              '</div>' +
+            '</button>'
+          );
+        }).join('');
+
+        var html =
+          '<div class="modal-header">' +
+            '<h2 class="modal-title">Turven voor huisactiviteit</h2>' +
+            '<button type="button" class="modal-close" id="act-turf-close">Sluiten</button>' +
+          '</div>' +
+          '<div class="modal-body">' +
+            '<div class="form-field">' +
+              '<span class="form-label">Kies huisactiviteit</span>' +
+              '<div class="r01-act-pick-list" id="act-pick-list">' + actCards + '</div>' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<span class="form-label">Aantal biertjes (' + SD.utils.escapeHtml(beer.naam) + ' · ' + SD.utils.escapeHtml(SD.utils.formatEuro(beer.prijs_centen)) + '/stuk)</span>' +
+              '<div class="r01-qty-stepper">' +
+                '<button type="button" class="btn r01-qty-btn" id="act-qty-minus" aria-label="Minder">−</button>' +
+                '<input type="number" class="form-input tabular r01-qty-input" id="act-qty-input" min="1" max="200" value="' + qty + '">' +
+                '<button type="button" class="btn r01-qty-btn" id="act-qty-plus" aria-label="Meer">+</button>' +
+              '</div>' +
+              '<div class="r01-qty-chips">' +
+                [1, 2, 4, 6, 12].map(function (n) {
+                  return '<button type="button" class="btn btn-sm' + (qty === n ? ' btn-primary' : '') + '" data-qty-set="' + n + '">' + n + '×</button>';
+                }).join('') +
+              '</div>' +
+            '</div>' +
+            '<div class="admin-card" style="margin-bottom:14px;font-size:13px;color:var(--text-secondary);">' +
+              'Totaal: <strong class="tabular" style="color:var(--text-primary);">' + qty + '× ' + SD.utils.escapeHtml(beer.naam) + ' (' + SD.utils.escapeHtml(SD.utils.formatEuro(qty * beer.prijs_centen)) + ')</strong>. Dit komt niet op je eigen rekening, maar wordt bij de maandafsluiting eerlijk verdeeld over de deelnemers.' +
+            '</div>' +
+            '<button type="button" class="btn btn-primary btn-lg btn-full" id="act-turf-confirm">Bevestig ' + qty + '× ' + SD.utils.escapeHtml(beer.naam) + '</button>' +
+          '</div>';
+
+        openModal(html, '');
+        document.getElementById('act-turf-close').addEventListener('click', closeModal);
+
+        document.getElementById('act-pick-list').addEventListener('click', function (e) {
+          var btn = e.target.closest('[data-pick-act]');
+          if (!btn) return;
+          selectedActId = btn.getAttribute('data-pick-act');
+          renderActTurfBody();
+        });
+
+        document.getElementById('act-qty-minus').addEventListener('click', function () {
+          if (qty > 1) { qty--; renderActTurfBody(); }
+        });
+        document.getElementById('act-qty-plus').addEventListener('click', function () {
+          if (qty < 200) { qty++; renderActTurfBody(); }
+        });
+        document.getElementById('act-qty-input').addEventListener('change', function (e) {
+          var v = parseInt(e.target.value, 10);
+          qty = isNaN(v) ? 1 : Math.max(1, Math.min(200, v));
+          renderActTurfBody();
+        });
+        document.querySelectorAll('[data-qty-set]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            qty = parseInt(b.getAttribute('data-qty-set'), 10) || 1;
+            renderActTurfBody();
+          });
+        });
+
+        document.getElementById('act-turf-confirm').addEventListener('click', function () {
+          var act = ordered.find(function (a) { return a.id === selectedActId; });
+          if (!act) return;
+          submitActiviteitTurf(act, beer, qty);
+          closeModal();
+        });
+      }
+
+      renderActTurfBody();
+    });
+  }
+
+  function submitActiviteitTurf(act, beer, aantal) {
+    var auth = SD.settings ? SD.settings.getAuthState() : {};
+    var doorId = auth.huisgenootId || null;
+
+    var item = {
+      type: 'activiteit_turf',
+      client_id: SD.utils.generateUuid(),
+      activiteit_id: act.id,
+      activiteit_titel: act.titel,
+      geturfd_door_id: doorId,
+      product_id: beer.id,
+      product_naam: beer.naam,
+      aantal: aantal,
+      prijs_centen: beer.prijs_centen,
+      created_at: new Date().toISOString()
+    };
+
+    saveLastTurfedActivityId(act.id);
+
+    if (!isOnline) {
+      SD.offline.enqueuePending(item);
+      renderAll();
+      SD.utils.showToast(aantal + '× ' + beer.naam + ' voor ' + act.titel + ' opgeslagen in offline wachtrij.', 'info');
+      return;
+    }
+
+    SD.offline.addInFlight(item);
+    renderAll();
+
+    SD.api
+      .addActiviteitTurf(item.activiteit_id, item.aantal, item.client_id, item.created_at, 'tablet', item.geturfd_door_id)
+      .then(function () {
+        SD.offline.removeInFlight(item.client_id);
+        SD.utils.showToast(aantal + '× ' + beer.naam + ' geturfd voor ' + act.titel + '!', 'success');
+        return refreshState(true);
+      })
+      .catch(function (err) {
+        SD.offline.removeInFlight(item.client_id);
+        if (SD.utils.isNetworkError(err)) {
+          isOnline = false;
+          SD.offline.enqueuePending(item);
+          renderAll();
+        } else {
+          renderAll();
+          SD.utils.showToast(err.message || 'Turven voor activiteit mislukt.', 'error');
+        }
+      });
   }
 
   // --- Turven & Ongedaan maken ---
@@ -654,6 +884,15 @@
           item.created_at,
           'offline'
         );
+      } else if (item.type === 'activiteit_turf') {
+        promise = SD.api.addActiviteitTurf(
+          item.activiteit_id,
+          item.aantal,
+          item.client_id,
+          item.created_at,
+          'offline',
+          item.geturfd_door_id || null
+        );
       } else if (item.type === 'voorraad') {
         promise = SD.api.addVoorraad(item.product_id, item.aantal, item.notitie);
       } else {
@@ -807,6 +1046,12 @@
     var undoBtn = document.getElementById('btn-undo');
     if (undoBtn) {
       undoBtn.addEventListener('click', handleUndo);
+    }
+
+    // iPad zijbalk: Turven voor huisactiviteit
+    var actTurfSidebarBtn = document.getElementById('btn-open-act-turf');
+    if (actTurfSidebarBtn) {
+      actTurfSidebarBtn.addEventListener('click', openActiviteitTurfModal);
     }
 
     // Mobiele onderbalk (5 tabs)

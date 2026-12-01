@@ -153,9 +153,17 @@ function buildEmailContent(overzicht, regels) {
 
   const rowsHtml = (regels || [])
     .map((r) => {
-      const prodList = Array.isArray(r.per_product) && r.per_product.length > 0
-        ? r.per_product.map((p) => `${p.aantal}x ${escapeHtml(p.product_naam)}`).join(', ')
-        : 'Niets geturfd';
+      const parts = [];
+      if (Array.isArray(r.per_product) && r.per_product.length > 0) {
+        parts.push(r.per_product.map((p) => `${p.aantal}x ${escapeHtml(p.product_naam)}`).join(', '));
+      }
+      if (Array.isArray(r.activiteiten_detail) && r.activiteiten_detail.length > 0) {
+        const actStr = r.activiteiten_detail
+          .map((a) => `${escapeHtml(a.titel)}: ${a.totaal_aantal} biertjes gedeeld (deel ${escapeHtml(formatEuro(a.mijn_centen))})`)
+          .join('; ');
+        parts.push(`<span style="color:#b85317;">Huisactiviteiten: ${actStr}</span>`);
+      }
+      const prodList = parts.length > 0 ? parts.join('<br>') : 'Niets geturfd';
       return `
         <tr>
           <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;font-weight:600;">${escapeHtml(r.huisgenoot_naam)}</td>
@@ -213,9 +221,13 @@ function buildPersonalEmailContent(overzicht, regel, ytd) {
   const subject = `Huize Simba \u2013 Jouw overzicht ${titleMonth} (${formatEuro(regel.totaal_centen)})`;
 
   const perProduct = Array.isArray(regel.per_product) ? regel.per_product : [];
+  const actDetail = Array.isArray(regel.activiteiten_detail) ? regel.activiteiten_detail : [];
   const prodTextLines = perProduct.length > 0
     ? perProduct.map((p) => `- ${p.aantal}x ${p.product_naam}: ${formatEuro(p.totaal_centen)}`)
-    : ['- Niets geturfd deze maand'];
+    : (actDetail.length > 0 ? [] : ['- Niets geturfd deze maand']);
+  const actTextLines = actDetail.length > 0
+    ? ['', 'Huisactiviteiten (gedeelde biertjes):', ...actDetail.map((a) => `- ${a.titel}${a.datum ? ' (' + a.datum + ')' : ''}: ${a.totaal_aantal} biertjes gedeeld, jouw deel ${formatEuro(a.mijn_centen)}`)]
+    : [];
 
   const ytdAantal = (ytd && ytd.totaal_aantal) || regel.totaal_aantal || 0;
   const ytdCenten = (ytd && ytd.totaal_centen) || regel.totaal_centen || 0;
@@ -226,8 +238,9 @@ function buildPersonalEmailContent(overzicht, regel, ytd) {
     `Hier is jouw persoonlijke drankoverzicht van Huize Simba over ${titleMonth}:`,
     ``,
     ...prodTextLines,
+    ...actTextLines,
     ``,
-    `Maandtotaal ${titleMonth}: ${regel.totaal_aantal || 0} stuks (${formatEuro(regel.totaal_centen || 0)})`,
+    `Maandtotaal ${titleMonth}: ${regel.totaal_aantal || 0} eigen stuks (${formatEuro(regel.totaal_centen || 0)})`,
     `Jaartotaal ${overzicht.jaar} t/m ${maandNaam}: ${ytdAantal} stuks (${formatEuro(ytdCenten)})`,
     ``,
     `De betaling loopt zoals altijd via Wie Betaalt Wat.`,
@@ -236,13 +249,21 @@ function buildPersonalEmailContent(overzicht, regel, ytd) {
     `Huize Simba`
   ].join('\n');
 
-  const prodRowsHtml = perProduct.length > 0
-    ? perProduct.map((p) => `
-        <tr>
-          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">${escapeHtml(p.product_naam)}</td>
-          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:right;">${p.aantal}</td>
-          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:right;font-weight:700;">${escapeHtml(formatEuro(p.totaal_centen))}</td>
-        </tr>`).join('')
+  const prodRowsHtml = (perProduct.length > 0 || actDetail.length > 0)
+    ? [
+        ...perProduct.map((p) => `
+          <tr>
+            <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">${escapeHtml(p.product_naam)}</td>
+            <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:right;">${p.aantal}</td>
+            <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:right;font-weight:700;">${escapeHtml(formatEuro(p.totaal_centen))}</td>
+          </tr>`),
+        ...actDetail.map((a) => `
+          <tr style="background:#fffaf5;">
+            <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;"><strong>${escapeHtml(a.titel)}</strong><br><span style="font-size:12px;color:#6b7280;">${a.totaal_aantal} biertjes gedeeld over ${a.deelnemers_aantal || '?'} deelnemers</span></td>
+            <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:right;color:#6b7280;">gedeeld</td>
+            <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:right;font-weight:700;color:#b85317;">${escapeHtml(formatEuro(a.mijn_centen))}</td>
+          </tr>`)
+      ].join('')
     : `<tr><td colspan="3" style="padding:10px;color:#6b7280;">Niets geturfd in ${escapeHtml(titleMonth)}.</td></tr>`;
 
   const html = `
@@ -773,4 +794,9 @@ module.exports = async function handler(req, res) {
       error: err.message || 'Onbekende fout bij maandafsluiting.'
     });
   }
+};
+
+module.exports._internal = {
+  buildEmailContent,
+  buildPersonalEmailContent
 };

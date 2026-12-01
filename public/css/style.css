@@ -2586,3 +2586,561 @@ body.device-macbook .macbook-shell {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* ============================================================================
+   Ronde 01 — Aanwezigheid pop-up, Agenda RSVP, Datumprikker & Activiteit-turven
+   Apple Design: directe pointer-down feedback, rustige hiërarchie, geen horizontale
+   pagina-scroll op 390px, ondersteuning voor donker/licht en reduced-motion.
+   ============================================================================ */
+
+/* Rustige niet-blokkerende aanwezigheidskaart bovenaan Mijn taak (D1–D3) */
+.r01-attendance-prompt {
+  border-color: rgba(76, 175, 114, 0.42);
+  background: linear-gradient(180deg, var(--bg-card) 0%, var(--bg-elevated) 100%);
+  margin-bottom: 14px;
+  animation: r01-card-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes r01-card-enter {
+  from { opacity: 0; transform: translateY(-6px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.r01-prompt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.r01-prompt-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--green);
+}
+
+.r01-prompt-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.r01-prompt-meta {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.r01-prompt-actions {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.r01-prompt-btn {
+  min-height: 44px;
+  transition: transform 100ms ease-out, background-color 140ms ease, border-color 140ms ease;
+}
+
+.r01-prompt-btn:active,
+.r01-rsvp-btn:active,
+.r01-vbtn:active,
+.r01-prikker-card:active,
+.r01-act-pick-card:active,
+.r01-minical-day:active {
+  transform: scale(0.97);
+}
+
+/* Agenda activiteit aanwezigheid & RSVP (C2, C6) */
+.r01-act-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.r01-act-voor {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.r01-act-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.r01-pill-ja,
+.r01-pill-nee,
+.r01-pill-open {
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.r01-pill-ja { background: var(--green-soft); color: var(--green); }
+.r01-pill-nee { background: var(--red-soft); color: var(--red); }
+.r01-pill-open { background: var(--bg-elevated); color: var(--text-secondary); }
+
+.r01-act-who-details {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.r01-act-who-details summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-weight: 600;
+  padding: 2px 0;
+}
+
+.r01-act-who-list {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  line-height: 1.4;
+}
+
+.r01-rsvp-row {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.r01-rsvp-btn {
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 100ms ease-out, background-color 140ms ease, border-color 140ms ease;
+}
+
+.r01-rsvp-btn.is-ja.is-selected {
+  background: var(--green-soft);
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.r01-rsvp-btn.is-nee.is-selected {
+  background: var(--red-soft);
+  border-color: var(--red);
+  color: var(--red);
+}
+
+/* Genodigden checkbox-chips (Admin & Datumprikker) */
+.r01-check-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.r01-check-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.r01-check-chip.is-all {
+  display: inline-flex;
+  border-color: var(--border-strong);
+}
+
+.r01-check-chip input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+/* Segmented badge */
+.r01-nav-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 800;
+  margin-left: 4px;
+}
+
+/* Datumprikker kaarten & overzichtstabel (E1–E9) */
+.r01-prikker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.r01-prikker-card {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: transform 100ms ease-out, border-color 140ms ease, background-color 140ms ease;
+}
+
+.r01-prikker-card:hover {
+  border-color: var(--accent);
+}
+
+.r01-prikker-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.r01-prikker-card-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.r01-prikker-card-meta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.r01-prikker-chosen-line {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--green);
+}
+
+.r01-prikker-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.r01-prikker-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  min-width: 280px;
+}
+
+.r01-prikker-table th,
+.r01-prikker-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: center;
+  vertical-align: middle;
+}
+
+.r01-prikker-table th:first-child,
+.r01-prikker-table td.r01-pt-name {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  background: var(--bg-card);
+  z-index: 1;
+  min-width: 96px;
+}
+
+.r01-prikker-table thead th {
+  background: var(--bg-elevated);
+  vertical-align: top;
+  min-width: 82px;
+}
+
+.r01-prikker-table thead th.is-best-col {
+  background: var(--green-soft);
+}
+
+.r01-prikker-table thead th.is-chosen-col {
+  background: var(--accent-soft);
+}
+
+.r01-pt-date {
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.r01-pt-time {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.r01-pt-counts {
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.r01-pt-counts .is-ja { color: var(--green); }
+.r01-pt-counts .is-ms { color: var(--amber); }
+
+.r01-pt-badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  background: var(--green);
+  color: #0B1910;
+}
+
+.r01-pt-badge.is-chosen {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.r01-pt-cell {
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.r01-pt-cell.cell-ja { color: var(--green); background: var(--green-soft); }
+.r01-pt-cell.cell-ms { color: var(--amber); background: var(--amber-soft); }
+.r01-pt-cell.cell-nee { color: var(--red); background: var(--red-soft); }
+
+.r01-pt-note {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+  max-width: 140px;
+  word-break: break-word;
+}
+
+/* Stemmen in Datumprikker */
+.r01-vote-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
+.r01-vote-row:last-child { border-bottom: none; }
+
+.r01-vote-label {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+
+.r01-vote-label span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.r01-vote-btns {
+  display: flex;
+  gap: 6px;
+}
+
+.r01-vbtn {
+  padding: 6px 10px;
+  min-height: 36px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 100ms ease-out, background-color 140ms ease, border-color 140ms ease;
+}
+
+.r01-vbtn.is-ja.is-selected { background: var(--green-soft); border-color: var(--green); color: var(--green); }
+.r01-vbtn.is-ms.is-selected { background: var(--amber-soft); border-color: var(--amber); color: var(--amber); }
+.r01-vbtn.is-nee.is-selected { background: var(--red-soft); border-color: var(--red); color: var(--red); }
+
+/* Mini-kalender voor Datumprikker aanmaken */
+.r01-minical {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 10px;
+  background: var(--bg-elevated);
+}
+
+.r01-minical-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.r01-minical-wk,
+.r01-minical-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+}
+
+.r01-minical-wk span {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding-bottom: 4px;
+}
+
+.r01-minical-day {
+  min-height: 34px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 100ms ease-out, background-color 120ms ease;
+}
+
+.r01-minical-day.is-other { color: var(--text-muted); opacity: 0.45; }
+.r01-minical-day.is-picked {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 800;
+}
+
+.r01-opt-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
+.r01-opt-time {
+  width: 106px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+
+/* Turven voor huisactiviteit (F1–F3) */
+.r01-act-turf-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-color: rgba(217, 107, 39, 0.35);
+}
+
+.r01-act-pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.r01-act-pick-card {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: transform 100ms ease-out, border-color 140ms ease, background-color 140ms ease;
+}
+
+.r01-act-pick-card.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.r01-qty-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.r01-qty-btn {
+  min-width: 48px;
+  min-height: 44px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.r01-qty-input {
+  text-align: center;
+  font-size: 20px;
+  font-weight: 700;
+  max-width: 100px;
+}
+
+.r01-qty-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.r01-jaar-act-row td {
+  background: var(--accent-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .r01-attendance-prompt { animation: none; }
+  .r01-prompt-btn,
+  .r01-rsvp-btn,
+  .r01-vbtn,
+  .r01-prikker-card,
+  .r01-act-pick-card,
+  .r01-minical-day {
+    transition: none;
+  }
+  .r01-prompt-btn:active,
+  .r01-rsvp-btn:active,
+  .r01-vbtn:active,
+  .r01-prikker-card:active,
+  .r01-act-pick-card:active,
+  .r01-minical-day:active {
+    transform: none;
+  }
+}
