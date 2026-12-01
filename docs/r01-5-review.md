@@ -70,3 +70,5 @@ Grotendeels wel. Te positief op twee punten: de meldingen-route was niet veilig 
 
 ### Live zetten
 Volgorde volgens de eisen: eerst `ronde-2` → `main`, dan `r01-agenda-prikker-fixes` → `main`. Resultaat staat in de status van `README.md`.
+
+**Resultaat:** `ronde-2` gemerged in `80e409c`, ronde 01 in `72c024d` (beide `--no-ff`, geen geheimen in de geschiedenis, dus geen squash nodig). Productie-deploy `dpl_ir9eKYv2mCZ4SWZ8qDPhy2XBM1s6` is READY op https://studentenhuis-dashboard.vercel.app. Rooktest (L3): homepage 200; login, account aanmaken, wachtwoord terugzetten, meldingen, ICS en cron geven nette 4xx-antwoorden, geen 500; geen runtime-fouten in de Vercel-logs. Vercel Cron staat na de deploy nog steeds uit.
