@@ -1,10 +1,43 @@
 const { supabaseFetch, sendPushToHousemate } = require('../_push-helper');
-const { sendAgendaNotification } = require('../_notify-channel');
+const { sendAgendaNotification, hasAgendaDedupLog } = require('../_notify-channel');
 const engine = require('../../public/js/rooster-engine');
 
 function formatDutchDateLabel(dateStr) {
   if (!dateStr) return '';
   return engine.formatShortDutchDate(dateStr);
+}
+
+// Deze route is openbaar (geen login nodig). Voor de agenda- en prikkermeldingen
+// halen we titel, datum en genodigden daarom altijd uit de database, en nooit uit
+// de aanvraag: zo kan niemand via deze route eigen tekst laten mailen of pushen.
+function firstRow(rows) {
+  return Array.isArray(rows) && rows[0] ? rows[0] : null;
+}
+
+function pickRecipients(requestedIds, dbIds) {
+  const allowed = new Set(dbIds);
+  if (!Array.isArray(requestedIds) || requestedIds.length === 0) return dbIds;
+  return requestedIds.filter((id, i) => allowed.has(id) && requestedIds.indexOf(id) === i);
+}
+
+async function loadActiviteit(id) {
+  if (!id) return null;
+  const enc = encodeURIComponent(id);
+  const act = firstRow(await supabaseFetch(`/rest/v1/sd_activiteiten?id=eq.${enc}&select=id,titel,datum,datum_gewijzigd_op`));
+  if (!act) return null;
+  const gen = await supabaseFetch(`/rest/v1/sd_activiteit_genodigden?activiteit_id=eq.${enc}&select=huisgenoot_id`);
+  act.genodigden = (gen || []).map((g) => g.huisgenoot_id);
+  return act;
+}
+
+async function loadPrikker(id) {
+  if (!id) return null;
+  const enc = encodeURIComponent(id);
+  const pr = firstRow(await supabaseFetch(`/rest/v1/sd_datumprikkers?id=eq.${enc}&select=id,titel,maker_id,status,gekozen_optie_id`));
+  if (!pr) return null;
+  const gen = await supabaseFetch(`/rest/v1/sd_datumprikker_genodigden?prikker_id=eq.${enc}&select=huisgenoot_id`);
+  pr.genodigden = (gen || []).map((g) => g.huisgenoot_id);
+  return pr;
 }
 
 module.exports = async function handler(req, res) {
@@ -145,18 +178,26 @@ module.exports = async function handler(req, res) {
     // --- Ronde 01: Agenda-activiteiten & Datumprikker (push, anders e-mail) ---
 
     if (event === 'activiteit_nieuw' || event === 'activiteit_genodigde_toegevoegd') {
-      const actId = body.activiteit_id;
-      const titelAct = String(body.titel || 'Huisactiviteit').trim();
-      const datumLabel = formatDutchDateLabel(body.datum);
-      const genodigden = Array.isArray(body.genodigden) ? body.genodigden : [];
+      const act = await loadActiviteit(body.activiteit_id);
+      if (!act) return res.status(404).json({ error: 'Huisactiviteit niet gevonden.' });
+      const actId = act.id;
+      const titelAct = String(act.titel || 'Huisactiviteit').trim();
+      const datumLabel = formatDutchDateLabel(act.datum);
+      const genodigden = pickRecipients(body.genodigden, act.genodigden);
       const results = [];
       for (const hgId of genodigden) {
         if (!hgId) continue;
+        // Wie al een uitnodiging kreeg, krijgt geen tweede "nieuwe huisactiviteit"-melding.
+        const otherEvent = event === 'activiteit_nieuw' ? 'activiteit_genodigde_toegevoegd' : 'activiteit_nieuw';
+        if (await hasAgendaDedupLog(`${otherEvent}:${actId}:${hgId}`)) {
+          results.push({ status: 'skipped_duplicate', kanaal: 'none' });
+          continue;
+        }
         results.push(await sendAgendaNotification({
           huisgenootId: hgId,
           soort: event,
-          activiteitId: actId || null,
-          dedupKey: actId ? `${event}:${actId}:${hgId}` : null,
+          activiteitId: actId,
+          dedupKey: `${event}:${actId}:${hgId}`,
           titel: `Nieuwe huisactiviteit: ${titelAct}`,
           bericht: `Nieuwe huisactiviteit: ${titelAct} op ${datumLabel}. Ben je erbij?`,
           url: '/',
@@ -167,19 +208,22 @@ module.exports = async function handler(req, res) {
     }
 
     if (event === 'activiteit_datum_gewijzigd') {
-      const actId = body.activiteit_id;
-      const titelAct = String(body.titel || 'Huisactiviteit').trim();
-      const datumLabel = formatDutchDateLabel(body.datum);
-      const changedAt = String(body.datum_gewijzigd_op || body.datum || '');
-      const genodigden = Array.isArray(body.genodigden) ? body.genodigden : [];
+      const act = await loadActiviteit(body.activiteit_id);
+      if (!act) return res.status(404).json({ error: 'Huisactiviteit niet gevonden.' });
+      if (!act.datum_gewijzigd_op) return res.status(200).json({ ok: true, skipped: 'Datum is niet gewijzigd.' });
+      const actId = act.id;
+      const titelAct = String(act.titel || 'Huisactiviteit').trim();
+      const datumLabel = formatDutchDateLabel(act.datum);
+      const changedAt = String(act.datum_gewijzigd_op);
+      const genodigden = pickRecipients(body.genodigden, act.genodigden);
       const results = [];
       for (const hgId of genodigden) {
         if (!hgId) continue;
         results.push(await sendAgendaNotification({
           huisgenootId: hgId,
           soort: 'activiteit_datum_gewijzigd',
-          activiteitId: actId || null,
-          dedupKey: actId ? `act_gewijzigd:${actId}:${changedAt}:${hgId}` : null,
+          activiteitId: actId,
+          dedupKey: `act_gewijzigd:${actId}:${changedAt}:${hgId}`,
           titel: `Datum gewijzigd: ${titelAct}`,
           bericht: `Datum gewijzigd: ${titelAct} is verplaatst naar ${datumLabel}. Geef opnieuw door of je erbij bent.`,
           url: '/',
@@ -190,18 +234,20 @@ module.exports = async function handler(req, res) {
     }
 
     if (event === 'prikker_nieuw') {
-      const prikkerId = body.prikker_id;
-      const titelPrikker = String(body.titel || 'Datumprikker').trim();
-      const makerNaam = body.maker_naam || nameMap[body.maker_id] || 'Een huisgenoot';
-      const genodigden = Array.isArray(body.genodigden) ? body.genodigden : [];
+      const pr = await loadPrikker(body.prikker_id);
+      if (!pr) return res.status(404).json({ error: 'Datumprikker niet gevonden.' });
+      const prikkerId = pr.id;
+      const titelPrikker = String(pr.titel || 'Datumprikker').trim();
+      const makerNaam = nameMap[pr.maker_id] || 'Een huisgenoot';
+      const genodigden = pickRecipients(body.genodigden, pr.genodigden);
       const results = [];
       for (const hgId of genodigden) {
         if (!hgId) continue;
         results.push(await sendAgendaNotification({
           huisgenootId: hgId,
           soort: 'prikker_nieuw',
-          prikkerId: prikkerId || null,
-          dedupKey: prikkerId ? `prikker_nieuw:${prikkerId}:${hgId}` : null,
+          prikkerId,
+          dedupKey: `prikker_nieuw:${prikkerId}:${hgId}`,
           titel: `Nieuwe datumprikker: ${titelPrikker}`,
           bericht: `${makerNaam} heeft een datumprikker gemaakt: ${titelPrikker}. Geef je beschikbaarheid door.`,
           url: '/',
@@ -212,18 +258,25 @@ module.exports = async function handler(req, res) {
     }
 
     if (event === 'prikker_datum_gekozen') {
-      const prikkerId = body.prikker_id;
-      const titelPrikker = String(body.titel || 'Datumprikker').trim();
-      const datumLabel = formatDutchDateLabel(body.datum);
-      const genodigden = Array.isArray(body.genodigden) ? body.genodigden : [];
+      const pr = await loadPrikker(body.prikker_id);
+      if (!pr) return res.status(404).json({ error: 'Datumprikker niet gevonden.' });
+      if (!pr.gekozen_optie_id) return res.status(200).json({ ok: true, skipped: 'Nog geen datum gekozen.' });
+      const opt = firstRow(await supabaseFetch(
+        `/rest/v1/sd_datumprikker_opties?id=eq.${encodeURIComponent(pr.gekozen_optie_id)}&select=datum`
+      ));
+      if (!opt) return res.status(404).json({ error: 'Gekozen datumoptie niet gevonden.' });
+      const prikkerId = pr.id;
+      const titelPrikker = String(pr.titel || 'Datumprikker').trim();
+      const datumLabel = formatDutchDateLabel(opt.datum);
+      const genodigden = pickRecipients(body.genodigden, pr.genodigden);
       const results = [];
       for (const hgId of genodigden) {
         if (!hgId) continue;
         results.push(await sendAgendaNotification({
           huisgenootId: hgId,
           soort: 'prikker_datum_gekozen',
-          prikkerId: prikkerId || null,
-          dedupKey: prikkerId ? `prikker_gekozen:${prikkerId}:${body.datum || ''}:${hgId}` : null,
+          prikkerId,
+          dedupKey: `prikker_gekozen:${prikkerId}:${opt.datum}:${hgId}`,
           titel: `Datum gekozen: ${titelPrikker}`,
           bericht: `Datum gekozen voor ${titelPrikker}: ${datumLabel}.`,
           url: '/',
