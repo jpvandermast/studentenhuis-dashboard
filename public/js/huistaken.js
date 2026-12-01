@@ -335,6 +335,91 @@
     });
   }
 
+  // --- Eis D1–D3: Rustige niet-blokkerende aanwezigheidskaart bovenaan Mijn taak (alleen mobiel, ingelogde huisgenoot) ---
+
+  function renderAttendancePromptHtml(myId) {
+    var mode = SD.settings ? SD.settings.getDeviceMode() : 'mobiel';
+    if (mode !== 'mobiel' || !myId || !huistakenState || !SD.r01Logic) return '';
+
+    var openActs = SD.r01Logic.getOpenAttendanceActivities(huistakenState.activiteiten || [], myId);
+    if (!openActs.length) return '';
+
+    var act = openActs[0];
+    var tijd = act.hele_dag || !act.start_tijd
+      ? 'Hele dag'
+      : (act.start_tijd + (act.eind_tijd ? ' – ' + act.eind_tijd : ''));
+    var dateLabel = SD.roosterEngine ? SD.roosterEngine.formatShortDutchDate(act.datum) : act.datum;
+    var countBadge = openActs.length > 1
+      ? '<span class="tag tag-orange tabular">1 van ' + openActs.length + '</span>'
+      : '<span class="tag tag-green">Uitnodiging</span>';
+
+    return (
+      '<section class="section-card r01-attendance-prompt" id="r01-attendance-prompt" data-prompt-act-id="' + SD.utils.escapeHtml(act.id) + '" aria-label="Aanwezigheid huisactiviteit">' +
+        '<div class="r01-prompt-head">' +
+          '<span class="r01-prompt-kicker">Ben je erbij?</span>' +
+          countBadge +
+        '</div>' +
+        '<h2 class="r01-prompt-title">' + SD.utils.escapeHtml(act.titel) + '</h2>' +
+        '<div class="r01-prompt-meta">' +
+          SD.utils.escapeHtml(dateLabel) + ' · ' + SD.utils.escapeHtml(tijd) +
+          (act.locatie ? ' · ' + SD.utils.escapeHtml(act.locatie) : '') +
+        '</div>' +
+        '<div id="r01-prompt-err"></div>' +
+        '<div class="r01-prompt-actions">' +
+          '<button type="button" class="btn btn-primary r01-prompt-btn" data-prompt-rsvp="ja">Ja, ik ben erbij</button>' +
+          '<button type="button" class="btn r01-prompt-btn" data-prompt-rsvp="nee">Nee</button>' +
+        '</div>' +
+      '</section>'
+    );
+  }
+
+  function bindAttendancePromptActions(root, myId) {
+    var promptEl = root.querySelector('#r01-attendance-prompt');
+    if (!promptEl) return;
+    var actId = promptEl.getAttribute('data-prompt-act-id');
+    var errBox = promptEl.querySelector('#r01-prompt-err');
+    var btns = promptEl.querySelectorAll('[data-prompt-rsvp]');
+
+    btns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var status = btn.getAttribute('data-prompt-rsvp');
+        if (errBox) errBox.innerHTML = '';
+
+        if (!SD.app.isOnline()) {
+          if (errBox) {
+            errBox.innerHTML = '<div class="form-error" style="margin:8px 0 0 0;">Geen internetverbinding. Je antwoord kon niet worden opgeslagen; probeer het opnieuw zodra je weer bereik hebt.</div>';
+          }
+          return;
+        }
+
+        btns.forEach(function (b) { b.disabled = true; });
+        SD.api
+          .setActiviteitAanwezigheid(actId, status)
+          .then(function () {
+            // Werk lokale state direct bij zodat de kaart meteen verdwijnt
+            var acts = (huistakenState && huistakenState.activiteiten) || [];
+            for (var i = 0; i < acts.length; i++) {
+              if (acts[i].id === actId) {
+                if (!Array.isArray(acts[i].aanwezigheid)) acts[i].aanwezigheid = [];
+                acts[i].aanwezigheid = acts[i].aanwezigheid.filter(function (a) { return a.huisgenoot_id !== myId; });
+                acts[i].aanwezigheid.push({ huisgenoot_id: myId, status: status, geantwoord_op: new Date().toISOString() });
+                break;
+              }
+            }
+            SD.utils.showToast(status === 'ja' ? 'Opgeslagen: je bent erbij!' : 'Opgeslagen: je bent er niet bij.', 'success');
+            renderMijnTaakView(root);
+            loadState(null);
+          })
+          .catch(function (err) {
+            btns.forEach(function (b) { b.disabled = false; });
+            if (errBox) {
+              errBox.innerHTML = '<div class="form-error" style="margin:8px 0 0 0;">' + SD.utils.escapeHtml(err.message || 'Antwoord opslaan mislukt. Probeer het opnieuw.') + '</div>';
+            }
+          });
+      });
+    });
+  }
+
   // --- TAB 1: MIJN TAAK ---
 
   function renderMijnTaakView(root) {
@@ -363,6 +448,7 @@
     }
 
     // Openstaande ruilverzoeken tonen (inkomend met Goedkeuren/Afwijzen, uitgaand met Intrekken)
+    var promptHtml = renderAttendancePromptHtml(me.id);
     var requestsHtml = renderMySwapRequestsHtml(me.id, currentMonday);
 
     var myTasks = (weekData && weekData.byPersonTasks && weekData.byPersonTasks[me.id]) || [];
@@ -476,6 +562,7 @@
 
     root.innerHTML =
       noticeHtml +
+      promptHtml +
       requestsHtml +
       '<section class="task-hero-card' + (isDone ? ' is-done' : '') + (isVrij ? ' is-vrij' : '') + '">' +
         '<p class="task-kicker">Taak voor ' + SD.utils.escapeHtml(me.naam) + ' · ma ' + SD.utils.escapeHtml(SD.roosterEngine.formatShortDutchDate(currentMonday)) + '</p>' +
@@ -500,6 +587,7 @@
         '<button type="button" class="btn btn-sm" id="btn-goto-rooster">Rooster bekijken</button>' +
       '</section>';
 
+    bindAttendancePromptActions(root, me.id);
     bindSwapRequestActions(root);
 
     var toggleBtn = document.getElementById('btn-toggle-my-task');

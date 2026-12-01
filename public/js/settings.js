@@ -30,6 +30,39 @@
   };
   var ipadAdminTimer = null;
   var loginRosterCache = null;
+  var isPasswordRecoveryMode = false;
+
+  function urlIndicatesRecovery() {
+    try {
+      var hash = String(window.location.hash || '');
+      var search = String(window.location.search || '');
+      return hash.indexOf('type=recovery') !== -1 || search.indexOf('type=recovery') !== -1;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function clearRecoveryUrlParams() {
+    try {
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, document.title, window.location.pathname);
+      }
+    } catch (e) {}
+  }
+
+  function bindRecoveryListener() {
+    if (urlIndicatesRecovery()) {
+      isPasswordRecoveryMode = true;
+    }
+    if (SD.api && SD.api.onAuthStateChange) {
+      SD.api.onAuthStateChange(function (event) {
+        if (event === 'PASSWORD_RECOVERY') {
+          isPasswordRecoveryMode = true;
+          showOrHideLoginGate();
+        }
+      });
+    }
+  }
 
   function loadStoredPreferences() {
     try {
@@ -190,6 +223,13 @@
     var gate = document.getElementById('login-gate');
     if (!gate) return;
 
+    if (isPasswordRecoveryMode) {
+      document.body.classList.add('is-login-gate');
+      gate.classList.remove('hidden');
+      renderPasswordRecoveryScreen(gate);
+      return;
+    }
+
     if (!needsLoginGate()) {
       gate.classList.add('hidden');
       gate.innerHTML = '';
@@ -200,6 +240,83 @@
     document.body.classList.add('is-login-gate');
     gate.classList.remove('hidden');
     renderLoginGateStep1(gate);
+  }
+
+  function renderPasswordRecoveryScreen(gate) {
+    gate.innerHTML =
+      '<div class="login-card">' +
+        '<div class="login-brand-row">' +
+          '<h1 class="login-title">Nieuw wachtwoord instellen</h1>' +
+          '<span class="tag tag-orange">Herstel</span>' +
+        '</div>' +
+        '<p class="form-help" style="margin:0 0 16px 0;">Kies een nieuw wachtwoord (minimaal 6 tekens). Daarna kun je direct met dit wachtwoord inloggen.</p>' +
+        '<div id="recovery-pw-msg"></div>' +
+        '<form id="recovery-pw-form">' +
+          '<div class="form-field">' +
+            '<label class="form-label" for="recovery-pw-1">Nieuw wachtwoord</label>' +
+            '<input class="form-input" id="recovery-pw-1" type="password" minlength="6" autocomplete="new-password" required placeholder="Minimaal 6 tekens">' +
+          '</div>' +
+          '<div class="form-field">' +
+            '<label class="form-label" for="recovery-pw-2">Herhaal nieuw wachtwoord</label>' +
+            '<input class="form-input" id="recovery-pw-2" type="password" minlength="6" autocomplete="new-password" required placeholder="Nog een keer invullen">' +
+          '</div>' +
+          '<button type="submit" class="btn btn-primary btn-lg btn-full" id="recovery-pw-submit">Wachtwoord opslaan</button>' +
+        '</form>' +
+        '<div class="login-footer-actions" style="margin-top:14px;">' +
+          '<button type="button" class="btn btn-sm" id="recovery-pw-cancel">Terug naar inloggen</button>' +
+        '</div>' +
+      '</div>';
+
+    var pw1 = gate.querySelector('#recovery-pw-1');
+    if (pw1) pw1.focus();
+
+    gate.querySelector('#recovery-pw-cancel').addEventListener('click', function () {
+      isPasswordRecoveryMode = false;
+      clearRecoveryUrlParams();
+      refreshAuthState().then(function () {
+        showOrHideLoginGate();
+        if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
+      });
+    });
+
+    gate.querySelector('#recovery-pw-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var v1 = gate.querySelector('#recovery-pw-1').value;
+      var v2 = gate.querySelector('#recovery-pw-2').value;
+      var msgBox = gate.querySelector('#recovery-pw-msg');
+      var btn = gate.querySelector('#recovery-pw-submit');
+      msgBox.innerHTML = '';
+
+      if (v1.length < 6) {
+        msgBox.innerHTML = '<div class="form-error">Gebruik minimaal 6 tekens.</div>';
+        return;
+      }
+      if (v1 !== v2) {
+        msgBox.innerHTML = '<div class="form-error">De twee wachtwoorden zijn niet gelijk.</div>';
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Opslaan…';
+
+      SD.api
+        .updateMyPassword(v1)
+        .then(function () {
+          isPasswordRecoveryMode = false;
+          clearRecoveryUrlParams();
+          return refreshAuthState();
+        })
+        .then(function () {
+          showOrHideLoginGate();
+          SD.utils.showToast('Nieuw wachtwoord opgeslagen!', 'success');
+          if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
+        })
+        .catch(function (err) {
+          btn.disabled = false;
+          btn.textContent = 'Wachtwoord opslaan';
+          msgBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Kon nieuw wachtwoord niet opslaan. Vraag eventueel een nieuwe herstellink aan.') + '</div>';
+        });
+    });
   }
 
   function loadLoginRoster() {
@@ -293,6 +410,9 @@
           '</div>' +
           '<button type="submit" class="btn btn-primary btn-lg btn-full" id="login-step2-submit">Inloggen als ' + SD.utils.escapeHtml(person.naam) + '</button>' +
         '</form>' +
+        '<div style="margin-top:12px;text-align:center;">' +
+          '<button type="button" class="btn btn-sm" id="btn-login-forgot" style="background:transparent;border-color:transparent;color:var(--accent);">Wachtwoord vergeten?</button>' +
+        '</div>' +
       '</div>';
 
     gate.querySelector('#btn-login-back').addEventListener('click', function () {
@@ -300,6 +420,28 @@
     });
     var pwEl = gate.querySelector('#login-hg-pw');
     if (pwEl) pwEl.focus();
+
+    gate.querySelector('#btn-login-forgot').addEventListener('click', function () {
+      var forgotBtn = gate.querySelector('#btn-login-forgot');
+      var errBox = gate.querySelector('#login-step2-err');
+      forgotBtn.disabled = true;
+      forgotBtn.textContent = 'Herstellink versturen…';
+      errBox.innerHTML = '';
+
+      var redirectTo = window.location.origin + window.location.pathname;
+      SD.api
+        .requestHousematePasswordReset(person.id, redirectTo)
+        .then(function (res) {
+          forgotBtn.disabled = false;
+          forgotBtn.textContent = 'Wachtwoord vergeten?';
+          errBox.innerHTML = '<div class="form-success">' + SD.utils.escapeHtml((res && res.message) || 'Herstellink verstuurd naar je e-mailadres.') + '</div>';
+        })
+        .catch(function (err) {
+          forgotBtn.disabled = false;
+          forgotBtn.textContent = 'Wachtwoord vergeten?';
+          errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Herstelmail versturen mislukt.') + '</div>';
+        });
+    });
 
     gate.querySelector('#login-step2-form').addEventListener('submit', function (e) {
       e.preventDefault();
@@ -355,6 +497,9 @@
             (isIpadSetup ? 'Instellen als huis-iPad' : 'Inloggen als admin') +
           '</button>' +
         '</form>' +
+        '<div style="margin-top:12px;text-align:center;">' +
+          '<button type="button" class="btn btn-sm" id="btn-admin-gate-forgot" style="background:transparent;border-color:transparent;color:var(--accent);">Wachtwoord vergeten?</button>' +
+        '</div>' +
       '</div>';
 
     gate.querySelector('#btn-admin-gate-back').addEventListener('click', function () {
@@ -362,6 +507,32 @@
     });
     var pwInput = gate.querySelector('#gate-admin-pw');
     if (pwInput) pwInput.focus();
+
+    gate.querySelector('#btn-admin-gate-forgot').addEventListener('click', function () {
+      var email = gate.querySelector('#gate-admin-email').value.trim();
+      var errBox = gate.querySelector('#admin-gate-err');
+      var forgotBtn = gate.querySelector('#btn-admin-gate-forgot');
+      if (!email || email.indexOf('@') === -1) {
+        errBox.innerHTML = '<div class="form-error">Vul eerst een geldig e-mailadres in.</div>';
+        return;
+      }
+      forgotBtn.disabled = true;
+      forgotBtn.textContent = 'Herstellink versturen…';
+      errBox.innerHTML = '';
+      var redirectTo = window.location.origin + window.location.pathname;
+      SD.api
+        .requestEmailPasswordReset(email, redirectTo)
+        .then(function (res) {
+          forgotBtn.disabled = false;
+          forgotBtn.textContent = 'Wachtwoord vergeten?';
+          errBox.innerHTML = '<div class="form-success">' + SD.utils.escapeHtml((res && res.message) || 'Herstellink verstuurd.') + '</div>';
+        })
+        .catch(function (err) {
+          forgotBtn.disabled = false;
+          forgotBtn.textContent = 'Wachtwoord vergeten?';
+          errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Herstelmail versturen mislukt.') + '</div>';
+        });
+    });
 
     gate.querySelector('#admin-gate-form').addEventListener('submit', function (e) {
       e.preventDefault();
@@ -680,6 +851,7 @@
 
   loadStoredPreferences();
   bindIpadActivityListeners();
+  bindRecoveryListener();
 
   SD.settings = {
     getDeviceMode: getEffectiveDeviceMode,

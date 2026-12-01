@@ -77,7 +77,7 @@
   function getPendingTurfCount() {
     var count = 0;
     for (var i = 0; i < pendingQueue.length; i++) {
-      if (pendingQueue[i].type === 'turf') count++;
+      if (pendingQueue[i].type === 'turf' || pendingQueue[i].type === 'activiteit_turf') count++;
     }
     return count;
   }
@@ -123,7 +123,7 @@
     var nowMs = Date.now();
     for (var i = pendingQueue.length - 1; i >= 0; i--) {
       var item = pendingQueue[i];
-      if (item.type === 'turf') {
+      if (item.type === 'turf' || item.type === 'activiteit_turf') {
         var ageSec = Math.floor((nowMs - new Date(item.created_at).getTime()) / 1000);
         if (ageSec <= SD.CONFIG.UNDO_WINDOW_SECONDS) {
           return item;
@@ -221,6 +221,21 @@
         }
 
         latestLocalTurf = act;
+      } else if (act.type === 'activiteit_turf') {
+        var aProd = productenMap[act.product_id];
+        var qty = Number(act.aantal) || 1;
+        if (aProd && aProd.voorraad > 0) {
+          aProd.voorraad = Math.max(0, aProd.voorraad - qty);
+        }
+        var aMonthKey = SD.utils.getAmsterdamParts(new Date(act.created_at)).monthKey;
+        if (!state.huidige_maand || aMonthKey === state.huidige_maand.maand_sleutel) {
+          state.maandtotaal.totaal_aantal += qty;
+          state.maandtotaal.totaal_centen += qty * act.prijs_centen;
+          if (!state.activiteit_totaal) state.activiteit_totaal = { totaal_aantal: 0, totaal_centen: 0 };
+          state.activiteit_totaal.totaal_aantal += qty;
+          state.activiteit_totaal.totaal_centen += qty * act.prijs_centen;
+        }
+        latestLocalTurf = act;
       } else if (act.type === 'voorraad') {
         var vProd = productenMap[act.product_id];
         if (vProd) {
@@ -239,8 +254,12 @@
           id: null,
           client_id: latestLocalTurf.client_id,
           is_local: true,
-          huisgenoot_id: latestLocalTurf.huisgenoot_id,
-          huisgenoot_naam: latestLocalTurf.huisgenoot_naam,
+          huisgenoot_id: latestLocalTurf.huisgenoot_id || null,
+          activiteit_id: latestLocalTurf.activiteit_id || null,
+          huisgenoot_naam: latestLocalTurf.type === 'activiteit_turf'
+            ? ('Huisactiviteit: ' + (latestLocalTurf.activiteit_titel || ''))
+            : latestLocalTurf.huisgenoot_naam,
+          aantal: latestLocalTurf.aantal || 1,
           product_id: latestLocalTurf.product_id,
           product_naam: latestLocalTurf.product_naam,
           prijs_centen: latestLocalTurf.prijs_centen,

@@ -116,6 +116,10 @@
         for (var p = 0; p < pp.length; p++) {
           prodParts.push(pp[p].aantal + '× ' + pp[p].product_naam);
         }
+        var actDet = reg.activiteiten_detail || [];
+        for (var ad = 0; ad < actDet.length; ad++) {
+          prodParts.push(actDet[ad].titel + ' (' + SD.utils.formatEuro(actDet[ad].mijn_centen || 0) + ')');
+        }
         var prodDesc = prodParts.length ? prodParts.join(', ') : '—';
         rowsHtml +=
           '<tr>' +
@@ -123,6 +127,18 @@
             '<td style="color:var(--text-secondary);">' + SD.utils.escapeHtml(prodDesc) + '</td>' +
             '<td class="num tabular">' + (reg.totaal_aantal || 0) + '</td>' +
             '<td class="num tabular"><strong>' + SD.utils.escapeHtml(SD.utils.formatEuro(reg.totaal_centen || 0)) + '</strong></td>' +
+          '</tr>';
+      }
+
+      // Eis F5: eigen regel "Huisactiviteiten" in het jaaroverzicht
+      var haTot = active.huisactiviteiten_totaal || null;
+      if (haTot && (haTot.totaal_aantal > 0 || haTot.totaal_centen > 0)) {
+        rowsHtml +=
+          '<tr class="r01-jaar-act-row">' +
+            '<td><strong>Huisactiviteiten</strong></td>' +
+            '<td style="color:var(--text-secondary);">' + (active.is_lopend ? 'Wordt bij maandafsluiting verdeeld over deelnemers' : 'Gedeeld over deelnemers (inbegrepen in bedragen hierboven)') + '</td>' +
+            '<td class="num tabular">' + (haTot.totaal_aantal || 0) + '</td>' +
+            '<td class="num tabular"><strong>' + SD.utils.escapeHtml(SD.utils.formatEuro(haTot.totaal_centen || 0)) + '</strong></td>' +
           '</tr>';
       }
 
