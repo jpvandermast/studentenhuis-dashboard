@@ -483,7 +483,14 @@
                 '<button type="button" class="btn btn-sm" data-save-hg-email="' + SD.utils.escapeHtml(h.id) + '">Opslaan</button>' +
                 (!(acc && acc.user_id)
                   ? '<button type="button" class="btn btn-sm btn-primary" data-create-hg-account="' + SD.utils.escapeHtml(h.id) + '">Account aanmaken</button>'
-                  : '') +
+                  : '<button type="button" class="btn btn-sm" data-ask-reset-pw="' + SD.utils.escapeHtml(h.id) + '" data-hg-naam="' + SD.utils.escapeHtml(h.naam) + '">Wachtwoord terugzetten</button>') +
+              '</div>' +
+              '<div class="hidden" data-reset-pw-confirm="' + SD.utils.escapeHtml(h.id) + '" style="margin-top:8px;padding:10px 12px;border-radius:10px;border:1px solid var(--border-subtle);background:var(--bg-elevated);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;max-width:520px;">' +
+                '<span style="font-size:13px;color:var(--text-secondary);">Wachtwoord van <strong>' + SD.utils.escapeHtml(h.naam) + '</strong> terugzetten naar <code>huizesimba</code>?</span>' +
+                '<div style="display:flex;gap:6px;">' +
+                  '<button type="button" class="btn btn-sm btn-primary" data-confirm-reset-pw="' + SD.utils.escapeHtml(h.id) + '">Ja, terugzetten</button>' +
+                  '<button type="button" class="btn btn-sm" data-cancel-reset-pw="' + SD.utils.escapeHtml(h.id) + '">Annuleren</button>' +
+                '</div>' +
               '</div>' +
             '</div>' +
           '</div>' +
@@ -636,6 +643,38 @@
             createAccBtn.disabled = false;
             createAccBtn.textContent = 'Account aanmaken';
             SD.utils.showToast(err.message || 'Account aanmaken mislukt.', 'error');
+          });
+        return;
+      }
+      var askResetBtn = e.target.closest('[data-ask-reset-pw]');
+      if (askResetBtn) {
+        var rHgId = askResetBtn.getAttribute('data-ask-reset-pw');
+        var box = document.querySelector('[data-reset-pw-confirm="' + rHgId + '"]');
+        if (box) box.classList.remove('hidden');
+        return;
+      }
+      var cancelResetBtn = e.target.closest('[data-cancel-reset-pw]');
+      if (cancelResetBtn) {
+        var crHgId = cancelResetBtn.getAttribute('data-cancel-reset-pw');
+        var cBox = document.querySelector('[data-reset-pw-confirm="' + crHgId + '"]');
+        if (cBox) cBox.classList.add('hidden');
+        return;
+      }
+      var confirmResetBtn = e.target.closest('[data-confirm-reset-pw]');
+      if (confirmResetBtn) {
+        var okHgId = confirmResetBtn.getAttribute('data-confirm-reset-pw');
+        confirmResetBtn.disabled = true;
+        confirmResetBtn.textContent = 'Terugzetten…';
+        SD.api
+          .adminResetPassword(okHgId, 'huizesimba')
+          .then(function (res) {
+            SD.utils.showToast((res && res.message) || 'Wachtwoord teruggezet naar huizesimba.', 'success');
+            loadAndRenderAdminPanel();
+          })
+          .catch(function (err) {
+            confirmResetBtn.disabled = false;
+            confirmResetBtn.textContent = 'Ja, terugzetten';
+            SD.utils.showToast(err.message || 'Wachtwoord terugzetten mislukt.', 'error');
           });
       }
     });
@@ -964,7 +1003,7 @@
     var bodyHtml =
       '<div class="admin-card">' +
         '<h3 class="admin-section-title">Handmatige maandafsluiting starten</h3>' +
-        '<p class="form-help" style="margin:0 0 12px 0;">Op de 1e van elke maand draait dit automatisch via Vercel Cron. Alle mails vertrekken vanaf <code>huizesimba1@gmail.com</code>: de fiscus-mail naar Sophie én het persoonlijke maandoverzicht (incl. jaartotaal) naar elke huisgenoot met een e-mailadres.</p>' +
+        '<p class="form-help" style="margin:0 0 12px 0;">Op de 1e van elke maand draait dit automatisch via Vercel Cron. Alle mails vertrekken vanaf <code>huizesimba2@gmail.com</code>: de fiscus-mail naar Sophie én het persoonlijke maandoverzicht (incl. jaartotaal) naar elke huisgenoot met een e-mailadres.</p>' +
         '<div id="mc-status-box"></div>' +
         '<form id="admin-close-month-form">' +
           '<div class="form-grid">' +

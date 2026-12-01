@@ -19,7 +19,7 @@ function getEnv() {
     cronSecret: process.env.CRON_SECRET || '',
     vapidPublicKey: process.env.VAPID_PUBLIC_KEY || '',
     vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || '',
-    vapidSubject: process.env.VAPID_SUBJECT || 'mailto:huizesimba1@gmail.com'
+    vapidSubject: process.env.VAPID_SUBJECT || 'mailto:huizesimba2@gmail.com'
   };
 }
 

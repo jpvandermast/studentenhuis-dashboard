@@ -17,7 +17,7 @@
           auth: {
             persistSession: true,
             autoRefreshToken: true,
-            detectSessionInUrl: false
+            detectSessionInUrl: true
           }
         }
       );
@@ -547,6 +547,69 @@
       });
   }
 
+  function onAuthStateChange(callback) {
+    try {
+      return getClient().auth.onAuthStateChange(callback);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function requestHousematePasswordReset(huisgenootId, redirectTo) {
+    return fetch('/api/auth/reset-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        huisgenoot_id: huisgenootId,
+        redirect_to: redirectTo || (window.location.origin + window.location.pathname)
+      })
+    }).then(function (resp) {
+      return resp.json().catch(function () {
+        return { error: 'Herstelmail versturen mislukt (HTTP ' + resp.status + ').' };
+      }).then(function (data) {
+        if (!resp.ok) throw new Error(data.error || 'Herstelmail versturen mislukt.');
+        return data;
+      });
+    });
+  }
+
+  function requestEmailPasswordReset(email, redirectTo) {
+    return getClient()
+      .auth.resetPasswordForEmail(email, {
+        redirectTo: redirectTo || (window.location.origin + window.location.pathname)
+      })
+      .then(function (res) {
+        if (res.error) throw new Error(res.error.message || 'Herstelmail versturen mislukt.');
+        return { ok: true, message: 'Er is een herstellink verstuurd naar ' + email + '. Controleer ook je spam.' };
+      });
+  }
+
+  function adminResetPassword(huisgenootId, password) {
+    return getSession().then(function (session) {
+      if (!session || !session.access_token) {
+        throw new Error('Niet ingelogd als admin.');
+      }
+      return fetch('/api/admin/reset-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + session.access_token
+        },
+        body: JSON.stringify({
+          huisgenoot_id: huisgenootId,
+          password: password || 'huizesimba'
+        })
+      }).then(function (resp) {
+        return resp.json().catch(function () {
+          return { error: 'Wachtwoord terugzetten mislukt (HTTP ' + resp.status + ').' };
+        }).then(function (data) {
+          if (!resp.ok) throw new Error(data.error || 'Wachtwoord terugzetten mislukt.');
+          return data;
+        });
+      });
+    });
+  }
+
   function adminCreateAccount(huisgenootId, email, password) {
     return getSession().then(function (session) {
       if (!session || !session.access_token) {
@@ -693,6 +756,10 @@
     fetchLoginRoster: fetchLoginRoster,
     signInByHuisgenootId: signInByHuisgenootId,
     updateMyPassword: updateMyPassword,
+    onAuthStateChange: onAuthStateChange,
+    requestHousematePasswordReset: requestHousematePasswordReset,
+    requestEmailPasswordReset: requestEmailPasswordReset,
+    adminResetPassword: adminResetPassword,
     adminCreateAccount: adminCreateAccount,
     createRuilverzoek: createRuilverzoek,
     respondRuilverzoek: respondRuilverzoek,
