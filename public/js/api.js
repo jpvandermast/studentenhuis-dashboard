@@ -93,6 +93,11 @@
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_taak_overdrachten' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_ruilverzoeken' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_activiteiten' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_activiteit_genodigden' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_activiteit_aanwezigheid' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_datumprikkers' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_datumprikker_opties' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_datumprikker_antwoorden' }, onChange)
         .subscribe();
     } catch (e) {
       // Realtime is optioneel; periodieke verversing vangt updates op
@@ -665,38 +670,107 @@
   }
 
   function adminSaveActiviteit(act) {
-    var payload = {
-      titel: act.titel,
-      datum: act.datum,
-      hele_dag: !!act.hele_dag,
-      start_tijd: act.hele_dag ? null : (act.start_tijd || null),
-      eind_tijd: act.hele_dag ? null : (act.eind_tijd || null),
-      locatie: act.locatie || null,
-      omschrijving: act.omschrijving || null,
-      updated_at: new Date().toISOString()
-    };
-    if (act.id) {
-      return getClient()
-        .from('sd_activiteiten')
-        .update(payload)
-        .eq('id', act.id)
-        .select()
-        .single()
-        .then(unwrap);
-    }
     return getClient()
-      .from('sd_activiteiten')
-      .insert(payload)
-      .select()
-      .single()
+      .rpc('sd_admin_save_activiteit', {
+        p_id: act.id || null,
+        p_titel: act.titel,
+        p_datum: act.datum,
+        p_hele_dag: !!act.hele_dag,
+        p_start_tijd: act.hele_dag ? null : (act.start_tijd || null),
+        p_eind_tijd: act.hele_dag ? null : (act.eind_tijd || null),
+        p_locatie: act.locatie || null,
+        p_omschrijving: act.omschrijving || null,
+        p_voor_iedereen: act.voor_iedereen !== false,
+        p_genodigden: Array.isArray(act.genodigden) ? act.genodigden : null
+      })
       .then(unwrap);
   }
 
   function adminDeleteActiviteit(id) {
     return getClient()
-      .from('sd_activiteiten')
-      .delete()
-      .eq('id', id)
+      .rpc('sd_admin_delete_activiteit', { p_id: id })
+      .then(unwrap);
+  }
+
+  function setActiviteitAanwezigheid(activiteitId, status) {
+    return getClient()
+      .rpc('sd_set_activiteit_aanwezigheid', {
+        p_activiteit_id: activiteitId,
+        p_status: status
+      })
+      .then(unwrap);
+  }
+
+  function createDatumprikker(payload) {
+    return getClient()
+      .rpc('sd_create_datumprikker', {
+        p_titel: payload.titel,
+        p_omschrijving: payload.omschrijving || null,
+        p_locatie: payload.locatie || null,
+        p_voor_iedereen: payload.voor_iedereen !== false,
+        p_genodigden: Array.isArray(payload.genodigden) ? payload.genodigden : null,
+        p_deadline: payload.deadline || null,
+        p_opties: payload.opties || []
+      })
+      .then(unwrap);
+  }
+
+  function updateDatumprikker(payload) {
+    return getClient()
+      .rpc('sd_update_datumprikker', {
+        p_prikker_id: payload.id,
+        p_titel: payload.titel,
+        p_omschrijving: payload.omschrijving || null,
+        p_locatie: payload.locatie || null,
+        p_voor_iedereen: payload.voor_iedereen !== false,
+        p_genodigden: Array.isArray(payload.genodigden) ? payload.genodigden : null,
+        p_deadline: payload.deadline || null,
+        p_opties: payload.opties || []
+      })
+      .then(unwrap);
+  }
+
+  function respondDatumprikker(prikkerId, antwoorden, opmerking) {
+    return getClient()
+      .rpc('sd_respond_datumprikker', {
+        p_prikker_id: prikkerId,
+        p_antwoorden: antwoorden,
+        p_opmerking: opmerking || null
+      })
+      .then(unwrap);
+  }
+
+  function closeDatumprikker(prikkerId, gekozenOptieId) {
+    return getClient()
+      .rpc('sd_close_datumprikker', {
+        p_prikker_id: prikkerId,
+        p_gekozen_optie_id: gekozenOptieId || null
+      })
+      .then(unwrap);
+  }
+
+  function deleteDatumprikker(prikkerId) {
+    return getClient()
+      .rpc('sd_delete_datumprikker', { p_prikker_id: prikkerId })
+      .then(unwrap);
+  }
+
+  function prikkerToActiviteit(prikkerId) {
+    return getClient()
+      .rpc('sd_prikker_to_activiteit', { p_prikker_id: prikkerId })
+      .then(unwrap);
+  }
+
+  function addActiviteitTurf(activiteitId, aantal, clientId, clientCreatedAt, bron, geturfdDoorId) {
+    return getClient()
+      .rpc('sd_add_activiteit_turf', {
+        p_activiteit_id: activiteitId,
+        p_aantal: aantal,
+        p_client_id: clientId || null,
+        p_client_created_at: clientCreatedAt || null,
+        p_bron: bron || 'tablet',
+        p_geturfd_door_id: geturfdDoorId || null
+      })
       .then(unwrap);
   }
 
@@ -766,6 +840,14 @@
     getOrCreateAgendaToken: getOrCreateAgendaToken,
     adminSaveActiviteit: adminSaveActiviteit,
     adminDeleteActiviteit: adminDeleteActiviteit,
+    setActiviteitAanwezigheid: setActiviteitAanwezigheid,
+    createDatumprikker: createDatumprikker,
+    updateDatumprikker: updateDatumprikker,
+    respondDatumprikker: respondDatumprikker,
+    closeDatumprikker: closeDatumprikker,
+    deleteDatumprikker: deleteDatumprikker,
+    prikkerToActiviteit: prikkerToActiviteit,
+    addActiviteitTurf: addActiviteitTurf,
     adminFetchPersoonlijkeMailLogs: adminFetchPersoonlijkeMailLogs
   };
 

@@ -1,9 +1,11 @@
 /* ============================================================================
-   Huize Simba — Agenda (Apple Agenda-stijl)
+   Huize Simba — Agenda (Apple Agenda-stijl) + Aanwezigheid + Datumprikker
    - Maandoverzicht met puntjes per dag + tik op dag -> daglijst
-   - Lijstweergave voor komende 60 dagen
-   - Mobiel: eigen huistaken (op hun uitvoerdagen, na ruilen) + huisactiviteiten
-   - iPad: ALLEEN huisactiviteiten, geen huistaken
+   - Lijstweergave: ALLE komende huisactiviteiten (zonder 60-dagengrens, eis C1)
+     + eigen huistaken (mobiel, komende 60 dagen)
+   - Per huisactiviteit: genodigden ("Voor: ..."), wie komt (Ja), wie niet (Nee),
+     wie nog niet reageerde, en eigen Ja/Nee-knoppen op mobiel (eis C2, C6)
+   - Datumprikker tabblad binnen Agenda (eis E1)
    ============================================================================ */
 
 (function (global) {
@@ -11,7 +13,7 @@
 
   var SD = global.SD || {};
 
-  var viewStyle = 'maand'; // 'maand' | 'lijst'
+  var viewStyle = 'maand'; // 'maand' | 'lijst' | 'prikker'
   var viewYear = null;
   var viewMonth = null; // 1..12
   var selectedDateStr = null;
@@ -45,16 +47,17 @@
     return SD.utils.capitalize(wdNames[wd]) + ' ' + d + ' ' + mName + ' ' + y;
   }
 
-  function buildEventsMap(state, mode, startDateStr, endDateStr) {
+  function buildEventsMap(state, mode, startDateStr, endDateStr, noActivityUpperLimit) {
     var byDate = {};
 
-    function addEvent(dateStr, ev) {
-      if (dateStr < startDateStr || dateStr > endDateStr) return;
+    function addEvent(dateStr, ev, skipUpper) {
+      if (dateStr < startDateStr) return;
+      if (!skipUpper && endDateStr && dateStr > endDateStr) return;
       if (!byDate[dateStr]) byDate[dateStr] = [];
       byDate[dateStr].push(ev);
     }
 
-    // 1. Huisactiviteiten (zichtbaar op mobiel én iPad)
+    // 1. Huisactiviteiten (zichtbaar op mobiel én iPad; in lijstweergave zonder bovengrens)
     var activiteiten = (state && state.activiteiten) || [];
     for (var i = 0; i < activiteiten.length; i++) {
       var act = activiteiten[i];
@@ -65,12 +68,13 @@
       addEvent(act.datum, {
         kind: 'activity',
         id: act.id,
+        raw: act,
         datum: act.datum,
         titel: act.titel,
         tijd: timeLabel,
         locatie: act.locatie || '',
         omschrijving: act.omschrijving || ''
-      });
+      }, !!noActivityUpperLimit);
     }
 
     // 2. Eigen huistaken (ALLEEN op mobiel, nooit op iPad!)
@@ -80,8 +84,9 @@
         : (state.mijn_huisgenoot_id || null);
 
       if (myId) {
+        var taskEnd = endDateStr || SD.roosterEngine.addDays(startDateStr, 60);
         var curMonday = SD.roosterEngine.getTaskWeekMonday(startDateStr);
-        var lastMonday = SD.roosterEngine.addDays(SD.roosterEngine.getTaskWeekMonday(endDateStr), 7);
+        var lastMonday = SD.roosterEngine.addDays(SD.roosterEngine.getTaskWeekMonday(taskEnd), 7);
         var guard = 0;
         while (curMonday <= lastMonday && guard < 40) {
           guard++;
@@ -115,7 +120,7 @@
                 omschrijving: Array.isArray(taak.beschrijving) && taak.beschrijving.length
                   ? taak.beschrijving.slice(0, 2).join(' · ')
                   : ''
-              });
+              }, false);
             }
           }
           curMonday = SD.roosterEngine.addDays(curMonday, 7);
@@ -126,18 +131,95 @@
     return byDate;
   }
 
-  function renderEventItem(ev) {
+  function renderActivityDetails(act, state, mode) {
+    var huisgenoten = (state && state.huisgenoten) || [];
+    var hgMap = {};
+    var activeIds = [];
+    for (var i = 0; i < huisgenoten.length; i++) {
+      hgMap[huisgenoten[i].id] = huisgenoten[i].naam;
+      activeIds.push(huisgenoten[i].id);
+    }
+
+    var genIds = (Array.isArray(act.genodigden) && act.genodigden.length > 0)
+      ? act.genodigden
+      : activeIds;
+
+    var isAll = act.voor_iedereen !== false && genIds.length >= activeIds.length;
+    var voorText = isAll
+      ? 'Iedereen'
+      : genIds.map(function (id) { return hgMap[id] || '?'; }).join(', ');
+
+    var antwoorden = Array.isArray(act.aanwezigheid) ? act.aanwezigheid : [];
+    var ansMap = {};
+    for (var j = 0; j < antwoorden.length; j++) {
+      ansMap[antwoorden[j].huisgenoot_id] = antwoorden[j].status;
+    }
+
+    var jaNamen = [];
+    var neeNamen = [];
+    var openNamen = [];
+    for (var g = 0; g < genIds.length; g++) {
+      var gid = genIds[g];
+      var naam = hgMap[gid] || '?';
+      if (ansMap[gid] === 'ja') jaNamen.push(naam);
+      else if (ansMap[gid] === 'nee') neeNamen.push(naam);
+      else openNamen.push(naam);
+    }
+
+    var myId = mode === 'mobiel' && SD.huistaken && SD.huistaken.getSelectedHuisgenootId
+      ? SD.huistaken.getSelectedHuisgenootId()
+      : null;
+    var isInvited = myId && SD.r01Logic && SD.r01Logic.isInvitedToActivity(act, myId);
+    var started = SD.r01Logic ? SD.r01Logic.isActivityStarted(act) : false;
+    var myStatus = myId ? (ansMap[myId] || null) : null;
+
+    var myControlsHtml = '';
+    if (mode === 'mobiel' && isInvited && !started) {
+      myControlsHtml =
+        '<div class="r01-rsvp-row">' +
+          '<button type="button" class="r01-rsvp-btn is-ja' + (myStatus === 'ja' ? ' is-selected' : '') + '" data-agenda-rsvp="' + SD.utils.escapeHtml(act.id) + '" data-rsvp-status="ja">Ja, ik ben erbij</button>' +
+          '<button type="button" class="r01-rsvp-btn is-nee' + (myStatus === 'nee' ? ' is-selected' : '') + '" data-agenda-rsvp="' + SD.utils.escapeHtml(act.id) + '" data-rsvp-status="nee">Nee</button>' +
+        '</div>';
+    } else if (mode === 'mobiel' && isInvited && myStatus) {
+      myControlsHtml =
+        '<div style="margin-top:6px;font-size:12px;color:var(--text-secondary);">Jouw antwoord: <strong>' + (myStatus === 'ja' ? 'Ja' : 'Nee') + '</strong></div>';
+    }
+
+    var detailsHtml =
+      '<div class="r01-act-meta">' +
+        '<span class="r01-act-voor">Voor: ' + SD.utils.escapeHtml(voorText) + '</span>' +
+        '<div class="r01-act-counts">' +
+          '<span class="r01-pill-ja">Ja (' + jaNamen.length + ')</span>' +
+          '<span class="r01-pill-nee">Nee (' + neeNamen.length + ')</span>' +
+          '<span class="r01-pill-open">Nog niet (' + openNamen.length + ')</span>' +
+        '</div>' +
+      '</div>' +
+      '<details class="r01-act-who-details">' +
+        '<summary>Wie komt er? (' + jaNamen.length + ' ja · ' + neeNamen.length + ' nee)</summary>' +
+        '<div class="r01-act-who-list">' +
+          '<div><strong>Ja:</strong> ' + SD.utils.escapeHtml(jaNamen.length ? jaNamen.join(', ') : 'nog niemand') + '</div>' +
+          '<div><strong>Nee:</strong> ' + SD.utils.escapeHtml(neeNamen.length ? neeNamen.join(', ') : 'niemand') + '</div>' +
+          '<div><strong>Nog niet gereageerd:</strong> ' + SD.utils.escapeHtml(openNamen.length ? openNamen.join(', ') : 'iedereen heeft gereageerd') + '</div>' +
+        '</div>' +
+      '</details>' +
+      myControlsHtml;
+
+    return detailsHtml;
+  }
+
+  function renderEventItem(ev, state, mode) {
     var isTask = ev.kind === 'task';
     return (
       '<div class="agenda-event-item"' + (isTask && ev.slug ? ' data-agenda-task="' + SD.utils.escapeHtml(ev.slug) + '" style="cursor:pointer;"' : '') + '>' +
         '<span class="agenda-event-bar ' + (isTask ? 'is-task' : 'is-activity') + '"></span>' +
         '<div style="flex:1;min-width:0;">' +
           '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">' +
-            '<strong style="font-size:15px;color:var(--text-primary);text-transform:capitalize;">' + SD.utils.escapeHtml(ev.titel) + '</strong>' +
+            '<strong style="font-size:15px;color:var(--text-primary);">' + SD.utils.escapeHtml(ev.titel) + '</strong>' +
             '<span style="font-size:12px;color:var(--text-secondary);white-space:nowrap;">' + SD.utils.escapeHtml(ev.tijd) + '</span>' +
           '</div>' +
           (ev.locatie && !isTask ? '<div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">Locatie: ' + SD.utils.escapeHtml(ev.locatie) + '</div>' : '') +
           (ev.omschrijving ? '<div style="font-size:13px;color:var(--text-secondary);margin-top:3px;">' + SD.utils.escapeHtml(ev.omschrijving) + '</div>' : '') +
+          (!isTask && ev.raw ? renderActivityDetails(ev.raw, state, mode) : '') +
         '</div>' +
       '</div>'
     );
@@ -158,25 +240,53 @@
     }
 
     var todayStr = ensureInitDate();
+    var openPrikkersCount = ((state && state.prikkers) || []).filter(function (p) { return p.status === 'open'; }).length;
 
     var segHtml =
       '<div class="segmented-bar" style="margin-bottom:12px;">' +
         '<button type="button" class="segmented-btn' + (viewStyle === 'maand' ? ' is-active' : '') + '" data-agenda-view="maand">Maand</button>' +
         '<button type="button" class="segmented-btn' + (viewStyle === 'lijst' ? ' is-active' : '') + '" data-agenda-view="lijst">Lijst</button>' +
+        '<button type="button" class="segmented-btn' + (viewStyle === 'prikker' ? ' is-active' : '') + '" data-agenda-view="prikker">Datumprikker' +
+          (openPrikkersCount > 0 ? ' <span class="r01-nav-count">' + openPrikkersCount + '</span>' : '') +
+        '</button>' +
       '</div>';
+
+    if (viewStyle === 'prikker') {
+      container.innerHTML =
+        '<div class="agenda-shell">' +
+          segHtml +
+          '<div id="datumprikker-slot"></div>' +
+        '</div>';
+      bindAgendaEvents(container, options);
+      if (SD.datumprikker && SD.datumprikker.render) {
+        SD.datumprikker.render(container.querySelector('#datumprikker-slot'), {
+          mode: mode,
+          state: state,
+          onRefresh: function () {
+            if (SD.huistaken && SD.huistaken.loadState) {
+              SD.huistaken.loadState(null).then(function () {
+                renderAgendaPage(container, options);
+              });
+            }
+          }
+        });
+      }
+      return;
+    }
 
     var subInfo = mode === 'ipad'
       ? '<p class="form-help" style="margin:0 0 12px 0;">Overzicht van alle huisactiviteiten (huistaken staan onder het tabblad <strong>Huistaken</strong>).</p>'
-      : '<p class="form-help" style="margin:0 0 12px 0;">Jouw eigen huistaken (oranje punt) en alle huisactiviteiten (groene punt).</p>';
+      : '<p class="form-help" style="margin:0 0 12px 0;">Jouw eigen huistaken (oranje punt) en alle komende huisactiviteiten (groene punt).</p>';
 
     if (viewStyle === 'lijst') {
-      var listEnd = SD.roosterEngine.addDays(todayStr, 60);
-      var listMap = buildEventsMap(state, mode, todayStr, listEnd);
+      // Eis C1: geen bovengrens voor huisactiviteiten; huistaken komende 60 dagen
+      var taskEnd = SD.roosterEngine.addDays(todayStr, 60);
+      var listMap = buildEventsMap(state, mode, todayStr, taskEnd, true);
       var dates = Object.keys(listMap).sort();
 
       var listHtml = '';
       if (!dates.length) {
-        listHtml = '<div class="section-card" style="color:var(--text-secondary);">Geen ' + (mode === 'ipad' ? 'huisactiviteiten' : 'afspraken of huistaken') + ' in de komende 60 dagen.</div>';
+        listHtml = '<div class="section-card" style="color:var(--text-secondary);">Geen komende ' + (mode === 'ipad' ? 'huisactiviteiten' : 'huisactiviteiten of huistaken') + '.</div>';
       } else {
         for (var dIdx = 0; dIdx < dates.length; dIdx++) {
           var ds = dates[dIdx];
@@ -186,7 +296,7 @@
               '<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:' + (ds === todayStr ? 'var(--accent)' : 'var(--text-muted)') + ';margin-bottom:6px;">' +
                 SD.utils.escapeHtml(formatFullDutchDate(ds)) + (ds === todayStr ? ' · Vandaag' : '') +
               '</div>' +
-              items.map(renderEventItem).join('') +
+              items.map(function (ev) { return renderEventItem(ev, state, mode); }).join('') +
             '</div>';
         }
       }
@@ -204,12 +314,12 @@
 
     // Maandweergave (Apple Agenda-stijl)
     var firstOfMonth = viewYear + '-' + pad2(viewMonth) + '-01';
-    var firstWd = SD.roosterEngine.getWeekdayUTC(firstOfMonth); // 0=zo, 1=ma..6=za
+    var firstWd = SD.roosterEngine.getWeekdayUTC(firstOfMonth);
     var leadingDays = firstWd === 0 ? 6 : (firstWd - 1);
     var gridStart = SD.roosterEngine.addDays(firstOfMonth, -leadingDays);
-    var gridEnd = SD.roosterEngine.addDays(gridStart, 41); // 6 rijen x 7 dagen
+    var gridEnd = SD.roosterEngine.addDays(gridStart, 41);
 
-    var eventsMap = buildEventsMap(state, mode, gridStart, gridEnd);
+    var eventsMap = buildEventsMap(state, mode, gridStart, gridEnd, false);
     var monthName = SD.utils.DUTCH_MONTHS[viewMonth - 1] || '';
 
     var cellsHtml = '';
@@ -246,7 +356,7 @@
 
     var selectedEvents = eventsMap[selectedDateStr] || [];
     var dayListHtml = selectedEvents.length
-      ? selectedEvents.map(renderEventItem).join('')
+      ? selectedEvents.map(function (ev) { return renderEventItem(ev, state, mode); }).join('')
       : '<div class="admin-card" style="color:var(--text-secondary);margin-bottom:0;">Geen ' + (mode === 'ipad' ? 'huisactiviteiten' : 'items') + ' op deze dag.</div>';
 
     container.innerHTML =
@@ -331,10 +441,38 @@
         }
       });
     });
+
+    container.querySelectorAll('[data-agenda-rsvp]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var actId = btn.getAttribute('data-agenda-rsvp');
+        var status = btn.getAttribute('data-rsvp-status');
+        if (!SD.app.isOnline()) {
+          SD.utils.showToast('Geen internetverbinding. Probeer het later opnieuw.', 'error');
+          return;
+        }
+        btn.disabled = true;
+        SD.api
+          .setActiviteitAanwezigheid(actId, status)
+          .then(function () {
+            SD.utils.showToast(status === 'ja' ? 'Opgeslagen: je bent erbij!' : 'Opgeslagen: je bent er niet bij.', 'success');
+            if (SD.huistaken && SD.huistaken.loadState) {
+              return SD.huistaken.loadState(null);
+            }
+          })
+          .then(function () {
+            renderAgendaPage(container, options);
+          })
+          .catch(function (err) {
+            btn.disabled = false;
+            SD.utils.showToast(err.message || 'Aanwezigheid opslaan mislukt.', 'error');
+          });
+      });
+    });
   }
 
   SD.agenda = {
-    renderAgendaPage: renderAgendaPage
+    renderAgendaPage: renderAgendaPage,
+    setViewStyle: function (style) { viewStyle = style; }
   };
 
   global.SD = SD;

@@ -4,8 +4,8 @@
 
 ## Voortgangslogboek
 - [x] Plan geschreven (`docs/r01-3-plan.md`, commit `f090777`)
-- [x] Onderdeel 1: fixes (B1–B5) — gebouwd en getest (`npm test`: 8/8 groen)
-- [ ] Onderdeel 2: agenda, aanwezigheid & meldingen (C1–C6, D1–D8)
+- [x] Onderdeel 1: fixes (B1–B5) — gebouwd en getest (commit `443bc80`)
+- [x] Onderdeel 2: agenda, aanwezigheid & meldingen (C1–C6, D1–D8) — gebouwd en getest (`npm test`: 10/10 groen)
 - [ ] Onderdeel 3: datumprikker (E1–E9)
 - [ ] Onderdeel 4: turven voor huisactiviteit & kostenverdeling (F1–F6)
 - [ ] Onderdeel 5: livegang voorbereiden, browsertests & afronden (L1–L9)

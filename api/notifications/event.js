@@ -1,5 +1,11 @@
 const { supabaseFetch, sendPushToHousemate } = require('../_push-helper');
+const { sendAgendaNotification } = require('../_notify-channel');
 const engine = require('../../public/js/rooster-engine');
+
+function formatDutchDateLabel(dateStr) {
+  if (!dateStr) return '';
+  return engine.formatShortDutchDate(dateStr);
+}
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -134,6 +140,97 @@ module.exports = async function handler(req, res) {
         url: '/'
       });
       return res.status(200).json({ ok: true, result: r });
+    }
+
+    // --- Ronde 01: Agenda-activiteiten & Datumprikker (push, anders e-mail) ---
+
+    if (event === 'activiteit_nieuw' || event === 'activiteit_genodigde_toegevoegd') {
+      const actId = body.activiteit_id;
+      const titelAct = String(body.titel || 'Huisactiviteit').trim();
+      const datumLabel = formatDutchDateLabel(body.datum);
+      const genodigden = Array.isArray(body.genodigden) ? body.genodigden : [];
+      const results = [];
+      for (const hgId of genodigden) {
+        if (!hgId) continue;
+        results.push(await sendAgendaNotification({
+          huisgenootId: hgId,
+          soort: event,
+          activiteitId: actId || null,
+          dedupKey: actId ? `${event}:${actId}:${hgId}` : null,
+          titel: `Nieuwe huisactiviteit: ${titelAct}`,
+          bericht: `Nieuwe huisactiviteit: ${titelAct} op ${datumLabel}. Ben je erbij?`,
+          url: '/',
+          dryRun: body.dry_run === true
+        }));
+      }
+      return res.status(200).json({ ok: true, results });
+    }
+
+    if (event === 'activiteit_datum_gewijzigd') {
+      const actId = body.activiteit_id;
+      const titelAct = String(body.titel || 'Huisactiviteit').trim();
+      const datumLabel = formatDutchDateLabel(body.datum);
+      const changedAt = String(body.datum_gewijzigd_op || body.datum || '');
+      const genodigden = Array.isArray(body.genodigden) ? body.genodigden : [];
+      const results = [];
+      for (const hgId of genodigden) {
+        if (!hgId) continue;
+        results.push(await sendAgendaNotification({
+          huisgenootId: hgId,
+          soort: 'activiteit_datum_gewijzigd',
+          activiteitId: actId || null,
+          dedupKey: actId ? `act_gewijzigd:${actId}:${changedAt}:${hgId}` : null,
+          titel: `Datum gewijzigd: ${titelAct}`,
+          bericht: `Datum gewijzigd: ${titelAct} is verplaatst naar ${datumLabel}. Geef opnieuw door of je erbij bent.`,
+          url: '/',
+          dryRun: body.dry_run === true
+        }));
+      }
+      return res.status(200).json({ ok: true, results });
+    }
+
+    if (event === 'prikker_nieuw') {
+      const prikkerId = body.prikker_id;
+      const titelPrikker = String(body.titel || 'Datumprikker').trim();
+      const makerNaam = body.maker_naam || nameMap[body.maker_id] || 'Een huisgenoot';
+      const genodigden = Array.isArray(body.genodigden) ? body.genodigden : [];
+      const results = [];
+      for (const hgId of genodigden) {
+        if (!hgId) continue;
+        results.push(await sendAgendaNotification({
+          huisgenootId: hgId,
+          soort: 'prikker_nieuw',
+          prikkerId: prikkerId || null,
+          dedupKey: prikkerId ? `prikker_nieuw:${prikkerId}:${hgId}` : null,
+          titel: `Nieuwe datumprikker: ${titelPrikker}`,
+          bericht: `${makerNaam} heeft een datumprikker gemaakt: ${titelPrikker}. Geef je beschikbaarheid door.`,
+          url: '/',
+          dryRun: body.dry_run === true
+        }));
+      }
+      return res.status(200).json({ ok: true, results });
+    }
+
+    if (event === 'prikker_datum_gekozen') {
+      const prikkerId = body.prikker_id;
+      const titelPrikker = String(body.titel || 'Datumprikker').trim();
+      const datumLabel = formatDutchDateLabel(body.datum);
+      const genodigden = Array.isArray(body.genodigden) ? body.genodigden : [];
+      const results = [];
+      for (const hgId of genodigden) {
+        if (!hgId) continue;
+        results.push(await sendAgendaNotification({
+          huisgenootId: hgId,
+          soort: 'prikker_datum_gekozen',
+          prikkerId: prikkerId || null,
+          dedupKey: prikkerId ? `prikker_gekozen:${prikkerId}:${body.datum || ''}:${hgId}` : null,
+          titel: `Datum gekozen: ${titelPrikker}`,
+          bericht: `Datum gekozen voor ${titelPrikker}: ${datumLabel}.`,
+          url: '/',
+          dryRun: body.dry_run === true
+        }));
+      }
+      return res.status(200).json({ ok: true, results });
     }
 
     return res.status(400).json({ error: 'Onbekend event.' });
