@@ -109,26 +109,17 @@
   }
 
   function getSelectedHuisgenootId() {
+    if (SD.settings && SD.settings.getAuthState) {
+      var auth = SD.settings.getAuthState();
+      if (auth && auth.huisgenootId) return auth.huisgenootId;
+    }
     if (huistakenState && huistakenState.mijn_huisgenoot_id) {
       return huistakenState.mijn_huisgenoot_id;
     }
-    try {
-      return localStorage.getItem(SELECTED_HG_KEY) || null;
-    } catch (e) {
-      return null;
-    }
+    return null;
   }
 
-  function setSelectedHuisgenootId(id) {
-    try {
-      if (id) {
-        localStorage.setItem(SELECTED_HG_KEY, id);
-      } else {
-        localStorage.removeItem(SELECTED_HG_KEY);
-      }
-    } catch (e) {
-      // Negeer storage-fout
-    }
+  function setSelectedHuisgenootId() {
     updateHeaderLabels();
   }
 
@@ -157,6 +148,7 @@
       taken: state.taken || [],
       vasteRuilen: state.vaste_ruilen || [],
       weekRuilen: state.week_ruilen || [],
+      overdrachten: state.overdrachten || [],
       weekMonday: weekMonday || state.week_maandag
     });
   }
@@ -233,9 +225,20 @@
   }
 
   function renderCurrentPhoneView() {
+    var mode = SD.settings ? SD.settings.getDeviceMode() : 'mobiel';
+    if (mode === 'ipad') {
+      if (SD.app && SD.app.getIpadPage && SD.app.getIpadPage() === 'huistaken') {
+        var ipadRoot = document.getElementById('ipad-page-root');
+        if (ipadRoot) renderIpadHuistakenPage(ipadRoot);
+      }
+      return;
+    }
+    if (mode === 'macbook') return;
     var view = SD.app && SD.app.getPhoneView ? SD.app.getPhoneView() : 'huistaken';
-    if (view !== 'turven') {
+    if (view === 'huistaken' || view === 'rooster') {
       renderPhoneView(view);
+    } else if (view === 'agenda' && SD.agenda && SD.agenda.renderAgendaPage) {
+      SD.agenda.renderAgendaPage(document.getElementById('phone-huistaken-root'), { mode: 'mobiel' });
     }
   }
 
@@ -248,9 +251,16 @@
       return;
     }
 
-    if (view === 'meldingen') {
-      if (SD.pushUi && SD.pushUi.renderSettingsView) {
-        SD.pushUi.renderSettingsView(root, huistakenState, getSelectedHuisgenootId());
+    if (view === 'instellingen') {
+      if (SD.settings && SD.settings.renderSettingsPage) {
+        SD.settings.renderSettingsPage(root, huistakenState);
+      }
+      return;
+    }
+
+    if (view === 'agenda') {
+      if (SD.agenda && SD.agenda.renderAgendaPage) {
+        SD.agenda.renderAgendaPage(root, { mode: 'mobiel' });
       }
       return;
     }
@@ -261,6 +271,68 @@
     }
 
     renderMijnTaakView(root);
+  }
+
+  // --- iPad PAGINA 2: HUISTAKEN OVERZICHT + 2-STAPS AFVINKEN MET VOLLEDIGE BESCHRIJVING ---
+
+  function renderIpadHuistakenPage(root) {
+    if (!root) return;
+    if (!huistakenState) {
+      root.innerHTML = '<div class="loading-box">Huistaken ophalen…</div>';
+      loadState(null);
+      return;
+    }
+
+    var currentMonday = huistakenState.huidige_week_maandag;
+    var weekData = computeWeek(huistakenState, currentMonday);
+    var statusMap = getStatusMap(huistakenState);
+    var list = huistakenState.huisgenoten || [];
+
+    var cardsHtml = '';
+    for (var i = 0; i < list.length; i++) {
+      var h = list[i];
+      var tasks = (weekData && weekData.byPersonTasks && weekData.byPersonTasks[h.id]) || [];
+      var isVrij = tasks.length === 0;
+      var taskLabel = isVrij
+        ? 'Vrij deze week'
+        : tasks.map(function (t) { return t.taak.naam; }).join(' + ');
+      var st = statusMap[h.id] || null;
+
+      cardsHtml +=
+        '<button type="button" class="ipad-task-card' + (isVrij ? ' is-vrij' : '') + '" data-ipad-person="' + SD.utils.escapeHtml(h.id) + '">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;">' +
+            '<div style="display:flex;align-items:center;">' +
+              '<span class="tablet-person-dot" style="background-color:' + SD.utils.escapeHtml(SD.utils.safeTileColor(h.kleur)) + ';"></span>' +
+              '<span style="font-family:var(--font-display);font-size:20px;font-weight:700;">' + SD.utils.escapeHtml(h.naam) + '</span>' +
+            '</div>' +
+            formatStatusBadge(st, isVrij) +
+          '</div>' +
+          '<div style="font-size:16px;font-weight:700;text-transform:capitalize;color:' + (isVrij ? 'var(--text-muted)' : 'var(--accent)') + ';">' +
+            SD.utils.escapeHtml(taskLabel) +
+          '</div>' +
+          '<div style="font-size:12px;color:var(--text-secondary);">' +
+            (isVrij ? 'Geen huistaak deze week' : 'Tik om beschrijving te lezen &amp; af te vinken') +
+          '</div>' +
+        '</button>';
+    }
+
+    root.innerHTML =
+      '<div style="max-width:1120px;margin:0 auto;">' +
+        '<div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px;">' +
+          '<div>' +
+            '<h1 class="task-title-lg" style="font-size:28px;margin-bottom:4px;">Huistaken deze week</h1>' +
+            '<p class="form-help" style="margin:0;">Taakweek ma ' + SD.utils.escapeHtml(SD.roosterEngine.formatShortDutchDate(currentMonday)) +
+              ' (' + SD.utils.escapeHtml(SD.roosterEngine.formatWeekRange(currentMonday)) + ') · Tik op je eigen naam om je taak met volledige beschrijving te zien en af te vinken.</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="ipad-huistaken-grid">' + cardsHtml + '</div>' +
+      '</div>';
+
+    root.querySelectorAll('[data-ipad-person]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        renderTabletStep2(btn.getAttribute('data-ipad-person'));
+      });
+    });
   }
 
   // --- TAB 1: MIJN TAAK ---
@@ -280,40 +352,26 @@
     }
 
     if (!me) {
-      var gridBtns = '';
-      var list = huistakenState.huisgenoten || [];
-      for (var i = 0; i < list.length; i++) {
-        var h = list[i];
-        gridBtns +=
-          '<button type="button" class="tablet-person-btn" data-pick-me="' + SD.utils.escapeHtml(h.id) + '">' +
-            '<span class="tablet-person-dot" style="background-color:' + SD.utils.escapeHtml(SD.utils.safeTileColor(h.kleur)) + ';"></span>' +
-            '<span>' + SD.utils.escapeHtml(h.naam) + '</span>' +
-          '</button>';
-      }
       root.innerHTML =
         noticeHtml +
         '<section class="section-card">' +
-          '<p class="task-kicker">Welkom bij Huize Simba</p>' +
-          '<h1 class="task-title-lg" style="font-size:26px;">Wie ben jij?</h1>' +
-          '<p class="form-help" style="margin:0 0 14px 0;">Kies je naam om direct jouw huistaak van deze week te zien. Later kun je ook inloggen voor pushmeldingen.</p>' +
-          '<div class="tablet-person-grid">' + gridBtns + '</div>' +
+          '<p class="task-kicker">Huize Simba</p>' +
+          '<h1 class="task-title-lg" style="font-size:24px;">Niet ingelogd als huisgenoot</h1>' +
+          '<p class="form-help" style="margin:0;">Log in via het inlogscherm of kies in Instellingen het juiste apparaattype.</p>' +
         '</section>';
-
-      root.querySelectorAll('[data-pick-me]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          setSelectedHuisgenootId(btn.getAttribute('data-pick-me'));
-          renderMijnTaakView(root);
-        });
-      });
       return;
     }
 
-    var myAssign = weekData && weekData.byPerson ? weekData.byPerson[me.id] : null;
+    // Openstaande ruilverzoeken tonen (inkomend met Goedkeuren/Afwijzen, uitgaand met Intrekken)
+    var requestsHtml = renderMySwapRequestsHtml(me.id, currentMonday);
+
+    var myTasks = (weekData && weekData.byPersonTasks && weekData.byPersonTasks[me.id]) || [];
+    var myAssign = myTasks.length > 0 ? myTasks[0] : (weekData && weekData.byPerson ? weekData.byPerson[me.id] : null);
     var taak = myAssign ? myAssign.taak : null;
     var statusRow = statusMap[me.id] || null;
     var isDone = statusRow && (statusRow.status === 'gedaan' || statusRow.status === 'gedaan_door_ander');
     var isVrijgesteld = statusRow && statusRow.status === 'vrijgesteld';
-    var isVrij = taak ? !!taak.is_vrij : false;
+    var isVrij = myTasks.length === 0;
     var canCheckOff = SD.roosterEngine.canCheckOffOnDate(huistakenState.amsterdam_date, currentMonday);
     var isChecker = weekData && weekData.checkerId === me.id;
 
@@ -338,18 +396,27 @@
         '</div>';
     }
 
+    // Bouw checklist(s) voor 1 of meerdere taken deze week (bijv. na 12-weken ruil)
     var checklistHtml = '';
-    var lines = (taak && Array.isArray(taak.beschrijving)) ? taak.beschrijving : [];
-    if (lines.length) {
-      checklistHtml = '<ul class="task-checklist">';
-      for (var c = 0; c < lines.length; c++) {
-        checklistHtml += '<li>' + SD.utils.escapeHtml(lines[c]) + '</li>';
+    var hasVuilnis = false;
+    for (var mt = 0; mt < myTasks.length; mt++) {
+      var tObj = myTasks[mt].taak;
+      if (tObj.is_vuilnis) hasVuilnis = true;
+      var lines = Array.isArray(tObj.beschrijving) ? tObj.beschrijving : [];
+      if (myTasks.length > 1) {
+        checklistHtml += '<div style="font-family:var(--font-display);font-size:16px;font-weight:700;text-transform:capitalize;margin:10px 0 6px 0;color:var(--accent);">' + SD.utils.escapeHtml(tObj.naam) + '</div>';
       }
-      checklistHtml += '</ul>';
+      if (lines.length) {
+        checklistHtml += '<ul class="task-checklist">';
+        for (var c = 0; c < lines.length; c++) {
+          checklistHtml += '<li>' + SD.utils.escapeHtml(lines[c]) + '</li>';
+        }
+        checklistHtml += '</ul>';
+      }
     }
 
-    var vuilnisNote = (taak && taak.is_vuilnis)
-      ? '<div class="admin-card" style="border-color:rgba(217,107,39,0.45);margin-bottom:14px;font-size:13px;color:#F6C39F;"><strong>Let op vrijdag:</strong> breng vrijdag de vuilniszakken nog een extra keer weg.</div>'
+    var vuilnisNote = hasVuilnis
+      ? '<div class="admin-card" style="border-color:rgba(217,107,39,0.45);margin-bottom:14px;font-size:13px;color:var(--text-primary);background-color:var(--accent-soft);"><strong>Let op vrijdag:</strong> breng vrijdag de vuilniszakken nog een extra keer weg.</div>'
       : '';
 
     var actionButtonsHtml = '';
@@ -368,7 +435,7 @@
       }
     }
     actionButtonsHtml +=
-      '<button type="button" class="btn btn-full" id="btn-open-swap">Taak ruilen voor deze week</button>';
+      '<button type="button" class="btn btn-full" id="btn-open-swap">Huistaken ruilen (komende 12 weken)</button>';
 
     // Checker-kaart voor checker of admin
     var checkerCardHtml = '';
@@ -398,21 +465,28 @@
     // Volgende week vooruitblik
     var nextMonday = SD.roosterEngine.addDays(currentMonday, 7);
     var nextWeekData = computeWeek(huistakenState, nextMonday);
-    var nextAssign = nextWeekData && nextWeekData.byPerson ? nextWeekData.byPerson[me.id] : null;
-    var nextTaskName = nextAssign && nextAssign.taak ? (nextAssign.taak.is_vrij ? 'Vrij' : nextAssign.taak.naam) : '—';
+    var nextTasks = (nextWeekData && nextWeekData.byPersonTasks && nextWeekData.byPersonTasks[me.id]) || [];
+    var nextTaskName = nextTasks.length > 0
+      ? nextTasks.map(function (nt) { return nt.taak.naam; }).join(' + ')
+      : 'Vrij';
+
+    var heroTitle = isVrij
+      ? 'Deze week vrij'
+      : myTasks.map(function (mt2) { return mt2.taak.naam; }).join(' + ');
 
     root.innerHTML =
       noticeHtml +
+      requestsHtml +
       '<section class="task-hero-card' + (isDone ? ' is-done' : '') + (isVrij ? ' is-vrij' : '') + '">' +
         '<p class="task-kicker">Taak voor ' + SD.utils.escapeHtml(me.naam) + ' · ma ' + SD.utils.escapeHtml(SD.roosterEngine.formatShortDutchDate(currentMonday)) + '</p>' +
-        '<h1 class="task-title-lg">' + SD.utils.escapeHtml(isVrij ? 'Deze week vrij' : (taak ? taak.naam : 'Geen taak')) + '</h1>' +
+        '<h1 class="task-title-lg">' + SD.utils.escapeHtml(heroTitle) + '</h1>' +
         '<div class="task-meta-row">' +
           '<span>' + SD.utils.escapeHtml(SD.roosterEngine.formatWeekRange(currentMonday)) + '</span>' +
           formatStatusBadge(statusRow, isVrij) +
         '</div>' +
         vuilnisNote +
         (isVrij
-          ? '<p style="color:var(--text-secondary);margin:0 0 16px 0;">Je hebt deze week geen huistaak en krijgt geen herinneringen. Wil je toch ruilen met iemand, dan kan dat hieronder.</p>'
+          ? '<p style="color:var(--text-secondary);margin:0 0 16px 0;">Je hebt deze week geen huistaak en krijgt geen herinneringen. Wil je een toekomstige taak ruilen, gebruik dan de knop hieronder.</p>'
           : checklistHtml) +
         swapInfoHtml +
         '<div class="task-actions-stack">' + actionButtonsHtml + '</div>' +
@@ -426,6 +500,8 @@
         '<button type="button" class="btn btn-sm" id="btn-goto-rooster">Rooster bekijken</button>' +
       '</section>';
 
+    bindSwapRequestActions(root);
+
     var toggleBtn = document.getElementById('btn-toggle-my-task');
     if (toggleBtn) {
       toggleBtn.addEventListener('click', function () {
@@ -436,7 +512,7 @@
     var swapBtn = document.getElementById('btn-open-swap');
     if (swapBtn) {
       swapBtn.addEventListener('click', function () {
-        openSwapModal(currentMonday, me.id);
+        openSwapWizard({ isAdmin: false, aanvragerId: me.id });
       });
     }
 
@@ -656,83 +732,429 @@
     document.getElementById('desc-close-btn').addEventListener('click', SD.app.closeModal);
   }
 
-  function openSwapModal(weekMonday, myId) {
+  // --- RONDE 2: 12-WEKEN RUIL-WIZARD (4 STAPPEN + GOEDKEUREN/AFWIJZEN/INTREKKEN + ADMIN-RUIL) ---
+
+  function getUpcoming12WeeksTasks(personId) {
+    var currentMonday = huistakenState.huidige_week_maandag;
+    var out = [];
+    for (var w = 0; w < 12; w++) {
+      var wm = SD.roosterEngine.addDays(currentMonday, w * 7);
+      var wd = computeWeek(huistakenState, wm);
+      var tasks = (wd && wd.byPersonTasks && wd.byPersonTasks[personId]) || [];
+      for (var t = 0; t < tasks.length; t++) {
+        var tk = tasks[t].taak;
+        if (!tk || tk.is_vrij) continue;
+        out.push({
+          key: wm + '|' + (tk.id || tk.slug),
+          week_maandag: wm,
+          taak_id: tk.id || null,
+          taak_slug: tk.slug,
+          taak_naam: tk.naam,
+          isoWeek: wd.isoWeek
+        });
+      }
+    }
+    return out;
+  }
+
+  function renderMySwapRequestsHtml(myId, currentMonday) {
+    var list = (huistakenState && huistakenState.ruilverzoeken) || [];
+    var openReqs = list.filter(function (rv) {
+      return rv && rv.status === 'open' && (rv.aanvrager_id === myId || rv.ontvanger_id === myId);
+    });
+    if (!openReqs.length) return '';
+
+    var html = '';
+    for (var i = 0; i < openReqs.length; i++) {
+      var rv = openReqs[i];
+      var isIncoming = rv.ontvanger_id === myId;
+      var otherId = isIncoming ? rv.aanvrager_id : rv.ontvanger_id;
+      var other = getHuisgenootById(otherId);
+      var items = Array.isArray(rv.items) ? rv.items : [];
+
+      var expired = items.some(function (it) { return it.week_maandag < currentMonday; });
+      var giveLines = [];
+      var takeLines = [];
+      for (var k = 0; k < items.length; k++) {
+        var it = items[k];
+        var label = 'ma ' + SD.roosterEngine.formatShortDutchDate(it.week_maandag) + ': ' + (it.taak_naam || 'huistaak');
+        if (it.van_huisgenoot_id === myId) giveLines.push(label);
+        else takeLines.push(label);
+      }
+
+      html +=
+        '<section class="swap-request-card">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
+            '<div style="font-family:var(--font-display);font-size:17px;font-weight:700;">' +
+              (isIncoming ? 'Ruilverzoek van ' : 'Verzonden ruilverzoek aan ') + SD.utils.escapeHtml(other ? other.naam : 'huisgenoot') +
+            '</div>' +
+            '<span class="tag ' + (expired ? 'tag-muted' : 'tag-orange') + '">' + (expired ? 'Verlopen' : (isIncoming ? 'Wacht op jou' : 'Wacht op reactie')) + '</span>' +
+          '</div>' +
+          '<div style="font-size:13px;color:var(--text-secondary);margin-bottom:10px;">' +
+            '<div><strong style="color:var(--text-primary);">Jij geeft weg:</strong> ' + (giveLines.length ? SD.utils.escapeHtml(giveLines.join(', ')) : 'niets') + '</div>' +
+            '<div style="margin-top:4px;"><strong style="color:var(--text-primary);">Jij neemt over:</strong> ' + (takeLines.length ? SD.utils.escapeHtml(takeLines.join(', ')) : 'niets') + '</div>' +
+          '</div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+            (isIncoming && !expired
+              ? '<button type="button" class="btn btn-sm btn-primary" data-rv-action="goedkeuren" data-rv-id="' + SD.utils.escapeHtml(rv.id) + '" data-rv-a="' + SD.utils.escapeHtml(rv.aanvrager_id) + '" data-rv-b="' + SD.utils.escapeHtml(rv.ontvanger_id) + '">Goedkeuren</button>' +
+                '<button type="button" class="btn btn-sm btn-danger" data-rv-action="afwijzen" data-rv-id="' + SD.utils.escapeHtml(rv.id) + '" data-rv-a="' + SD.utils.escapeHtml(rv.aanvrager_id) + '" data-rv-b="' + SD.utils.escapeHtml(rv.ontvanger_id) + '">Afwijzen</button>'
+              : '') +
+            (!isIncoming
+              ? '<button type="button" class="btn btn-sm" data-rv-action="intrekken" data-rv-id="' + SD.utils.escapeHtml(rv.id) + '">Verzoek intrekken</button>'
+              : '') +
+          '</div>' +
+        '</section>';
+    }
+    return html;
+  }
+
+  function bindSwapRequestActions(root) {
+    root.querySelectorAll('[data-rv-action]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-rv-id');
+        var actie = btn.getAttribute('data-rv-action');
+        var aId = btn.getAttribute('data-rv-a');
+        var bId = btn.getAttribute('data-rv-b');
+        btn.disabled = true;
+
+        SD.api
+          .respondRuilverzoek(id, actie)
+          .then(function (row) {
+            if (row && row.status === 'vervallen') {
+              SD.utils.showToast('Dit ruilverzoek is vervallen omdat de week voorbij is of het rooster veranderde.', 'info');
+            } else if (actie === 'goedkeuren') {
+              SD.utils.showToast('Ruil goedgekeurd! Het rooster is aangepast.', 'success');
+              SD.api.triggerNotificationEvent({ event: 'ruil_goedgekeurd', aanvrager_id: aId, ontvanger_id: bId });
+            } else if (actie === 'afwijzen') {
+              SD.utils.showToast('Ruilverzoek afgewezen.', 'info');
+              SD.api.triggerNotificationEvent({ event: 'ruil_afgewezen', aanvrager_id: aId, ontvanger_id: bId });
+            } else {
+              SD.utils.showToast('Ruilverzoek ingetrokken.', 'info');
+            }
+            return loadState(null);
+          })
+          .catch(function (err) {
+            btn.disabled = false;
+            SD.utils.showToast(err.message || 'Actie mislukt.', 'error');
+          });
+      });
+    });
+  }
+
+  function openSwapWizard(opts) {
     if (!SD.app.isOnline()) {
       SD.utils.showToast('Ruilen werkt alleen met internetverbinding.', 'error');
       return;
     }
-    var weekData = computeWeek(huistakenState, weekMonday);
-    var me = getHuisgenootById(myId);
-    var myAssign = weekData && weekData.byPerson ? weekData.byPerson[myId] : null;
-    var myTaskLabel = myAssign && myAssign.taak ? myAssign.taak.naam : '—';
+    if (!huistakenState) return;
 
-    var optionsHtml = '';
-    var assigns = (weekData && weekData.assignments) || [];
-    for (var i = 0; i < assigns.length; i++) {
-      var a = assigns[i];
-      if (a.huisgenoot_id === myId) continue;
-      var other = getHuisgenootById(a.huisgenoot_id);
-      if (!other) continue;
-      optionsHtml +=
-        '<option value="' + SD.utils.escapeHtml(other.id) + '">' +
-          SD.utils.escapeHtml(other.naam + ' (' + a.taak.naam + ')') +
-        '</option>';
+    var isAdmin = !!(opts && opts.isAdmin);
+    var allHg = huistakenState.huisgenoten || [];
+    var wiz = {
+      isAdmin: isAdmin,
+      step: isAdmin ? 0 : 1, // 0 = admin kiest huisgenoot A; 1 = wat geef je weg; 2 = met wie; 3 = wat neem je over; 4 = overzicht
+      aanvragerId: (opts && opts.aanvragerId) || (allHg[0] ? allHg[0].id : null),
+      ontvangerId: null,
+      giveKeys: {},
+      giveNothing: false,
+      takeKeys: {},
+      takeNothing: false
+    };
+
+    function renderStep() {
+      var personA = getHuisgenootById(wiz.aanvragerId);
+      var personB = getHuisgenootById(wiz.ontvangerId);
+      var stepPills =
+        '<div class="swap-step-indicator">' +
+          '<div class="swap-step-pill' + (wiz.step === 1 ? ' is-active' : '') + '">1. Weggeven</div>' +
+          '<div class="swap-step-pill' + (wiz.step === 2 ? ' is-active' : '') + '">2. Met wie</div>' +
+          '<div class="swap-step-pill' + (wiz.step === 3 ? ' is-active' : '') + '">3. Overnemen</div>' +
+          '<div class="swap-step-pill' + (wiz.step === 4 ? ' is-active' : '') + '">4. ' + (isAdmin ? 'Vastleggen' : 'Versturen') + '</div>' +
+        '</div>';
+
+      var bodyHtml = '';
+
+      if (wiz.step === 0) {
+        var aBtns = allHg.map(function (h) {
+          return '<button type="button" class="tablet-person-btn" data-wiz-pick-a="' + SD.utils.escapeHtml(h.id) + '">' +
+            '<span class="tablet-person-dot" style="background-color:' + SD.utils.escapeHtml(SD.utils.safeTileColor(h.kleur)) + ';"></span>' +
+            '<span>' + SD.utils.escapeHtml(h.naam) + '</span>' +
+          '</button>';
+        }).join('');
+        bodyHtml =
+          '<p class="form-help" style="margin:0 0 12px 0;"><strong>Admin-ruil:</strong> kies eerst de eerste huisgenoot. Admin-ruilen staan direct vast zonder goedkeuring.</p>' +
+          '<div class="tablet-person-grid">' + aBtns + '</div>';
+      } else if (wiz.step === 1) {
+        var tasksA = getUpcoming12WeeksTasks(wiz.aanvragerId);
+        var listA = tasksA.map(function (t) {
+          var sel = !wiz.giveNothing && !!wiz.giveKeys[t.key];
+          return '<label class="swap-week-option' + (sel ? ' is-selected' : '') + '">' +
+            '<div><strong>ma ' + SD.utils.escapeHtml(SD.roosterEngine.formatShortDutchDate(t.week_maandag)) + '</strong> · <span style="text-transform:capitalize;">' + SD.utils.escapeHtml(t.taak_naam) + '</span> <span style="font-size:12px;color:var(--text-muted);">(week ' + t.isoWeek + ')</span></div>' +
+            '<input type="checkbox" class="theme-checkbox" data-wiz-give="' + SD.utils.escapeHtml(t.key) + '"' + (sel ? ' checked' : '') + '>' +
+          '</label>';
+        }).join('');
+
+        bodyHtml =
+          stepPills +
+          '<p class="form-help" style="margin:0 0 10px 0;">Welke taken van <strong>' + SD.utils.escapeHtml(personA ? personA.naam : 'jou') + '</strong> in de komende 12 weken wil je weggeven?</p>' +
+          '<div class="swap-week-list">' + (listA || '<div class="admin-card">Geen taken in de komende 12 weken.</div>') + '</div>' +
+          '<label class="swap-week-option' + (wiz.giveNothing ? ' is-selected' : '') + '" style="margin-bottom:14px;">' +
+            '<strong>Niets weggeven</strong>' +
+            '<input type="checkbox" class="theme-checkbox" id="wiz-give-nothing"' + (wiz.giveNothing ? ' checked' : '') + '>' +
+          '</label>' +
+          '<div style="display:flex;gap:8px;justify-content:flex-end;">' +
+            (isAdmin ? '<button type="button" class="btn" id="wiz-back">Terug</button>' : '') +
+            '<button type="button" class="btn btn-primary" id="wiz-next-1">Volgende stap</button>' +
+          '</div>';
+      } else if (wiz.step === 2) {
+        var bBtns = allHg.filter(function (h) { return h.id !== wiz.aanvragerId; }).map(function (h) {
+          return '<button type="button" class="tablet-person-btn" data-wiz-pick-b="' + SD.utils.escapeHtml(h.id) + '">' +
+            '<span class="tablet-person-dot" style="background-color:' + SD.utils.escapeHtml(SD.utils.safeTileColor(h.kleur)) + ';"></span>' +
+            '<span>' + SD.utils.escapeHtml(h.naam) + '</span>' +
+          '</button>';
+        }).join('');
+        bodyHtml =
+          stepPills +
+          '<p class="form-help" style="margin:0 0 12px 0;">Met welke huisgenoot wil ' + (isAdmin ? SD.utils.escapeHtml(personA ? personA.naam : '') : 'je') + ' ruilen?</p>' +
+          '<div class="tablet-person-grid" style="margin-bottom:14px;">' + bBtns + '</div>' +
+          '<button type="button" class="btn" id="wiz-back">Terug</button>';
+      } else if (wiz.step === 3) {
+        var tasksB = getUpcoming12WeeksTasks(wiz.ontvangerId);
+        var listB = tasksB.map(function (t) {
+          var sel = !wiz.takeNothing && !!wiz.takeKeys[t.key];
+          return '<label class="swap-week-option' + (sel ? ' is-selected' : '') + '">' +
+            '<div><strong>ma ' + SD.utils.escapeHtml(SD.roosterEngine.formatShortDutchDate(t.week_maandag)) + '</strong> · <span style="text-transform:capitalize;">' + SD.utils.escapeHtml(t.taak_naam) + '</span> <span style="font-size:12px;color:var(--text-muted);">(week ' + t.isoWeek + ')</span></div>' +
+            '<input type="checkbox" class="theme-checkbox" data-wiz-take="' + SD.utils.escapeHtml(t.key) + '"' + (sel ? ' checked' : '') + '>' +
+          '</label>';
+        }).join('');
+
+        bodyHtml =
+          stepPills +
+          '<p class="form-help" style="margin:0 0 10px 0;">Welke taken van <strong>' + SD.utils.escapeHtml(personB ? personB.naam : '') + '</strong> in de komende 12 weken neem je over?</p>' +
+          '<div class="swap-week-list">' + (listB || '<div class="admin-card">Geen taken in de komende 12 weken.</div>') + '</div>' +
+          '<label class="swap-week-option' + (wiz.takeNothing ? ' is-selected' : '') + '" style="margin-bottom:14px;">' +
+            '<strong>Ruilen zonder overname van huistaak</strong>' +
+            '<input type="checkbox" class="theme-checkbox" id="wiz-take-nothing"' + (wiz.takeNothing ? ' checked' : '') + '>' +
+          '</label>' +
+          '<div style="display:flex;gap:8px;justify-content:space-between;">' +
+            '<button type="button" class="btn" id="wiz-back">Terug</button>' +
+            '<button type="button" class="btn btn-primary" id="wiz-next-3">Overzicht bekijken</button>' +
+          '</div>';
+      } else if (wiz.step === 4) {
+        var proposedItems = buildProposedItems();
+        var warnings = SD.roosterEngine.findDoubleTaskWarnings({
+          startMonday: huistakenState.config.start_maandag,
+          orderIds: huistakenState.config.huisgenoot_volgorde || [],
+          taken: huistakenState.taken || [],
+          vasteRuilen: huistakenState.vaste_ruilen || [],
+          weekRuilen: huistakenState.week_ruilen || [],
+          overdrachten: huistakenState.overdrachten || []
+        }, proposedItems);
+
+        var warnHtml = '';
+        if (warnings.length > 0) {
+          var wLines = warnings.map(function (w) {
+            var p = getHuisgenootById(w.huisgenoot_id);
+            return (p ? p.naam : 'Iemand') + ' krijgt in week ma ' + SD.roosterEngine.formatShortDutchDate(w.week_maandag) + ' ' + w.count + ' taken (' + w.taken.join(' + ') + ')';
+          });
+          warnHtml = '<div class="admin-card" style="border-color:var(--amber);background-color:var(--amber-soft);margin-bottom:12px;font-size:13px;"><strong>Let op (dubbele taak):</strong><br>' + wLines.map(SD.utils.escapeHtml).join('<br>') + '</div>';
+        }
+
+        var giveSummary = proposedItems.filter(function (it) { return it.van_huisgenoot_id === wiz.aanvragerId; });
+        var takeSummary = proposedItems.filter(function (it) { return it.van_huisgenoot_id === wiz.ontvangerId; });
+
+        bodyHtml =
+          stepPills +
+          warnHtml +
+          '<div class="admin-card">' +
+            '<div style="font-size:13px;color:var(--text-secondary);margin-bottom:6px;"><strong>' + SD.utils.escapeHtml(personA ? personA.naam : '') + '</strong> geeft weg aan <strong>' + SD.utils.escapeHtml(personB ? personB.naam : '') + '</strong>:</div>' +
+            (giveSummary.length
+              ? '<ul class="task-checklist" style="margin-bottom:10px;">' + giveSummary.map(function (it) { return '<li>ma ' + SD.utils.escapeHtml(SD.roosterEngine.formatShortDutchDate(it.week_maandag)) + ' — ' + SD.utils.escapeHtml(it.taak_naam) + '</li>'; }).join('') + '</ul>'
+              : '<div style="font-size:13px;color:var(--text-muted);margin-bottom:10px;">Niets</div>') +
+            '<div style="font-size:13px;color:var(--text-secondary);margin-bottom:6px;"><strong>' + SD.utils.escapeHtml(personB ? personB.naam : '') + '</strong> geeft weg aan <strong>' + SD.utils.escapeHtml(personA ? personA.naam : '') + '</strong>:</div>' +
+            (takeSummary.length
+              ? '<ul class="task-checklist" style="margin-bottom:0;">' + takeSummary.map(function (it) { return '<li>ma ' + SD.utils.escapeHtml(SD.roosterEngine.formatShortDutchDate(it.week_maandag)) + ' — ' + SD.utils.escapeHtml(it.taak_naam) + '</li>'; }).join('') + '</ul>'
+              : '<div style="font-size:13px;color:var(--text-muted);">Niets (ruilen zonder overname)</div>') +
+          '</div>' +
+          '<p class="form-help" style="margin:0 0 12px 0;">' +
+            (isAdmin
+              ? 'Als admin staat deze ruil meteen vast. Beide huisgenoten krijgen een pushmelding.'
+              : SD.utils.escapeHtml(personB ? personB.naam : 'De ander') + ' krijgt een pushmelding en moet de ruil eerst goedkeuren voordat het rooster verandert.') +
+          '</p>' +
+          '<div style="display:flex;gap:8px;justify-content:space-between;">' +
+            '<button type="button" class="btn" id="wiz-back">Terug</button>' +
+            '<button type="button" class="btn btn-primary" id="wiz-submit">' + (isAdmin ? 'Direct vastleggen' : 'Ruilverzoek versturen') + '</button>' +
+          '</div>';
+      }
+
+      var modalHtml =
+        '<div class="modal-header">' +
+          '<h2 class="modal-title">' + (isAdmin ? 'Admin-ruil (12 weken)' : 'Huistaken ruilen (12 weken)') + '</h2>' +
+          '<button type="button" class="modal-close" id="swap-close-btn">Sluiten</button>' +
+        '</div>' +
+        '<div class="modal-body" id="swap-wiz-body">' + bodyHtml + '</div>';
+
+      SD.app.openModal(modalHtml, '');
+      document.getElementById('swap-close-btn').addEventListener('click', SD.app.closeModal);
+
+      var body = document.getElementById('swap-wiz-body');
+      body.querySelectorAll('[data-wiz-pick-a]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          wiz.aanvragerId = b.getAttribute('data-wiz-pick-a');
+          wiz.giveKeys = {};
+          wiz.giveNothing = false;
+          wiz.step = 1;
+          renderStep();
+        });
+      });
+      body.querySelectorAll('[data-wiz-give]').forEach(function (cb) {
+        cb.addEventListener('change', function () {
+          var k = cb.getAttribute('data-wiz-give');
+          if (cb.checked) { wiz.giveKeys[k] = true; wiz.giveNothing = false; }
+          else delete wiz.giveKeys[k];
+          renderStep();
+        });
+      });
+      var gn = body.querySelector('#wiz-give-nothing');
+      if (gn) {
+        gn.addEventListener('change', function () {
+          wiz.giveNothing = gn.checked;
+          if (wiz.giveNothing) wiz.giveKeys = {};
+          renderStep();
+        });
+      }
+      var n1 = body.querySelector('#wiz-next-1');
+      if (n1) {
+        n1.addEventListener('click', function () {
+          if (!wiz.giveNothing && Object.keys(wiz.giveKeys).length === 0) {
+            SD.utils.showToast('Kies minstens één taak of vink "Niets weggeven" aan.', 'error');
+            return;
+          }
+          wiz.step = 2;
+          renderStep();
+        });
+      }
+      body.querySelectorAll('[data-wiz-pick-b]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          wiz.ontvangerId = b.getAttribute('data-wiz-pick-b');
+          wiz.takeKeys = {};
+          wiz.takeNothing = false;
+          wiz.step = 3;
+          renderStep();
+        });
+      });
+      body.querySelectorAll('[data-wiz-take]').forEach(function (cb) {
+        cb.addEventListener('change', function () {
+          var k = cb.getAttribute('data-wiz-take');
+          if (cb.checked) { wiz.takeKeys[k] = true; wiz.takeNothing = false; }
+          else delete wiz.takeKeys[k];
+          renderStep();
+        });
+      });
+      var tn = body.querySelector('#wiz-take-nothing');
+      if (tn) {
+        tn.addEventListener('change', function () {
+          wiz.takeNothing = tn.checked;
+          if (wiz.takeNothing) wiz.takeKeys = {};
+          renderStep();
+        });
+      }
+      var n3 = body.querySelector('#wiz-next-3');
+      if (n3) {
+        n3.addEventListener('click', function () {
+          var giveCount = wiz.giveNothing ? 0 : Object.keys(wiz.giveKeys).length;
+          var takeCount = wiz.takeNothing ? 0 : Object.keys(wiz.takeKeys).length;
+          if (!wiz.takeNothing && takeCount === 0) {
+            SD.utils.showToast('Kies minstens één taak of vink "Ruilen zonder overname" aan.', 'error');
+            return;
+          }
+          if (giveCount === 0 && takeCount === 0) {
+            SD.utils.showToast('Beide kanten leeg mag niet. Kies minstens één taak om weg te geven of over te nemen.', 'error');
+            return;
+          }
+          wiz.step = 4;
+          renderStep();
+        });
+      }
+      var back = body.querySelector('#wiz-back');
+      if (back) {
+        back.addEventListener('click', function () {
+          wiz.step = Math.max(isAdmin ? 0 : 1, wiz.step - 1);
+          renderStep();
+        });
+      }
+      var sub = body.querySelector('#wiz-submit');
+      if (sub) {
+        sub.addEventListener('click', function () {
+          if (usingFallbackPreview) {
+            SD.utils.showToast('Voer eerst migration_ronde_2.sql uit in Supabase.', 'error');
+            return;
+          }
+          var items = buildProposedItems();
+          sub.disabled = true;
+          sub.textContent = 'Opslaan…';
+          SD.api
+            .createRuilverzoek(wiz.ontvangerId, items, null, wiz.aanvragerId, isAdmin)
+            .then(function () {
+              SD.app.closeModal();
+              SD.utils.showToast(isAdmin ? 'Admin-ruil direct vastgelegd!' : 'Ruilverzoek verstuurd!', 'success');
+              SD.api.triggerNotificationEvent({
+                event: isAdmin ? 'ruil_admin' : 'ruilverzoek',
+                aanvrager_id: wiz.aanvragerId,
+                ontvanger_id: wiz.ontvangerId,
+                samenvatting: items.length + (items.length === 1 ? ' taak' : ' taken')
+              });
+              return loadState(null);
+            })
+            .catch(function (err) {
+              sub.disabled = false;
+              sub.textContent = isAdmin ? 'Direct vastleggen' : 'Ruilverzoek versturen';
+              SD.utils.showToast(err.message || 'Ruilverzoek mislukt.', 'error');
+            });
+        });
+      }
     }
 
-    var html =
-      '<div class="modal-header">' +
-        '<h2 class="modal-title">Taak ruilen</h2>' +
-        '<button type="button" class="modal-close" id="swap-close-btn">Sluiten</button>' +
-      '</div>' +
-      '<div class="modal-body">' +
-        '<p class="form-help" style="margin:0 0 14px 0;">Deze ruil geldt alleen voor taakweek <strong>ma ' + SD.utils.escapeHtml(SD.roosterEngine.formatShortDutchDate(weekMonday)) + '</strong>. Het rooster van volgende weken verandert niet. Beide huisgenoten krijgen een melding.</p>' +
-        '<div class="admin-card">' +
-          '<div style="font-size:13px;color:var(--text-secondary);">Jouw taak nu (' + SD.utils.escapeHtml(me ? me.naam : '') + ')</div>' +
-          '<div style="font-family:var(--font-display);font-size:20px;font-weight:700;text-transform:capitalize;margin-top:2px;">' + SD.utils.escapeHtml(myTaskLabel) + '</div>' +
-        '</div>' +
-        '<form id="swap-form">' +
-          '<div class="form-field">' +
-            '<label class="form-label" for="swap-other-select">Met wie wil je ruilen?</label>' +
-            '<select class="form-select" id="swap-other-select">' + optionsHtml + '</select>' +
-          '</div>' +
-          '<button type="submit" class="btn btn-primary btn-full" id="swap-submit-btn">Ruil bevestigen</button>' +
-        '</form>' +
-      '</div>';
-
-    SD.app.openModal(html, 'modal-narrow');
-    document.getElementById('swap-close-btn').addEventListener('click', SD.app.closeModal);
-
-    document.getElementById('swap-form').addEventListener('submit', function (e) {
-      e.preventDefault();
-      if (usingFallbackPreview) {
-        SD.utils.showToast('Voer eerst de database-migratie uit in Supabase om te ruilen.', 'error');
-        return;
-      }
-      var otherId = document.getElementById('swap-other-select').value;
-      var other = getHuisgenootById(otherId);
-      var btn = document.getElementById('swap-submit-btn');
-      btn.disabled = true;
-      btn.textContent = 'Ruil opslaan…';
-
-      SD.api
-        .createRuil(weekMonday, myId, otherId, myId)
-        .then(function () {
-          SD.app.closeModal();
-          SD.utils.showToast('Taken geruild met ' + (other ? other.naam : 'huisgenoot') + '.', 'success');
-          SD.api.triggerNotificationEvent({
-            event: 'ruil',
-            week_maandag: weekMonday,
-            huisgenoot_a_id: myId,
-            huisgenoot_b_id: otherId
-          });
-          return loadState(huistakenState.huidige_week_maandag);
-        })
-        .catch(function (err) {
-          btn.disabled = false;
-          btn.textContent = 'Ruil bevestigen';
-          SD.utils.showToast(err.message || 'Ruilen mislukt.', 'error');
+    function buildProposedItems() {
+      var items = [];
+      if (!wiz.giveNothing) {
+        var tasksA = getUpcoming12WeeksTasks(wiz.aanvragerId);
+        tasksA.forEach(function (t) {
+          if (wiz.giveKeys[t.key]) {
+            items.push({
+              week_maandag: t.week_maandag,
+              taak_id: t.taak_id,
+              taak_slug: t.taak_slug,
+              taak_naam: t.taak_naam,
+              van_huisgenoot_id: wiz.aanvragerId,
+              naar_huisgenoot_id: wiz.ontvangerId
+            });
+          }
         });
-    });
+      }
+      if (!wiz.takeNothing) {
+        var tasksB = getUpcoming12WeeksTasks(wiz.ontvangerId);
+        tasksB.forEach(function (t) {
+          if (wiz.takeKeys[t.key]) {
+            items.push({
+              week_maandag: t.week_maandag,
+              taak_id: t.taak_id,
+              taak_slug: t.taak_slug,
+              taak_naam: t.taak_naam,
+              van_huisgenoot_id: wiz.ontvangerId,
+              naar_huisgenoot_id: wiz.aanvragerId
+            });
+          }
+        });
+      }
+      return items;
+    }
+
+    renderStep();
+  }
+
+  function openSwapModal(weekMonday, myId) {
+    openSwapWizard({ isAdmin: false, aanvragerId: myId });
   }
 
   function handleUndoSwap(ruilId, weekMonday) {
@@ -1043,7 +1465,10 @@
       '</div>';
 
     SD.app.openModal(html, '');
-    document.getElementById('tablet-ht-back').addEventListener('click', renderTabletStep1);
+    document.getElementById('tablet-ht-back').addEventListener('click', function () {
+      clearTabletTimer();
+      SD.app.closeModal();
+    });
 
     var confirmBtn = document.getElementById('btn-tablet-confirm');
     if (confirmBtn) {
@@ -1073,9 +1498,13 @@
   SD.huistaken = {
     loadState: loadState,
     renderPhoneView: renderPhoneView,
+    renderIpadHuistakenPage: renderIpadHuistakenPage,
     openTabletModal: openTabletModal,
     openCheckerModal: openCheckerModal,
     openIdentityModal: openIdentityModal,
+    openSwapWizard: openSwapWizard,
+    openTaskDescriptionModal: openTaskDescriptionModal,
+    computeWeek: computeWeek,
     getState: function () { return huistakenState; },
     getSelectedHuisgenootId: getSelectedHuisgenootId,
     setSelectedHuisgenootId: setSelectedHuisgenootId

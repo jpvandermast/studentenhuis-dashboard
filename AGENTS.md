@@ -1,0 +1,38 @@
+# Regels voor AI-agents in dit project (studentenhuis-dashboard, Huize Simba)
+
+Gelezen door Antigravity (Gemini) en Claude Code. Werkwijze: Claude chat schrijft eisen en opdrachten in `docs/`, Antigravity bouwt op een branch, Claude Code controleert en merget.
+
+## Project
+- Dashboard en huisapp voor studentenhuis Huize Simba (turven, huistaken, agenda, meldingen; mobiel, huis-iPad en MacBook-admin).
+- Stack: statische HTML/CSS/JS in `public/` (geen build-stap), serverfuncties in `api/` (Node, CommonJS) · Hosting: Vercel · Database: Supabase (gedeeld).
+- Taal: alles in het Nederlands (interface, teksten, commits, documenten).
+- Josse is geen programmeur: leg keuzes kort uit in gewone taal.
+
+## Commando's
+- Installeren: `npm install` · Testen: `npm test` (= `node --test "tests/*.test.js"`) · Lokaal draaien: `vercel dev`
+- Er is geen build-stap: Vercel serveert `public/` en draait `api/**` als functies.
+
+## Werkwijze
+- Opdrachten en rapporten staan in `docs/` (`rNN-1-eisen.md` is altijd de maatstaf).
+- Bouw op een eigen branch `rNN-<korte-naam>`, nooit op `main`, nooit force-push. Alleen Claude Code merget naar `main`, na controle.
+- Bouw alleen wat in de eisen staat. Ideeën → "Suggesties" in het rapport.
+- Pas geen tests aan of verwijder ze niet om ze groen te krijgen.
+
+## Serverfuncties (`api/`)
+- Bestanden zijn CommonJS (`require`/`module.exports`). Een pakket dat alleen als ES-module bestaat (zoals `web-push` 4.x) laad je **nooit** met `require()` bovenin het bestand: dat crasht op Vercel de hele functie (`ERR_REQUIRE_ESM`, HTTP 500). Gebruik een dynamische `import()` binnen een async functie (zie `loadWebPush()` in `api/_push-helper.js`).
+- `tests/api-laden.test.js` controleert dat elk `api/**/*.js`-bestand laadt. Die test moet groen blijven.
+
+## Supabase (gedeeld met Josse' studiewebsite!)
+- Project `tzqeokyogankvajfehul`. Prefix voor alles in deze app: `sd_` (tabellen, functies, policies, views, triggers).
+- Migraties in `supabase/` als nieuw bestand per ronde (bijv. `migration_r01.sql`): additief en idempotent (`IF NOT EXISTS`, `CREATE OR REPLACE`, `DROP POLICY IF EXISTS`). Voer geen SQL opnieuw uit die al gedraaid heeft.
+- Nooit iets zonder `sd_`-prefix wijzigen of verwijderen. RLS aan op elke tabel.
+- Geen Auth-instellingen wijzigen (Site URL, providers, e-mailsjablonen): die gelden ook voor de studiewebsite. Redirect URLs voegt Josse zelf toe.
+- Alleen Claude Code voert migraties uit, na de controle.
+
+## Geheimen
+- Nooit in code, git of chat. Alleen in Vercel Environment Variables (Production én Preview). Namen staan in `.env.example`, zonder echte waarden.
+
+## Vaste afspraken
+- Admin-inlogadres: `huizesimba1@gmail.com`. Mailafzender: de waarde van `GMAIL_USER` (nu `huizesimba2@gmail.com`).
+- Vercel Cron (maandafsluiting) en meldingen aan huisgenoten staan uit tot livegang; zet ze niet zelf aan. Productie niet opnieuw bouwen zonder akkoord van Josse.
+- Geen echte meldingen of mails naar huisgenoten tijdens het testen.

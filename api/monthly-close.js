@@ -206,6 +206,231 @@ function buildEmailContent(overzicht, regels) {
   return { subject, plainText, html };
 }
 
+function buildPersonalEmailContent(overzicht, regel, ytd) {
+  const maandNaam = DUTCH_MONTHS[(overzicht.maand || 1) - 1] || String(overzicht.maand);
+  const titleMonth = `${maandNaam} ${overzicht.jaar}`;
+  const naam = regel.huisgenoot_naam || 'Huisgenoot';
+  const subject = `Huize Simba \u2013 Jouw overzicht ${titleMonth} (${formatEuro(regel.totaal_centen)})`;
+
+  const perProduct = Array.isArray(regel.per_product) ? regel.per_product : [];
+  const prodTextLines = perProduct.length > 0
+    ? perProduct.map((p) => `- ${p.aantal}x ${p.product_naam}: ${formatEuro(p.totaal_centen)}`)
+    : ['- Niets geturfd deze maand'];
+
+  const ytdAantal = (ytd && ytd.totaal_aantal) || regel.totaal_aantal || 0;
+  const ytdCenten = (ytd && ytd.totaal_centen) || regel.totaal_centen || 0;
+
+  const plainText = [
+    `Hoi ${naam},`,
+    ``,
+    `Hier is jouw persoonlijke drankoverzicht van Huize Simba over ${titleMonth}:`,
+    ``,
+    ...prodTextLines,
+    ``,
+    `Maandtotaal ${titleMonth}: ${regel.totaal_aantal || 0} stuks (${formatEuro(regel.totaal_centen || 0)})`,
+    `Jaartotaal ${overzicht.jaar} t/m ${maandNaam}: ${ytdAantal} stuks (${formatEuro(ytdCenten)})`,
+    ``,
+    `De betaling loopt zoals altijd via Wie Betaalt Wat.`,
+    ``,
+    `Groetjes,`,
+    `Huize Simba`
+  ].join('\n');
+
+  const prodRowsHtml = perProduct.length > 0
+    ? perProduct.map((p) => `
+        <tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">${escapeHtml(p.product_naam)}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:right;">${p.aantal}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:right;font-weight:700;">${escapeHtml(formatEuro(p.totaal_centen))}</td>
+        </tr>`).join('')
+    : `<tr><td colspan="3" style="padding:10px;color:#6b7280;">Niets geturfd in ${escapeHtml(titleMonth)}.</td></tr>`;
+
+  const html = `
+    <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;color:#111827;line-height:1.5;">
+      <div style="background:#181512;color:#f5f0ea;padding:18px 22px;border-radius:10px 10px 0 0;border-bottom:4px solid #d96b27;">
+        <h1 style="margin:0;font-size:19px;">Huize Simba &ndash; Jouw overzicht ${escapeHtml(titleMonth)}</h1>
+        <p style="margin:4px 0 0 0;font-size:14px;color:#e67e3b;">${escapeHtml(naam)}: ${escapeHtml(formatEuro(regel.totaal_centen || 0))} (${regel.totaal_aantal || 0} stuks)</p>
+      </div>
+      <div style="border:1px solid #e5e7eb;border-top:none;padding:20px 22px;border-radius:0 0 10px 10px;background:#ffffff;">
+        <p style="margin-top:0;">Hoi ${escapeHtml(naam)},<br>Hier is jouw persoonlijke overzicht van wat je in <strong>${escapeHtml(titleMonth)}</strong> hebt geturfd.</p>
+        <table style="width:100%;border-collapse:collapse;font-size:14px;margin-bottom:16px;">
+          <thead>
+            <tr style="background:#faf6f1;">
+              <th style="padding:8px 10px;text-align:left;border-bottom:2px solid #d96b27;">Product</th>
+              <th style="padding:8px 10px;text-align:right;border-bottom:2px solid #d96b27;">Aantal</th>
+              <th style="padding:8px 10px;text-align:right;border-bottom:2px solid #d96b27;">Bedrag</th>
+            </tr>
+          </thead>
+          <tbody>${prodRowsHtml}</tbody>
+          <tfoot>
+            <tr style="background:#faf6f1;font-weight:700;">
+              <td style="padding:10px;">Maandtotaal ${escapeHtml(titleMonth)}</td>
+              <td style="padding:10px;text-align:right;">${regel.totaal_aantal || 0}</td>
+              <td style="padding:10px;text-align:right;color:#b85317;">${escapeHtml(formatEuro(regel.totaal_centen || 0))}</td>
+            </tr>
+          </tfoot>
+        </table>
+        <div style="background:#f7f4ef;border:1px solid #e2dbd1;border-radius:8px;padding:12px 14px;font-size:14px;">
+          <strong>Jaartotaal ${overzicht.jaar} t/m ${escapeHtml(maandNaam)}:</strong> ${ytdAantal} stuks &mdash; <strong>${escapeHtml(formatEuro(ytdCenten))}</strong>
+        </div>
+        <p style="font-size:13px;color:#6b7280;margin:14px 0 0 0;">De verrekening loopt zoals altijd via Wie Betaalt Wat.</p>
+      </div>
+    </div>`;
+
+  return { subject, plainText, html };
+}
+
+async function computeYearToDateByHuisgenoot(jaar, totMaand) {
+  const overzichten = await supabaseFetch(
+    `/rest/v1/sd_maandoverzichten?jaar=eq.${jaar}&maand=lte.${totMaand}&select=id`
+  );
+  const map = {};
+  if (!Array.isArray(overzichten) || overzichten.length === 0) return map;
+
+  const ids = overzichten.map((o) => o.id).join(',');
+  const regels = await supabaseFetch(
+    `/rest/v1/sd_maandoverzicht_regels?maandoverzicht_id=in.(${ids})&select=huisgenoot_id,huisgenoot_naam,totaal_aantal,totaal_centen`
+  );
+
+  for (const r of (regels || [])) {
+    const key = r.huisgenoot_id || r.huisgenoot_naam;
+    if (!map[key]) map[key] = { totaal_aantal: 0, totaal_centen: 0 };
+    map[key].totaal_aantal += Number(r.totaal_aantal) || 0;
+    map[key].totaal_centen += Number(r.totaal_centen) || 0;
+  }
+  return map;
+}
+
+async function logPersonalMail(entry) {
+  try {
+    await supabaseFetch('/rest/v1/sd_persoonlijke_mail_logs', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify(entry)
+    });
+  } catch (e) {
+    // Log-tabel mogelijk nog niet gemigreerd; niet blokkeren
+  }
+}
+
+async function sendPersonalMonthlyEmails(overzicht, regels, filterHuisgenootId = null) {
+  const gmailUser = process.env.GMAIL_USER || '';
+  const gmailPass = process.env.GMAIL_APP_PASSWORD || '';
+  const resendKey = process.env.RESEND_API_KEY || '';
+  const mailFrom = process.env.MAIL_FROM || gmailUser;
+
+  if ((!gmailUser || !gmailPass) && (!resendKey || !mailFrom)) {
+    return {
+      status: 'skipped',
+      sent: 0,
+      failed: 0,
+      skipped: (regels || []).length,
+      detail: 'Persoonlijke mails overgeslagen (GMAIL_USER/GMAIL_APP_PASSWORD niet ingesteld).'
+    };
+  }
+
+  let accounts = [];
+  try {
+    accounts = await supabaseFetch('/rest/v1/sd_huisgenoot_accounts?select=huisgenoot_id,email');
+  } catch (e) {
+    return { status: 'skipped', sent: 0, failed: 0, skipped: 0, detail: 'Geen huisgenoot-accounts gevonden.' };
+  }
+
+  const emailMap = {};
+  (accounts || []).forEach((a) => {
+    if (a.huisgenoot_id && a.email && String(a.email).trim()) {
+      emailMap[a.huisgenoot_id] = String(a.email).trim().toLowerCase();
+    }
+  });
+
+  const ytdMap = await computeYearToDateByHuisgenoot(overzicht.jaar, overzicht.maand).catch(() => ({}));
+
+  const transporter = (gmailUser && gmailPass)
+    ? nodemailer.createTransport({
+        service: 'gmail',
+        auth: { user: gmailUser, pass: gmailPass.replace(/\s+/g, '') }
+      })
+    : null;
+
+  let sent = 0;
+  let failed = 0;
+  let skipped = 0;
+
+  for (const r of (regels || [])) {
+    if (filterHuisgenootId && r.huisgenoot_id !== filterHuisgenootId) continue;
+
+    const toEmail = r.huisgenoot_id ? emailMap[r.huisgenoot_id] : null;
+    if (!toEmail) {
+      skipped++;
+      await logPersonalMail({
+        maand_sleutel: overzicht.maand_sleutel,
+        huisgenoot_id: r.huisgenoot_id || null,
+        huisgenoot_naam: r.huisgenoot_naam || 'Onbekend',
+        email: null,
+        status: 'skipped',
+        fout: 'Geen e-mailadres ingevuld'
+      });
+      continue;
+    }
+
+    const ytd = ytdMap[r.huisgenoot_id || r.huisgenoot_naam] || {
+      totaal_aantal: r.totaal_aantal || 0,
+      totaal_centen: r.totaal_centen || 0
+    };
+    const { subject, plainText, html } = buildPersonalEmailContent(overzicht, r, ytd);
+
+    try {
+      if (transporter) {
+        await transporter.sendMail({
+          from: `Huize Simba <${gmailUser}>`,
+          to: toEmail,
+          subject,
+          text: plainText,
+          html
+        });
+      } else {
+        const resp = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ from: mailFrom, to: [toEmail], subject, text: plainText, html })
+        });
+        if (!resp.ok) {
+          const d = await resp.json().catch(() => ({}));
+          throw new Error(d.message || `Resend fout (HTTP ${resp.status})`);
+        }
+      }
+      sent++;
+      await logPersonalMail({
+        maand_sleutel: overzicht.maand_sleutel,
+        huisgenoot_id: r.huisgenoot_id || null,
+        huisgenoot_naam: r.huisgenoot_naam || 'Onbekend',
+        email: toEmail,
+        status: 'sent',
+        fout: null
+      });
+    } catch (err) {
+      failed++;
+      await logPersonalMail({
+        maand_sleutel: overzicht.maand_sleutel,
+        huisgenoot_id: r.huisgenoot_id || null,
+        huisgenoot_naam: r.huisgenoot_naam || 'Onbekend',
+        email: toEmail,
+        status: 'failed',
+        fout: err.message || 'Versturen mislukt'
+      });
+    }
+  }
+
+  const status = failed === 0 && sent > 0 ? 'sent' : (sent > 0 ? 'partial' : (failed > 0 ? 'failed' : 'skipped'));
+  return {
+    status,
+    sent,
+    failed,
+    skipped,
+    detail: `Persoonlijke mails: ${sent} verstuurd, ${skipped} zonder e-mail${failed ? `, ${failed} mislukt` : ''}.`
+  };
+}
+
 async function sendMonthlyEmail(overzicht, regels) {
   const { mailTo } = getEnvConfig();
   const gmailUser = process.env.GMAIL_USER || '';
@@ -366,13 +591,14 @@ module.exports = async function handler(req, res) {
         return res.status(403).json({ error: 'Geen admin-rechten voor deze actie.' });
       }
       const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
-      action = ['manual_close', 'resend_mail', 'resync_sheet'].includes(body.action)
+      action = ['manual_close', 'resend_mail', 'resync_sheet', 'resend_personal_mails'].includes(body.action)
         ? body.action
         : 'manual_close';
 
       const prev = getPreviousAmsterdamMonth();
       targetYear = parseInt(body.year, 10) || prev.year;
       targetMonth = parseInt(body.month, 10) || prev.month;
+      req._filterHuisgenootId = body.huisgenoot_id || null;
     } else {
       res.setHeader('Allow', 'GET, POST');
       return res.status(405).json({ error: 'Alleen GET en POST zijn toegestaan.' });
@@ -408,6 +634,24 @@ module.exports = async function handler(req, res) {
         await insertLog(maandSleutel, 'resend_mail', 'failed', err.message);
         return res.status(200).json({ ok: false, status: 'failed', message: `Mail mislukt: ${err.message}`, maand_sleutel: maandSleutel });
       }
+    }
+
+    // --- ACTIE: Alleen persoonlijke maandoverzichten opnieuw versturen ---
+    if (action === 'resend_personal_mails') {
+      const existing = await loadExistingOverzicht(maandSleutel);
+      if (!existing) {
+        return res.status(404).json({ error: `Maand ${maandSleutel} is nog niet afgesloten.` });
+      }
+      const pRes = await sendPersonalMonthlyEmails(existing.overzicht, existing.regels, req._filterHuisgenootId || null);
+      const logStatus = pRes.status === 'sent' ? 'success' : (pRes.status === 'failed' ? 'failed' : 'partial');
+      await insertLog(maandSleutel, 'resend_personal_mails', logStatus, pRes.detail);
+      return res.status(200).json({
+        ok: pRes.failed === 0,
+        status: logStatus,
+        message: pRes.detail,
+        maand_sleutel: maandSleutel,
+        ...pRes
+      });
     }
 
     // --- ACTIE: Alleen Google Sheet opnieuw bijwerken ---
@@ -474,6 +718,14 @@ module.exports = async function handler(req, res) {
       patch.mail_status = 'failed';
       patch.mail_fout = err.message;
       details.push(`Mail mislukt: ${err.message}`);
+    }
+
+    // 1b. Persoonlijke maandoverzichten naar elke huisgenoot met een e-mailadres
+    try {
+      const pRes = await sendPersonalMonthlyEmails(overzicht, regels);
+      details.push(pRes.detail);
+    } catch (err) {
+      details.push(`Persoonlijke mails mislukt: ${err.message}`);
     }
 
     // 2. Google Sheet bijwerken (onafhankelijk van Mail)

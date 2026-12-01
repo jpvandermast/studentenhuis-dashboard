@@ -1,0 +1,202 @@
+const { supabaseFetch } = require('../_push-helper');
+const engine = require('../../public/js/rooster-engine');
+
+function icsEscape(str) {
+  return String(str == null ? '' : str)
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r?\n/g, '\\n');
+}
+
+function toIcsDate(dateStr) {
+  return String(dateStr).replace(/-/g, '');
+}
+
+function toIcsDateTime(dateStr, hhmm) {
+  const clean = String(hhmm || '09:00').replace(':', '');
+  return `${toIcsDate(dateStr)}T${clean.padEnd(4, '0')}00`;
+}
+
+function formatUtcStamp(dateObj) {
+  const d = dateObj || new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return (
+    d.getUTCFullYear() +
+    p(d.getUTCMonth() + 1) +
+    p(d.getUTCDate()) +
+    'T' +
+    p(d.getUTCHours()) +
+    p(d.getUTCMinutes()) +
+    p(d.getUTCSeconds()) +
+    'Z'
+  );
+}
+
+function foldLine(line) {
+  if (line.length <= 74) return line;
+  const parts = [];
+  let rest = line;
+  parts.push(rest.slice(0, 74));
+  rest = rest.slice(74);
+  while (rest.length > 0) {
+    parts.push(' ' + rest.slice(0, 73));
+    rest = rest.slice(73);
+  }
+  return parts.join('\r\n');
+}
+
+module.exports = async function handler(req, res) {
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET');
+    return res.status(405).send('Method Not Allowed');
+  }
+
+  try {
+    let rawToken = String((req.query && req.query.token) || '').trim();
+    if (rawToken.toLowerCase().endsWith('.ics')) {
+      rawToken = rawToken.slice(0, -4);
+    }
+    if (!rawToken || !/^[a-f0-9]{16,128}$/i.test(rawToken)) {
+      return res.status(404).send('Agenda niet gevonden.');
+    }
+
+    const tokenRows = await supabaseFetch(
+      `/rest/v1/sd_agenda_tokens?token=eq.${encodeURIComponent(rawToken)}&select=huisgenoot_id`
+    );
+    if (!Array.isArray(tokenRows) || tokenRows.length === 0) {
+      return res.status(404).send('Ongeldige agendaroute.');
+    }
+
+    const huisgenootId = tokenRows[0].huisgenoot_id;
+    const nowParts = engine.getAmsterdamDateParts();
+    const currentMonday = engine.getTaskWeekMonday(nowParts.dateStr);
+    const startRange = engine.addDays(currentMonday, -14);
+    const endRange = engine.addDays(currentMonday, 26 * 7);
+    const actStart = engine.addDays(nowParts.dateStr, -30);
+    const actEnd = engine.addDays(nowParts.dateStr, 365);
+
+    const [cfgRows, taken, vasteRuilen, weekRuilen, overdrachten, activiteiten] = await Promise.all([
+      supabaseFetch('/rest/v1/sd_rooster_config?id=eq.1&select=*'),
+      supabaseFetch('/rest/v1/sd_huistaken?select=*&order=volgorde.asc'),
+      supabaseFetch('/rest/v1/sd_vaste_ruilen?select=*'),
+      supabaseFetch(`/rest/v1/sd_taak_ruilen?ongedaan_op=is.null&week_maandag=gte.${startRange}&week_maandag=lte.${endRange}&select=*`),
+      supabaseFetch(`/rest/v1/sd_taak_overdrachten?ongedaan_op=is.null&week_maandag=gte.${startRange}&week_maandag=lte.${endRange}&select=*`),
+      supabaseFetch(`/rest/v1/sd_activiteiten?datum=gte.${actStart}&datum=lte.${actEnd}&select=*&order=datum.asc`)
+    ]);
+
+    const cfg = Array.isArray(cfgRows) && cfgRows[0] ? cfgRows[0] : null;
+    const dtstamp = formatUtcStamp(new Date());
+
+    const lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Huize Simba//Dashboard Agenda//NL',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      'X-WR-CALNAME:Huize Simba',
+      'X-WR-TIMEZONE:Europe/Amsterdam',
+      'BEGIN:VTIMEZONE',
+      'TZID:Europe/Amsterdam',
+      'BEGIN:STANDARD',
+      'DTSTART:19701025T030000',
+      'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU',
+      'TZOFFSETFROM:+0200',
+      'TZOFFSETTO:+0100',
+      'TZNAME:CET',
+      'END:STANDARD',
+      'BEGIN:DAYLIGHT',
+      'DTSTART:19700329T020000',
+      'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU',
+      'TZOFFSETFROM:+0100',
+      'TZOFFSETTO:+0200',
+      'TZNAME:CEST',
+      'END:DAYLIGHT',
+      'END:VTIMEZONE'
+    ];
+
+    // 1. Eigen huistaken (-2 t/m +26 weken) op hun uitvoerdagen
+    if (cfg && Array.isArray(taken) && taken.length > 0) {
+      for (let w = -2; w <= 26; w++) {
+        const wm = engine.addDays(currentMonday, w * 7);
+        const weekData = engine.computeWeekAssignments({
+          startMonday: cfg.start_maandag,
+          orderIds: cfg.huisgenoot_volgorde || [],
+          taken,
+          vasteRuilen: vasteRuilen || [],
+          weekRuilen: weekRuilen || [],
+          overdrachten: overdrachten || [],
+          weekMonday: wm
+        });
+
+        const myTasks = (weekData.byPersonTasks && weekData.byPersonTasks[huisgenootId]) || [];
+        for (const assign of myTasks) {
+          const taak = assign.taak;
+          if (!taak || taak.is_vrij) continue;
+          const uitvoerdagen = Array.isArray(taak.uitvoerdagen) && taak.uitvoerdagen.length
+            ? taak.uitvoerdagen
+            : (taak.is_vuilnis ? [1, 5] : [1]);
+          const dates = engine.getTaskDatesForWeek(wm, uitvoerdagen);
+
+          const descLines = Array.isArray(taak.beschrijving)
+            ? taak.beschrijving.map((l) => `- ${l}`).join('\n')
+            : '';
+
+          for (const d of dates) {
+            const isFridayVuilnis = taak.is_vuilnis && d.weekday === 5;
+            const summary = isFridayVuilnis
+              ? 'Vuilnis wegbrengen (Huize Simba)'
+              : `Huistaak: ${taak.naam}`;
+            const nextDay = engine.addDays(d.dateStr, 1);
+
+            lines.push('BEGIN:VEVENT');
+            lines.push(`UID:sd-taak-${wm}-${taak.slug || taak.id}-d${d.weekday}@huizesimba`);
+            lines.push(`DTSTAMP:${dtstamp}`);
+            lines.push(`DTSTART;VALUE=DATE:${toIcsDate(d.dateStr)}`);
+            lines.push(`DTEND;VALUE=DATE:${toIcsDate(nextDay)}`);
+            lines.push(foldLine(`SUMMARY:${icsEscape(summary)}`));
+            if (descLines) {
+              lines.push(foldLine(`DESCRIPTION:${icsEscape(descLines)}`));
+            }
+            lines.push('CATEGORIES:Huistaak');
+            lines.push('END:VEVENT');
+          }
+        }
+      }
+    }
+
+    // 2. Huisactiviteiten
+    for (const act of (activiteiten || [])) {
+      lines.push('BEGIN:VEVENT');
+      lines.push(`UID:sd-act-${act.id}@huizesimba`);
+      lines.push(`DTSTAMP:${dtstamp}`);
+      if (act.hele_dag || !act.start_tijd) {
+        const nextDay = engine.addDays(act.datum, 1);
+        lines.push(`DTSTART;VALUE=DATE:${toIcsDate(act.datum)}`);
+        lines.push(`DTEND;VALUE=DATE:${toIcsDate(nextDay)}`);
+      } else {
+        const endTijd = act.eind_tijd || act.start_tijd;
+        lines.push(`DTSTART;TZID=Europe/Amsterdam:${toIcsDateTime(act.datum, act.start_tijd)}`);
+        lines.push(`DTEND;TZID=Europe/Amsterdam:${toIcsDateTime(act.datum, endTijd)}`);
+      }
+      lines.push(foldLine(`SUMMARY:${icsEscape(act.titel)}`));
+      if (act.locatie) {
+        lines.push(foldLine(`LOCATION:${icsEscape(act.locatie)}`));
+      }
+      if (act.omschrijving) {
+        lines.push(foldLine(`DESCRIPTION:${icsEscape(act.omschrijving)}`));
+      }
+      lines.push('CATEGORIES:Huisactiviteit');
+      lines.push('END:VEVENT');
+    }
+
+    lines.push('END:VCALENDAR');
+
+    res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+    res.setHeader('Content-Disposition', 'inline; filename="huize-simba.ics"');
+    res.setHeader('Cache-Control', 'no-cache, max-age=300');
+    return res.status(200).send(lines.join('\r\n') + '\r\n');
+  } catch (err) {
+    return res.status(500).send('Kon agenda niet opbouwen.');
+  }
+};

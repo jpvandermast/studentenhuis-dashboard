@@ -1,0 +1,697 @@
+/* ============================================================================
+   Huize Simba — Apparaattype, Thema (Donker/Licht), Inlogscherm & Instellingen
+   - Standaard apparaat: Mobiel (opgeslagen per toestel in localStorage)
+   - MacBook-weergave alleen zichtbaar en te kiezen na admin login
+   - Standaard thema: Donker; lichte modus via vinkje in Instellingen
+   - Eerste keer openen (niet-iPad) -> inlogscherm op naam (zonder e-mail typen)
+   - "Dit is de huis-iPad" onderaan inlogscherm -> 1x admin login -> iPad-modus + uitloggen
+   - Op iPad vervalt admin-sessie automatisch na 10 minuten inactiviteit
+   ============================================================================ */
+
+(function (global) {
+  'use strict';
+
+  var SD = global.SD || {};
+
+  var DEVICE_KEY = 'sd_device_mode_v2';
+  var THEME_KEY = 'sd_theme_v2';
+  var LEGACY_HG_KEY = 'sd_selected_huisgenoot_v1';
+  var IPAD_ADMIN_TIMEOUT_MS = 10 * 60 * 1000; // 10 minuten
+
+  var deviceMode = 'mobiel';
+  var themeMode = 'dark';
+  var authState = {
+    checked: false,
+    session: null,
+    isAdmin: false,
+    huisgenootId: null,
+    huisgenootNaam: null,
+    email: null
+  };
+  var ipadAdminTimer = null;
+  var loginRosterCache = null;
+
+  function loadStoredPreferences() {
+    try {
+      var d = localStorage.getItem(DEVICE_KEY);
+      if (d === 'mobiel' || d === 'ipad' || d === 'macbook') {
+        deviceMode = d;
+      } else {
+        deviceMode = 'mobiel';
+      }
+      var t = localStorage.getItem(THEME_KEY);
+      themeMode = t === 'light' ? 'light' : 'dark';
+    } catch (e) {
+      deviceMode = 'mobiel';
+      themeMode = 'dark';
+    }
+    applyTheme(themeMode, false);
+    applyDeviceClass();
+  }
+
+  function applyTheme(theme, persist) {
+    themeMode = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', themeMode);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', themeMode === 'light' ? '#F7F4EF' : '#110F0D');
+    }
+    if (persist !== false) {
+      try { localStorage.setItem(THEME_KEY, themeMode); } catch (e) {}
+    }
+  }
+
+  function getTheme() {
+    return themeMode;
+  }
+
+  function getEffectiveDeviceMode() {
+    if (deviceMode === 'macbook' && !authState.isAdmin) {
+      return 'mobiel';
+    }
+    return deviceMode;
+  }
+
+  function applyDeviceClass() {
+    var eff = getEffectiveDeviceMode();
+    document.body.classList.remove('device-mobiel', 'device-ipad', 'device-macbook');
+    document.body.classList.add('device-' + eff);
+  }
+
+  function setDeviceMode(mode) {
+    if (mode !== 'mobiel' && mode !== 'ipad' && mode !== 'macbook') return;
+    if (mode === 'macbook' && !authState.isAdmin) {
+      SD.utils.showToast('De MacBook-versie is alleen beschikbaar na admin login.', 'error');
+      return;
+    }
+    deviceMode = mode;
+    try { localStorage.setItem(DEVICE_KEY, mode); } catch (e) {}
+    applyDeviceClass();
+
+    if (SD.app && SD.app.onDeviceModeChanged) {
+      SD.app.onDeviceModeChanged(getEffectiveDeviceMode());
+    }
+  }
+
+  // --- iPad Admin 10-minuten auto-uitloggen ---
+
+  function clearIpadAdminTimer() {
+    if (ipadAdminTimer) {
+      clearTimeout(ipadAdminTimer);
+      ipadAdminTimer = null;
+    }
+  }
+
+  function resetIpadAdminTimer() {
+    clearIpadAdminTimer();
+    if (getEffectiveDeviceMode() !== 'ipad' || !authState.isAdmin) return;
+    ipadAdminTimer = setTimeout(function () {
+      ipadAdminTimer = null;
+      if (getEffectiveDeviceMode() === 'ipad' && authState.isAdmin) {
+        SD.api.signOutAdmin().then(function () {
+          authState.session = null;
+          authState.isAdmin = false;
+          SD.utils.showToast('Admin op de huis-iPad automatisch uitgelogd na 10 minuten.', 'info');
+          if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
+        }).catch(function () {});
+      }
+    }, IPAD_ADMIN_TIMEOUT_MS);
+  }
+
+  function bindIpadActivityListeners() {
+    ['pointerdown', 'keydown'].forEach(function (ev) {
+      document.addEventListener(ev, function () {
+        if (getEffectiveDeviceMode() === 'ipad' && authState.isAdmin) {
+          resetIpadAdminTimer();
+        }
+      }, { passive: true });
+    });
+  }
+
+  // --- Sessie-controle & Inlogscherm ---
+
+  function refreshAuthState() {
+    return SD.api
+      .getSession()
+      .then(function (session) {
+        if (!session) {
+          // Ruim legacy "Wie ben ik?" zonder login op voor mobiele toestellen
+          try { localStorage.removeItem(LEGACY_HG_KEY); } catch (e) {}
+          authState = {
+            checked: true,
+            session: null,
+            isAdmin: false,
+            huisgenootId: null,
+            huisgenootNaam: null,
+            email: null
+          };
+          applyDeviceClass();
+          return authState;
+        }
+
+        return Promise.all([
+          SD.api.checkIsAdmin().catch(function () { return false; }),
+          SD.api.linkMyAccount().catch(function () { return null; })
+        ]).then(function (res) {
+          var isAdmin = !!res[0];
+          var link = res[1] || null;
+          authState = {
+            checked: true,
+            session: session,
+            isAdmin: isAdmin,
+            huisgenootId: (link && link.linked) ? link.huisgenoot_id : null,
+            huisgenootNaam: (link && link.linked) ? link.huisgenoot_naam : null,
+            email: (link && link.email) || (session.user && session.user.email) || null
+          };
+          applyDeviceClass();
+          if (getEffectiveDeviceMode() === 'ipad' && isAdmin) {
+            resetIpadAdminTimer();
+          } else {
+            clearIpadAdminTimer();
+          }
+          return authState;
+        });
+      })
+      .catch(function () {
+        authState.checked = true;
+        applyDeviceClass();
+        return authState;
+      });
+  }
+
+  function needsLoginGate() {
+    if (getEffectiveDeviceMode() === 'ipad') return false;
+    if (authState.huisgenootId) return false;
+    if (authState.isAdmin) return false;
+    return true;
+  }
+
+  function showOrHideLoginGate() {
+    var gate = document.getElementById('login-gate');
+    if (!gate) return;
+
+    if (!needsLoginGate()) {
+      gate.classList.add('hidden');
+      gate.innerHTML = '';
+      document.body.classList.remove('is-login-gate');
+      return;
+    }
+
+    document.body.classList.add('is-login-gate');
+    gate.classList.remove('hidden');
+    renderLoginGateStep1(gate);
+  }
+
+  function loadLoginRoster() {
+    return SD.api
+      .fetchLoginRoster()
+      .then(function (rows) {
+        if (Array.isArray(rows) && rows.length > 0) {
+          loginRosterCache = rows;
+          return rows;
+        }
+        throw new Error('empty');
+      })
+      .catch(function () {
+        // Fallback als migratie nog niet gedraaid is
+        var eff = SD.offline && SD.offline.getEffectiveState ? SD.offline.getEffectiveState() : null;
+        var hgs = (eff && eff.huisgenoten) || [];
+        return hgs.map(function (h) {
+          return { id: h.id, naam: h.naam, kleur: h.kleur, volgorde: h.volgorde, has_account: false };
+        });
+      });
+  }
+
+  function renderLoginGateStep1(gate) {
+    gate.innerHTML =
+      '<div class="login-card">' +
+        '<div class="login-brand-row">' +
+          '<h1 class="login-title">Huize Simba</h1>' +
+          '<span class="tag tag-orange">Inloggen</span>' +
+        '</div>' +
+        '<p class="form-help" style="margin:0 0 16px 0;">Kies welke huisgenoot je bent om in te loggen. Huisgenoten zonder account staan grijs.</p>' +
+        '<div id="login-roster-grid" class="login-roster-grid"><div class="loading-box" style="grid-column:1/-1;">Huisgenoten laden…</div></div>' +
+        '<div class="login-footer-actions">' +
+          '<button type="button" class="btn btn-sm" id="btn-gate-admin">Admin login (MacBook)</button>' +
+          '<button type="button" class="btn btn-sm" id="btn-gate-ipad">Dit is de huis-iPad</button>' +
+        '</div>' +
+      '</div>';
+
+    gate.querySelector('#btn-gate-ipad').addEventListener('click', function () {
+      renderLoginGateAdminForm(gate, 'ipad');
+    });
+    gate.querySelector('#btn-gate-admin').addEventListener('click', function () {
+      renderLoginGateAdminForm(gate, 'macbook');
+    });
+
+    loadLoginRoster().then(function (roster) {
+      var grid = gate.querySelector('#login-roster-grid');
+      if (!grid) return;
+      if (!roster.length) {
+        grid.innerHTML = '<div class="form-error" style="grid-column:1/-1;">Geen huisgenoten gevonden. Controleer je internetverbinding.</div>';
+        return;
+      }
+      var html = '';
+      for (var i = 0; i < roster.length; i++) {
+        var h = roster[i];
+        var hasAcc = !!h.has_account;
+        html +=
+          '<button type="button" class="login-person-btn' + (hasAcc ? '' : ' is-no-account') + '"' +
+          (hasAcc ? ' data-login-hg="' + SD.utils.escapeHtml(h.id) + '"' : ' disabled') + '>' +
+            '<span class="login-person-head">' +
+              '<span class="tablet-person-dot" style="background-color:' + SD.utils.escapeHtml(SD.utils.safeTileColor(h.kleur)) + ';"></span>' +
+              '<span>' + SD.utils.escapeHtml(h.naam) + '</span>' +
+            '</span>' +
+            (!hasAcc ? '<span class="login-no-acc-label">nog geen account</span>' : '') +
+          '</button>';
+      }
+      grid.innerHTML = html;
+
+      grid.querySelectorAll('[data-login-hg]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var id = btn.getAttribute('data-login-hg');
+          var found = roster.find(function (r) { return r.id === id; });
+          if (found) renderLoginGateStep2(gate, found);
+        });
+      });
+    });
+  }
+
+  function renderLoginGateStep2(gate, person) {
+    gate.innerHTML =
+      '<div class="login-card">' +
+        '<div class="login-brand-row">' +
+          '<h1 class="login-title">Hoi ' + SD.utils.escapeHtml(person.naam) + '</h1>' +
+          '<button type="button" class="btn btn-sm" id="btn-login-back">Ander kiezen</button>' +
+        '</div>' +
+        '<p class="form-help" style="margin:0 0 16px 0;">Vul je wachtwoord in om in te loggen op dit toestel. Je hoeft geen e-mailadres in te vullen.</p>' +
+        '<div id="login-step2-err"></div>' +
+        '<form id="login-step2-form">' +
+          '<div class="form-field">' +
+            '<label class="form-label" for="login-hg-pw">Wachtwoord</label>' +
+            '<input class="form-input" id="login-hg-pw" type="password" autocomplete="current-password" required placeholder="Wachtwoord">' +
+          '</div>' +
+          '<button type="submit" class="btn btn-primary btn-lg btn-full" id="login-step2-submit">Inloggen als ' + SD.utils.escapeHtml(person.naam) + '</button>' +
+        '</form>' +
+      '</div>';
+
+    gate.querySelector('#btn-login-back').addEventListener('click', function () {
+      renderLoginGateStep1(gate);
+    });
+    var pwEl = gate.querySelector('#login-hg-pw');
+    if (pwEl) pwEl.focus();
+
+    gate.querySelector('#login-step2-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var pw = pwEl.value;
+      var btn = gate.querySelector('#login-step2-submit');
+      var errBox = gate.querySelector('#login-step2-err');
+      btn.disabled = true;
+      btn.textContent = 'Bezig met inloggen…';
+      errBox.innerHTML = '';
+
+      SD.api
+        .signInByHuisgenootId(person.id, pw)
+        .then(function () {
+          return refreshAuthState();
+        })
+        .then(function () {
+          showOrHideLoginGate();
+          SD.utils.showToast('Welkom ' + person.naam + '!', 'success');
+          if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
+        })
+        .catch(function (err) {
+          btn.disabled = false;
+          btn.textContent = 'Inloggen als ' + person.naam;
+          errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Inloggen mislukt.') + '</div>';
+        });
+    });
+  }
+
+  function renderLoginGateAdminForm(gate, purpose) {
+    var isIpadSetup = purpose === 'ipad';
+    gate.innerHTML =
+      '<div class="login-card">' +
+        '<div class="login-brand-row">' +
+          '<h1 class="login-title">' + (isIpadSetup ? 'Huis-iPad instellen' : 'Admin inloggen') + '</h1>' +
+          '<button type="button" class="btn btn-sm" id="btn-admin-gate-back">Terug</button>' +
+        '</div>' +
+        '<p class="form-help" style="margin:0 0 16px 0;">' +
+          (isIpadSetup
+            ? 'Log één keer in als admin (huizesimba1@gmail.com). Daarna wordt dit toestel ingesteld als huis-iPad en automatisch weer uitgelogd als admin.'
+            : 'Log in met het admin-account van Huize Simba (huizesimba1@gmail.com) voor de MacBook-beheerweergave.') +
+        '</p>' +
+        '<div id="admin-gate-err"></div>' +
+        '<form id="admin-gate-form">' +
+          '<div class="form-field">' +
+            '<label class="form-label" for="gate-admin-email">Admin e-mailadres</label>' +
+            '<input class="form-input" id="gate-admin-email" type="email" autocomplete="username" required value="huizesimba1@gmail.com">' +
+          '</div>' +
+          '<div class="form-field">' +
+            '<label class="form-label" for="gate-admin-pw">Wachtwoord</label>' +
+            '<input class="form-input" id="gate-admin-pw" type="password" autocomplete="current-password" required>' +
+          '</div>' +
+          '<button type="submit" class="btn btn-primary btn-lg btn-full" id="gate-admin-submit">' +
+            (isIpadSetup ? 'Instellen als huis-iPad' : 'Inloggen als admin') +
+          '</button>' +
+        '</form>' +
+      '</div>';
+
+    gate.querySelector('#btn-admin-gate-back').addEventListener('click', function () {
+      renderLoginGateStep1(gate);
+    });
+    var pwInput = gate.querySelector('#gate-admin-pw');
+    if (pwInput) pwInput.focus();
+
+    gate.querySelector('#admin-gate-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var email = gate.querySelector('#gate-admin-email').value.trim();
+      var pw = pwInput.value;
+      var btn = gate.querySelector('#gate-admin-submit');
+      var errBox = gate.querySelector('#admin-gate-err');
+      btn.disabled = true;
+      btn.textContent = 'Controleren…';
+      errBox.innerHTML = '';
+
+      SD.api
+        .signInAdmin(email, pw)
+        .then(function () {
+          if (isIpadSetup) {
+            // Zet op iPad en log direct weer uit als admin
+            deviceMode = 'ipad';
+            try { localStorage.setItem(DEVICE_KEY, 'ipad'); } catch (e2) {}
+            return SD.api.signOutAdmin().then(function () {
+              return refreshAuthState();
+            }).then(function () {
+              showOrHideLoginGate();
+              SD.utils.showToast('Huis-iPad ingesteld (admin uitgelogd).', 'success');
+              if (SD.app && SD.app.onDeviceModeChanged) SD.app.onDeviceModeChanged('ipad');
+            });
+          } else {
+            return refreshAuthState().then(function () {
+              deviceMode = 'macbook';
+              try { localStorage.setItem(DEVICE_KEY, 'macbook'); } catch (e2) {}
+              applyDeviceClass();
+              showOrHideLoginGate();
+              SD.utils.showToast('Ingelogd als admin.', 'success');
+              if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
+            });
+          }
+        })
+        .catch(function (err) {
+          btn.disabled = false;
+          btn.textContent = isIpadSetup ? 'Instellen als huis-iPad' : 'Inloggen als admin';
+          errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Inloggen mislukt.') + '</div>';
+        });
+    });
+  }
+
+  // --- Gezamenlijke Instellingen-pagina (Mobiel, iPad en MacBook) ---
+
+  function renderSettingsPage(container, huistakenState) {
+    if (!container) return;
+
+    var effMode = getEffectiveDeviceMode();
+    var isAdmin = authState.isAdmin;
+    var isLoggedInHg = !!authState.huisgenootId;
+    var isJosse = authState.email && authState.email.toLowerCase() === 'josse.mast@gmail.com';
+    var isLight = themeMode === 'light';
+
+    var deviceHtml =
+      '<section class="section-card">' +
+        '<h2 class="section-card-title">Apparaat</h2>' +
+        '<p class="form-help" style="margin:0 0 12px 0;">Kies welk type toestel dit is. De indeling past zich hierop aan en wordt op dit toestel onthouden.</p>' +
+        '<div class="device-choice-grid">' +
+          '<button type="button" class="device-choice-btn' + (effMode === 'mobiel' ? ' is-active' : '') + '" data-set-device="mobiel">' +
+            '<strong>Mobiel</strong><span>Standaard · huistaken, agenda &amp; makkelijk turven</span>' +
+          '</button>' +
+          '<button type="button" class="device-choice-btn' + (effMode === 'ipad' ? ' is-active' : '') + '" data-set-device="ipad">' +
+            '<strong>iPad</strong><span>Huis-iPad · gedeeld turven, huistaken &amp; activiteiten</span>' +
+          '</button>' +
+          (isAdmin
+            ? '<button type="button" class="device-choice-btn' + (effMode === 'macbook' ? ' is-active' : '') + '" data-set-device="macbook">' +
+                '<strong>MacBook</strong><span>Alleen admin · brede beheerweergave</span>' +
+              '</button>'
+            : '') +
+        '</div>' +
+      '</section>';
+
+    var themeHtml =
+      '<section class="section-card">' +
+        '<h2 class="section-card-title">Weergave &amp; thema</h2>' +
+        '<label class="theme-toggle-row" for="toggle-light-theme">' +
+          '<div>' +
+            '<div class="admin-item-title">Lichte modus gebruiken</div>' +
+            '<div class="admin-item-meta">Donker is standaard; vink aan voor een licht thema op dit toestel.</div>' +
+          '</div>' +
+          '<input type="checkbox" id="toggle-light-theme" class="theme-checkbox"' + (isLight ? ' checked' : '') + '>' +
+        '</label>' +
+      '</section>';
+
+    var pushPlaceholder = effMode === 'mobiel' ? '<div id="settings-push-slot"></div>' : '';
+
+    var icsHtml = '';
+    if (isJosse) {
+      icsHtml =
+        '<section class="section-card">' +
+          '<h2 class="section-card-title">Agenda synchroniseren (alleen Josse)</h2>' +
+          '<p class="form-help" style="margin:0 0 10px 0;">Abonneer op deze beveiligde ICS-feed om jouw huistaken en de huisactiviteiten één kant op in je eigen agenda (Apple Agenda of Google Agenda) te zien.</p>' +
+          '<div id="ics-feed-box" style="color:var(--text-secondary);font-size:14px;">Link ophalen…</div>' +
+          '<p class="form-help" style="margin:10px 0 0 0;">Tip: Google Agenda ververst geabonneerde ICS-agenda\'s traag (soms pas na enkele uren tot 24 uur). Apple Agenda werkt meestal sneller.</p>' +
+        '</section>';
+    }
+
+    var accountHtml = '';
+    if (isLoggedInHg) {
+      accountHtml =
+        '<section class="section-card">' +
+          '<h2 class="section-card-title">Jouw account</h2>' +
+          '<div class="form-success" style="margin-bottom:12px;">Ingelogd als <strong>' + SD.utils.escapeHtml(authState.huisgenootNaam || 'Huisgenoot') + '</strong>' +
+            (authState.email ? ' (' + SD.utils.escapeHtml(authState.email) + ')' : '') + '</div>' +
+          '<form id="settings-pw-form">' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="settings-new-pw">Nieuw wachtwoord instellen</label>' +
+              '<input class="form-input" id="settings-new-pw" type="password" minlength="6" required placeholder="Minimaal 6 tekens">' +
+            '</div>' +
+            '<button type="submit" class="btn btn-sm btn-primary" id="settings-pw-btn">Wachtwoord wijzigen</button>' +
+          '</form>' +
+          '<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle);">' +
+            '<button type="button" class="btn btn-full" id="settings-logout-btn">Uitloggen</button>' +
+          '</div>' +
+        '</section>';
+    }
+
+    var adminHtml =
+      '<section class="section-card">' +
+        '<h2 class="section-card-title">Admin</h2>' +
+        (isAdmin
+          ? '<div class="form-success" style="margin-bottom:12px;">Ingelogd als admin (' + SD.utils.escapeHtml(authState.email || 'huizesimba1@gmail.com') + ').' +
+              (effMode === 'ipad' ? ' Op de huis-iPad word je na 10 minuten zonder activiteit automatisch uitgelogd.' : '') +
+            '</div>' +
+            '<div class="task-actions-stack">' +
+              (effMode !== 'macbook'
+                ? '<button type="button" class="btn btn-primary btn-full" id="settings-open-admin-btn">Adminpaneel openen</button>'
+                : '') +
+              '<button type="button" class="btn btn-full" id="settings-admin-logout-btn">Uitloggen als admin</button>' +
+            '</div>'
+          : '<p class="form-help" style="margin:0 0 12px 0;">Alleen voor het huisbeheer (<code>huizesimba1@gmail.com</code>). Na inloggen kun je ook de MacBook-weergave kiezen.</p>' +
+            '<div id="settings-admin-err"></div>' +
+            '<form id="settings-admin-login-form">' +
+              '<div class="form-field">' +
+                '<label class="form-label" for="settings-admin-email">E-mailadres</label>' +
+                '<input class="form-input" id="settings-admin-email" type="email" autocomplete="username" required value="huizesimba1@gmail.com">' +
+              '</div>' +
+              '<div class="form-field">' +
+                '<label class="form-label" for="settings-admin-pw">Wachtwoord</label>' +
+                '<input class="form-input" id="settings-admin-pw" type="password" autocomplete="current-password" required>' +
+              '</div>' +
+              '<button type="submit" class="btn btn-primary btn-full" id="settings-admin-submit">Inloggen als admin</button>' +
+            '</form>') +
+      '</section>';
+
+    container.innerHTML =
+      '<div class="settings-stack">' +
+        deviceHtml +
+        themeHtml +
+        pushPlaceholder +
+        icsHtml +
+        accountHtml +
+        adminHtml +
+      '</div>';
+
+    // 1. Apparaatkeuze
+    container.querySelectorAll('[data-set-device]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var nextMode = btn.getAttribute('data-set-device');
+        setDeviceMode(nextMode);
+      });
+    });
+
+    // 2. Thema
+    var lightToggle = container.querySelector('#toggle-light-theme');
+    if (lightToggle) {
+      lightToggle.addEventListener('change', function () {
+        applyTheme(lightToggle.checked ? 'light' : 'dark', true);
+      });
+    }
+
+    // 3. Push-sectie op Mobiel
+    var pushSlot = container.querySelector('#settings-push-slot');
+    if (pushSlot && SD.pushUi && SD.pushUi.renderPushSection) {
+      SD.pushUi.renderPushSection(pushSlot, huistakenState, authState.huisgenootId);
+    }
+
+    // 4. ICS-feed voor Josse
+    if (isJosse) {
+      loadIcsFeedBox(container.querySelector('#ics-feed-box'), false);
+    }
+
+    // 5. Wachtwoord wijzigen & Uitloggen
+    var pwForm = container.querySelector('#settings-pw-form');
+    if (pwForm) {
+      pwForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var newPw = container.querySelector('#settings-new-pw').value;
+        var btn = container.querySelector('#settings-pw-btn');
+        btn.disabled = true;
+        btn.textContent = 'Opslaan…';
+        SD.api
+          .updateMyPassword(newPw)
+          .then(function () {
+            container.querySelector('#settings-new-pw').value = '';
+            btn.disabled = false;
+            btn.textContent = 'Wachtwoord wijzigen';
+            SD.utils.showToast('Wachtwoord gewijzigd.', 'success');
+          })
+          .catch(function (err) {
+            btn.disabled = false;
+            btn.textContent = 'Wachtwoord wijzigen';
+            SD.utils.showToast(err.message || 'Wachtwoord wijzigen mislukt.', 'error');
+          });
+      });
+    }
+
+    var logoutBtn = container.querySelector('#settings-logout-btn');
+    if (logoutBtn) {
+      logoutBtn.addEventListener('click', function () {
+        SD.api.signOutAdmin().then(function () {
+          return refreshAuthState();
+        }).then(function () {
+          SD.utils.showToast('Uitgelogd.', 'info');
+          showOrHideLoginGate();
+          if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
+        });
+      });
+    }
+
+    // 6. Admin login / open / logout
+    var openAdminBtn = container.querySelector('#settings-open-admin-btn');
+    if (openAdminBtn) {
+      openAdminBtn.addEventListener('click', function () {
+        if (SD.admin && SD.admin.open) SD.admin.open();
+      });
+    }
+
+    var adminLogoutBtn = container.querySelector('#settings-admin-logout-btn');
+    if (adminLogoutBtn) {
+      adminLogoutBtn.addEventListener('click', function () {
+        clearIpadAdminTimer();
+        SD.api.signOutAdmin().then(function () {
+          if (deviceMode === 'macbook') {
+            deviceMode = 'mobiel';
+            try { localStorage.setItem(DEVICE_KEY, 'mobiel'); } catch (e) {}
+          }
+          return refreshAuthState();
+        }).then(function () {
+          SD.utils.showToast('Uitgelogd als admin.', 'info');
+          showOrHideLoginGate();
+          if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
+        });
+      });
+    }
+
+    var adminLoginForm = container.querySelector('#settings-admin-login-form');
+    if (adminLoginForm) {
+      adminLoginForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var email = container.querySelector('#settings-admin-email').value.trim();
+        var pw = container.querySelector('#settings-admin-pw').value;
+        var btn = container.querySelector('#settings-admin-submit');
+        var errBox = container.querySelector('#settings-admin-err');
+        btn.disabled = true;
+        btn.textContent = 'Bezig met inloggen…';
+        errBox.innerHTML = '';
+
+        SD.api
+          .signInAdmin(email, pw)
+          .then(function () {
+            return refreshAuthState();
+          })
+          .then(function () {
+            SD.utils.showToast('Ingelogd als admin.', 'success');
+            if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
+          })
+          .catch(function (err) {
+            btn.disabled = false;
+            btn.textContent = 'Inloggen als admin';
+            errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Inloggen mislukt.') + '</div>';
+          });
+      });
+    }
+  }
+
+  function loadIcsFeedBox(box, regenerate) {
+    if (!box) return;
+    box.innerHTML = '<span style="color:var(--text-secondary);">Link ' + (regenerate ? 'vernieuwen' : 'ophalen') + '…</span>';
+    SD.api
+      .getOrCreateAgendaToken(regenerate)
+      .then(function (res) {
+        var token = res && res.token;
+        if (!token) throw new Error('Geen token ontvangen.');
+        var url = window.location.origin + '/api/agenda/' + token + '.ics';
+        box.innerHTML =
+          '<input type="text" class="form-input" id="ics-url-input" readonly value="' + SD.utils.escapeHtml(url) + '" style="font-size:13px;margin-bottom:8px;">' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+            '<button type="button" class="btn btn-sm btn-primary" id="btn-copy-ics">Kopieer link</button>' +
+            '<button type="button" class="btn btn-sm" id="btn-regen-ics">Nieuwe link maken</button>' +
+          '</div>';
+
+        box.querySelector('#btn-copy-ics').addEventListener('click', function () {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(function () {
+              SD.utils.showToast('Agenda-link gekopieerd!', 'success');
+            });
+          } else {
+            var inp = box.querySelector('#ics-url-input');
+            inp.select();
+            document.execCommand('copy');
+            SD.utils.showToast('Agenda-link gekopieerd!', 'success');
+          }
+        });
+
+        box.querySelector('#btn-regen-ics').addEventListener('click', function () {
+          loadIcsFeedBox(box, true);
+        });
+      })
+      .catch(function (err) {
+        box.innerHTML = '<div class="form-error" style="margin:0;">' + SD.utils.escapeHtml(err.message || 'Kon ICS-link niet ophalen.') + '</div>';
+      });
+  }
+
+  loadStoredPreferences();
+  bindIpadActivityListeners();
+
+  SD.settings = {
+    getDeviceMode: getEffectiveDeviceMode,
+    setDeviceMode: setDeviceMode,
+    getTheme: getTheme,
+    applyTheme: applyTheme,
+    getAuthState: function () { return authState; },
+    refreshAuthState: refreshAuthState,
+    needsLoginGate: needsLoginGate,
+    showOrHideLoginGate: showOrHideLoginGate,
+    renderSettingsPage: renderSettingsPage
+  };
+
+  global.SD = SD;
+})(window);

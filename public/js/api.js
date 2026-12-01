@@ -90,6 +90,9 @@
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_huisgenoten' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_taak_statussen' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_taak_ruilen' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_taak_overdrachten' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_ruilverzoeken' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_activiteiten' }, onChange)
         .subscribe();
     } catch (e) {
       // Realtime is optioneel; periodieke verversing vangt updates op
@@ -277,7 +280,7 @@
       .then(unwrap);
   }
 
-  function adminTriggerMonthlyClose(action, year, month) {
+  function adminTriggerMonthlyClose(action, year, month, huisgenootId) {
     return getSession().then(function (session) {
       if (!session || !session.access_token) {
         throw new Error('Niet ingelogd als admin.');
@@ -291,7 +294,8 @@
         body: JSON.stringify({
           action: action || 'manual_close',
           year: year,
-          month: month
+          month: month,
+          huisgenoot_id: huisgenootId || null
         })
       }).then(function (resp) {
         return resp.json().catch(function () {
@@ -497,6 +501,151 @@
       .then(unwrap);
   }
 
+  // --- Ronde 2: Login op naam, accounts aanmaken, ruilverzoeken, activiteiten, ICS & persoonlijke mails ---
+
+  function fetchLoginRoster() {
+    return getClient().rpc('sd_get_login_roster').then(unwrap);
+  }
+
+  function signInByHuisgenootId(huisgenootId, password) {
+    return fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ huisgenoot_id: huisgenootId, password: password })
+    })
+      .then(function (resp) {
+        return resp.json().catch(function () {
+          return { error: 'Inloggen mislukt (HTTP ' + resp.status + ').' };
+        }).then(function (data) {
+          if (!resp.ok || !data.access_token) {
+            throw new Error(data.error || 'Onjuist wachtwoord.');
+          }
+          return data;
+        });
+      })
+      .then(function (data) {
+        return getClient()
+          .auth.setSession({
+            access_token: data.access_token,
+            refresh_token: data.refresh_token
+          })
+          .then(function (res) {
+            if (res.error) throw new Error(res.error.message || 'Sessie instellen mislukt.');
+            return linkMyAccount().then(function (linkRes) {
+              return { session: res.data.session, link: linkRes };
+            });
+          });
+      });
+  }
+
+  function updateMyPassword(newPassword) {
+    return getClient()
+      .auth.updateUser({ password: newPassword })
+      .then(function (res) {
+        if (res.error) throw new Error(res.error.message || 'Wachtwoord wijzigen mislukt.');
+        return res.data;
+      });
+  }
+
+  function adminCreateAccount(huisgenootId, email, password) {
+    return getSession().then(function (session) {
+      if (!session || !session.access_token) {
+        throw new Error('Niet ingelogd als admin.');
+      }
+      return fetch('/api/admin/create-account', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + session.access_token
+        },
+        body: JSON.stringify({
+          huisgenoot_id: huisgenootId,
+          email: email,
+          password: password || 'huizesimba'
+        })
+      }).then(function (resp) {
+        return resp.json().catch(function () {
+          return { error: 'Account aanmaken mislukt (HTTP ' + resp.status + ').' };
+        }).then(function (data) {
+          if (!resp.ok) throw new Error(data.error || 'Account aanmaken mislukt.');
+          return data;
+        });
+      });
+    });
+  }
+
+  function createRuilverzoek(ontvangerId, items, notitie, aanvragerId, isAdmin) {
+    return getClient()
+      .rpc('sd_create_ruilverzoek', {
+        p_ontvanger_id: ontvangerId,
+        p_items: items,
+        p_notitie: notitie || null,
+        p_aanvrager_id: aanvragerId || null,
+        p_is_admin: !!isAdmin
+      })
+      .then(unwrap);
+  }
+
+  function respondRuilverzoek(verzoekId, actie) {
+    return getClient()
+      .rpc('sd_respond_ruilverzoek', {
+        p_verzoek_id: verzoekId,
+        p_actie: actie
+      })
+      .then(unwrap);
+  }
+
+  function getOrCreateAgendaToken(regenerate) {
+    return getClient()
+      .rpc('sd_get_or_create_agenda_token', { p_regenerate: !!regenerate })
+      .then(unwrap);
+  }
+
+  function adminSaveActiviteit(act) {
+    var payload = {
+      titel: act.titel,
+      datum: act.datum,
+      hele_dag: !!act.hele_dag,
+      start_tijd: act.hele_dag ? null : (act.start_tijd || null),
+      eind_tijd: act.hele_dag ? null : (act.eind_tijd || null),
+      locatie: act.locatie || null,
+      omschrijving: act.omschrijving || null,
+      updated_at: new Date().toISOString()
+    };
+    if (act.id) {
+      return getClient()
+        .from('sd_activiteiten')
+        .update(payload)
+        .eq('id', act.id)
+        .select()
+        .single()
+        .then(unwrap);
+    }
+    return getClient()
+      .from('sd_activiteiten')
+      .insert(payload)
+      .select()
+      .single()
+      .then(unwrap);
+  }
+
+  function adminDeleteActiviteit(id) {
+    return getClient()
+      .from('sd_activiteiten')
+      .delete()
+      .eq('id', id)
+      .then(unwrap);
+  }
+
+  function adminFetchPersoonlijkeMailLogs(limit) {
+    return getClient()
+      .from('sd_persoonlijke_mail_logs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(limit || 50)
+      .then(unwrap);
+  }
+
   SD.api = {
     getClient: getClient,
     fetchDashboardState: fetchDashboardState,
@@ -540,7 +689,17 @@
     adminSaveHuistaak: adminSaveHuistaak,
     adminToggleVasteRuil: adminToggleVasteRuil,
     adminCreateVasteRuil: adminCreateVasteRuil,
-    adminFetchMeldingLogs: adminFetchMeldingLogs
+    adminFetchMeldingLogs: adminFetchMeldingLogs,
+    fetchLoginRoster: fetchLoginRoster,
+    signInByHuisgenootId: signInByHuisgenootId,
+    updateMyPassword: updateMyPassword,
+    adminCreateAccount: adminCreateAccount,
+    createRuilverzoek: createRuilverzoek,
+    respondRuilverzoek: respondRuilverzoek,
+    getOrCreateAgendaToken: getOrCreateAgendaToken,
+    adminSaveActiviteit: adminSaveActiviteit,
+    adminDeleteActiviteit: adminDeleteActiviteit,
+    adminFetchPersoonlijkeMailLogs: adminFetchPersoonlijkeMailLogs
   };
 
   global.SD = SD;

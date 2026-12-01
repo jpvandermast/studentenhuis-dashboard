@@ -162,6 +162,7 @@
     });
     var vasteRuilen = params.vasteRuilen || [];
     var weekRuilen = params.weekRuilen || [];
+    var overdrachten = params.overdrachten || [];
     var weekMonday = params.weekMonday;
 
     var n = Math.min(orderIds.length, taken.length);
@@ -171,9 +172,11 @@
         weekIndex: 0,
         assignments: [],
         byPerson: {},
+        byPersonTasks: {},
         checkerId: null,
         vuilnisId: null,
-        activeWeekSwaps: []
+        activeWeekSwaps: [],
+        activeOverdrachten: []
       };
     }
 
@@ -216,11 +219,42 @@
       }
     }
 
-    // 4. Resultaat opbouwen
+    // 4. Goedgekeurde overdrachten (ronde 2: 12-weken ruilen / éénrichtingsoverdracht)
+    var matchingOverdrachten = overdrachten
+      .filter(function (ov) {
+        return ov && !ov.ongedaan_op && ov.week_maandag === weekMonday;
+      })
+      .sort(function (a, b) {
+        return String(a.created_at || '').localeCompare(String(b.created_at || ''));
+      });
+
+    var activeOverdrachten = [];
+    var transferredRowFlags = {};
+    for (var o = 0; o < matchingOverdrachten.length; o++) {
+      var ov = matchingOverdrachten[o];
+      for (var rowIdx = 0; rowIdx < n; rowIdx++) {
+        var tk = taken[rowIdx];
+        var sameTask = (ov.taak_id && tk.id && tk.id === ov.taak_id) ||
+          (ov.taak_slug && tk.slug && tk.slug === ov.taak_slug);
+        if (sameTask && assignedIds[rowIdx] === ov.van_huisgenoot_id) {
+          assignedIds[rowIdx] = ov.naar_huisgenoot_id;
+          transferredRowFlags[rowIdx] = true;
+          activeOverdrachten.push(ov);
+          break;
+        }
+      }
+    }
+
+    // 5. Resultaat opbouwen (ondersteunt 0, 1 of 2+ taken per persoon in dezelfde week)
     var assignments = [];
     var byPerson = {};
+    var byPersonTasks = {};
     var checkerId = null;
     var vuilnisId = null;
+
+    for (var pIdx = 0; pIdx < orderIds.length; pIdx++) {
+      byPersonTasks[orderIds[pIdx]] = [];
+    }
 
     for (var i = 0; i < n; i++) {
       var taak = taken[i];
@@ -230,12 +264,42 @@
         taak: taak,
         huisgenoot_id: personId,
         basis_huisgenoot_id: baseIds[i],
-        is_geruild: personId !== baseIds[i]
+        is_geruild: personId !== baseIds[i] || !!transferredRowFlags[i],
+        is_overdracht: !!transferredRowFlags[i]
       };
       assignments.push(item);
-      byPerson[personId] = item;
+
+      if (!byPersonTasks[personId]) byPersonTasks[personId] = [];
+      if (!taak.is_vrij) {
+        byPersonTasks[personId].push(item);
+      }
+
+      // Compatibiliteit: byPerson geeft de eerste echte taak, of anders de VRIJ-rij
+      if (!byPerson[personId] || (byPerson[personId].taak.is_vrij && !taak.is_vrij)) {
+        byPerson[personId] = item;
+      }
+
       if (taak.is_checker) checkerId = personId;
       if (taak.is_vuilnis) vuilnisId = personId;
+    }
+
+    // Als iemand door overdracht geen enkele echte taak meer heeft maar ook geen VRIJ-rij kreeg:
+    var fallbackVrijTaak = null;
+    for (var f = 0; f < taken.length; f++) {
+      if (taken[f].is_vrij) { fallbackVrijTaak = taken[f]; break; }
+    }
+    for (var pidIdx = 0; pidIdx < orderIds.length; pidIdx++) {
+      var pid = orderIds[pidIdx];
+      if (!byPerson[pid] && fallbackVrijTaak) {
+        byPerson[pid] = {
+          rowIndex: -1,
+          taak: fallbackVrijTaak,
+          huisgenoot_id: pid,
+          basis_huisgenoot_id: pid,
+          is_geruild: true,
+          is_overdracht: true
+        };
+      }
     }
 
     return {
@@ -244,11 +308,80 @@
       isoWeek: getISOWeekNumber(weekMonday),
       assignments: assignments,
       byPerson: byPerson,
+      byPersonTasks: byPersonTasks,
       checkerId: checkerId,
       vuilnisId: vuilnisId,
       appliedVasteRuilen: appliedVaste,
-      activeWeekSwaps: activeWeekSwaps
+      activeWeekSwaps: activeWeekSwaps,
+      activeOverdrachten: activeOverdrachten
     };
+  }
+
+  // Berekent de uitvoerdatums voor een taak in een taakweek (1=ma ... 5=vr, 6=za, 7=zo)
+  function getTaskDatesForWeek(weekMondayStr, uitvoerdagen) {
+    var days = Array.isArray(uitvoerdagen) && uitvoerdagen.length ? uitvoerdagen : [1];
+    var result = [];
+    for (var i = 0; i < days.length; i++) {
+      var d = parseInt(days[i], 10);
+      if (isNaN(d) || d < 1 || d > 7) continue;
+      // Taakweek is za(-2), zo(-1), ma(0), di(+1), wo(+2), do(+3), vr(+4)
+      var offset = d <= 5 ? (d - 1) : (d === 6 ? -2 : -1);
+      result.push({
+        weekday: d,
+        dateStr: addDays(weekMondayStr, offset)
+      });
+    }
+    return result;
+  }
+
+  // Controleert of een voorgestelde ruil iemand 2 of meer taken in dezelfde week geeft (waarschuwing, geen blokkade)
+  function findDoubleTaskWarnings(params, proposedItems) {
+    var simulatedOverdrachten = (params.overdrachten || []).slice();
+    var affectedWeeks = {};
+    var involvedPeople = {};
+    for (var i = 0; i < (proposedItems || []).length; i++) {
+      var it = proposedItems[i];
+      affectedWeeks[it.week_maandag] = true;
+      involvedPeople[it.van_huisgenoot_id] = true;
+      involvedPeople[it.naar_huisgenoot_id] = true;
+      simulatedOverdrachten.push({
+        week_maandag: it.week_maandag,
+        taak_id: it.taak_id,
+        taak_slug: it.taak_slug,
+        van_huisgenoot_id: it.van_huisgenoot_id,
+        naar_huisgenoot_id: it.naar_huisgenoot_id,
+        created_at: '9999-12-31T23:59:59Z'
+      });
+    }
+
+    var warnings = [];
+    var weeks = Object.keys(affectedWeeks).sort();
+    var people = Object.keys(involvedPeople);
+    for (var w = 0; w < weeks.length; w++) {
+      var wm = weeks[w];
+      var res = computeWeekAssignments({
+        startMonday: params.startMonday,
+        orderIds: params.orderIds,
+        taken: params.taken,
+        vasteRuilen: params.vasteRuilen,
+        weekRuilen: params.weekRuilen,
+        overdrachten: simulatedOverdrachten,
+        weekMonday: wm
+      });
+      for (var p = 0; p < people.length; p++) {
+        var pid = people[p];
+        var tasks = (res.byPersonTasks && res.byPersonTasks[pid]) || [];
+        if (tasks.length >= 2) {
+          warnings.push({
+            week_maandag: wm,
+            huisgenoot_id: pid,
+            count: tasks.length,
+            taken: tasks.map(function (t) { return t.taak.naam; })
+          });
+        }
+      }
+    }
+    return warnings;
   }
 
   return {
@@ -263,6 +396,8 @@
     getISOWeekNumber: getISOWeekNumber,
     formatShortDutchDate: formatShortDutchDate,
     formatWeekRange: formatWeekRange,
-    computeWeekAssignments: computeWeekAssignments
+    computeWeekAssignments: computeWeekAssignments,
+    getTaskDatesForWeek: getTaskDatesForWeek,
+    findDoubleTaskWarnings: findDoubleTaskWarnings
   };
 });

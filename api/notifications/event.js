@@ -12,8 +12,8 @@ module.exports = async function handler(req, res) {
     const event = body.event;
     const weekMaandag = body.week_maandag;
 
-    if (!event || !weekMaandag) {
-      return res.status(400).json({ error: 'event en week_maandag zijn verplicht.' });
+    if (!event) {
+      return res.status(400).json({ error: 'event is verplicht.' });
     }
 
     // Controleer of meldingen gepauzeerd zijn
@@ -74,6 +74,66 @@ module.exports = async function handler(req, res) {
         }));
       }
       return res.status(200).json({ ok: true, results });
+    }
+
+    if (event === 'ruilverzoek') {
+      const aanvragerId = body.aanvrager_id;
+      const ontvangerId = body.ontvanger_id;
+      const naamA = nameMap[aanvragerId] || 'Een huisgenoot';
+      const samenvatting = body.samenvatting ? ` (${body.samenvatting})` : '';
+      const r = await sendPushToHousemate({
+        huisgenootId: ontvangerId,
+        soort: 'ruilverzoek',
+        weekMaandag: weekMaandag || null,
+        dedupKey: null,
+        titel: `Ruilverzoek van ${naamA}`,
+        bericht: `${naamA} wil huistaken met je ruilen${samenvatting}. Open de app om goed te keuren of af te wijzen.`,
+        url: '/'
+      });
+      return res.status(200).json({ ok: true, result: r });
+    }
+
+    if (event === 'ruil_goedgekeurd' || event === 'ruil_admin') {
+      const aId = body.aanvrager_id || body.huisgenoot_a_id;
+      const bId = body.ontvanger_id || body.huisgenoot_b_id;
+      const naamA = nameMap[aId] || 'Huisgenoot';
+      const naamB = nameMap[bId] || 'Huisgenoot';
+      const isAdmin = event === 'ruil_admin';
+      const titel = isAdmin ? 'Rooster aangepast door admin' : 'Ruil goedgekeurd';
+      const bericht = isAdmin
+        ? `De admin heeft een huistakenruil vastgelegd tussen ${naamA} en ${naamB}.`
+        : `De huistakenruil tussen ${naamA} en ${naamB} is goedgekeurd en staat nu in het rooster.`;
+
+      const results = [];
+      for (const targetId of [aId, bId]) {
+        if (!targetId) continue;
+        results.push(await sendPushToHousemate({
+          huisgenootId: targetId,
+          soort: event,
+          weekMaandag: weekMaandag || null,
+          dedupKey: null,
+          titel,
+          bericht,
+          url: '/'
+        }));
+      }
+      return res.status(200).json({ ok: true, results });
+    }
+
+    if (event === 'ruil_afgewezen') {
+      const aanvragerId = body.aanvrager_id;
+      const ontvangerId = body.ontvanger_id;
+      const naamB = nameMap[ontvangerId] || 'Huisgenoot';
+      const r = await sendPushToHousemate({
+        huisgenootId: aanvragerId,
+        soort: 'ruil_afgewezen',
+        weekMaandag: weekMaandag || null,
+        dedupKey: null,
+        titel: 'Ruilverzoek afgewezen',
+        bericht: `${naamB} heeft je ruilverzoek afgewezen. Het rooster blijft ongewijzigd.`,
+        url: '/'
+      });
+      return res.status(200).json({ ok: true, result: r });
     }
 
     return res.status(400).json({ error: 'Onbekend event.' });
