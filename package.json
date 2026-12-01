@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "description": "Altijd-aan dashboard en turflijst voor Huize Simba",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\""
+  },
   "dependencies": {
     "nodemailer": "^10.6.1",
     "web-push": "^4.0.0"

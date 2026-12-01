@@ -1,4 +1,16 @@
-const webpush = require('web-push');
+// web-push 4.x is een ES-module. Met require() crasht de functie op Vercel al bij het laden
+// (ERR_REQUIRE_ESM), waardoor ook routes die geen push gebruiken (zoals inloggen) HTTP 500 gaven.
+// Daarom laden we web-push pas wanneer er echt een melding verstuurd wordt, met import().
+let webpushPromise = null;
+function loadWebPush() {
+  if (!webpushPromise) {
+    webpushPromise = import('web-push').catch((err) => {
+      webpushPromise = null;
+      throw err;
+    });
+  }
+  return webpushPromise;
+}
 
 function getEnv() {
   return {
@@ -11,13 +23,14 @@ function getEnv() {
   };
 }
 
-function configureWebPush() {
+async function configureWebPush() {
   const { vapidPublicKey, vapidPrivateKey, vapidSubject } = getEnv();
   if (!vapidPublicKey || !vapidPrivateKey) {
-    return false;
+    return null;
   }
+  const webpush = await loadWebPush();
   webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
-  return true;
+  return webpush;
 }
 
 async function supabaseFetch(path, options = {}) {
@@ -115,7 +128,8 @@ async function sendPushToHousemate({
     return { status: 'dry_run', huisgenootId, soort, dedupKey, titel, bericht };
   }
 
-  if (!configureWebPush()) {
+  const webpush = await configureWebPush();
+  if (!webpush) {
     await insertLog({
       dedupKey,
       soort,
@@ -196,6 +210,7 @@ async function sendPushToHousemate({
 module.exports = {
   getEnv,
   configureWebPush,
+  loadWebPush,
   supabaseFetch,
   sendPushToHousemate
 };
