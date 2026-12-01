@@ -596,7 +596,7 @@
                 (isSug ? '<span class="tag tag-orange">Suggestie · laatst geturfd</span>' : '') +
               '</div>' +
               '<div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">' +
-                SD.utils.escapeHtml(a.datum) +
+                SD.utils.escapeHtml(SD.roosterEngine ? SD.roosterEngine.formatShortDutchDate(a.datum) : a.datum) +
                 (a.start_tijd ? ' · ' + SD.utils.escapeHtml(a.start_tijd) : '') +
                 (jaCount > 0 ? ' · ' + jaCount + ' deelnemers (Ja)' : ' · gedeeld over alle genodigden') +
               '</div>' +
