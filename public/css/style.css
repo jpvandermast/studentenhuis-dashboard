@@ -3144,3 +3144,9 @@ body.device-macbook .macbook-shell {
     transform: none;
   }
 }
+
+/* 3-tab segmented bar op Agenda-pagina altijd netjes op één rij */
+.agenda-shell .segmented-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
