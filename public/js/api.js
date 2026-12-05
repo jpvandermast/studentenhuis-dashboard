@@ -251,7 +251,7 @@
   function adminFetchRecentTurven(limit) {
     return getClient()
       .from('sd_turven')
-      .select('id, aantal, prijs_centen, bron, notitie, created_at, ongedaan_op, sd_huisgenoten(naam), sd_producten(naam)')
+      .select('id, aantal, prijs_centen, bron, notitie, created_at, ongedaan_op, sd_huisgenoten!sd_turven_huisgenoot_id_fkey(naam), sd_producten(naam)')
       .order('created_at', { ascending: false })
       .limit(limit || 25)
       .then(unwrap);
