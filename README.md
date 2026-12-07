@@ -2,7 +2,7 @@
 
 Dashboard en huisapp voor studentenhuis Huize Simba: turven, huistaken, agenda en meldingen, met een mobiele weergave, een huis-iPad-weergave en een MacBook-beheerweergave.
 
-- **Status (7 december 2026):** ronde 02 (fixes, voorraad aan/uit, agenda voor iedereen, e-mailveld, fiscus Lars, Anytimers, Bak-tijden, ook op de iPad) is gebouwd op branch `r02-uitbreiding` (rapport: [`docs/r02-4-rapport.md`](docs/r02-4-rapport.md)) en **wacht op controle door Claude Code**. Eerst Vercel-preview + SQL-migratie, dan live. Livegang-stappen van ronde 01: zie hieronder.
+- **Status (7 december 2026):** ronde 02 (fixes, voorraad aan/uit, agenda voor iedereen, e-mailveld, fiscus Lars, Anytimers met "Op mij"/"Van mij", Bak-tijden, ook op de iPad; fixronde 1 voor iPhone-pop-ups en scrollen) is gemerged en **live op `main`** (review: [`docs/r02-5-review.md`](docs/r02-5-review.md), handmatig: [`docs/r02-7-handmatig.md`](docs/r02-7-handmatig.md)). Nog te doen: fiscus-mailadres `MAIL_TO` controleren en de stand van het whiteboard invoeren. Livegang-stappen van ronde 01: zie hieronder.
 - **Status (1 december 2026):** ronde 2 en ronde 01 staan live op `main`. Nog te doen: de handmatige livegang-stappen in [`docs/r01-7-handmatig.md`](docs/r01-7-handmatig.md) (Redirect URLs, accounts, testmail, meldingen, iPad, cron weer aan). De Vercel Cron (maandafsluiting) staat **uit** tot stap 6 daarvan.
 - **Live (`main`):** https://studentenhuis-dashboard.vercel.app
 - **GitHub:** https://github.com/jpvandermast/studentenhuis-dashboard
