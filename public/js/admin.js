@@ -415,12 +415,15 @@
             } else {
               SD.utils.showToast(nextVal ? 'Voorraad bijhouden aangezet.' : 'Voorraad bijhouden uitgezet.', 'success');
             }
-            SD.app.refreshState(true);
-            if (SD.macbook && SD.macbook.render && SD.settings && SD.settings.getDeviceMode() === 'macbook') {
-              SD.macbook.render();
-            } else {
-              renderProductenTab();
-            }
+            var rerender = function () {
+              if (SD.macbook && SD.macbook.render && SD.settings && SD.settings.getDeviceMode() === 'macbook') {
+                SD.macbook.render();
+              } else {
+                renderProductenTab();
+              }
+            };
+            // Pas opnieuw tekenen als de nieuwe stand binnen is, anders blijft de zijbalk de oude tekst tonen.
+            Promise.resolve(SD.app.refreshState(true)).then(rerender, rerender);
           })
           .catch(function (err) {
             toggleEl.disabled = false;
