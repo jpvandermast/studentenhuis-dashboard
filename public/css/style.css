@@ -2056,6 +2056,11 @@ body.device-ipad:not(.ipad-page-turven) .ipad-page-root {
   padding: 20px 24px;
 }
 
+/* Bak-tijden/Anytimers horen alleen bij de pagina Turven; niet tonen op Huistaken, Agenda of Instellingen */
+body.device-ipad:not(.ipad-page-turven) .ipad-turf-subview {
+  display: none;
+}
+
 .ipad-huistaken-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -3701,17 +3706,27 @@ body.device-macbook .macbook-shell {
   }
 }
 
+/* L4: groot en leesbaar van een afstand (huis-iPad in de gang) */
+.r02-podium-stage.is-ipad .r02-podium-col {
+  max-width: 190px;
+}
+
 .r02-podium-stage.is-ipad .r02-podium-name {
-  font-size: 16px;
+  font-size: 21px;
 }
 
 .r02-podium-stage.is-ipad .r02-podium-time {
-  font-size: 15px;
+  font-size: 22px;
+  margin: 4px 0 8px 0;
 }
 
-.r02-podium-stage.is-ipad .r02-podium-col.is-gold .r02-podium-block { height: 78px; }
-.r02-podium-stage.is-ipad .r02-podium-col.is-silver .r02-podium-block { height: 58px; }
-.r02-podium-stage.is-ipad .r02-podium-col.is-bronze .r02-podium-block { height: 42px; }
+.r02-podium-stage.is-ipad .r02-podium-block {
+  font-size: 26px;
+}
+
+.r02-podium-stage.is-ipad .r02-podium-col.is-gold .r02-podium-block { height: 104px; }
+.r02-podium-stage.is-ipad .r02-podium-col.is-silver .r02-podium-block { height: 78px; }
+.r02-podium-stage.is-ipad .r02-podium-col.is-bronze .r02-podium-block { height: 58px; }
 
 /* iPad Tijd invoeren + Groot cijferblok */
 .r02-ipad-input-shell {
