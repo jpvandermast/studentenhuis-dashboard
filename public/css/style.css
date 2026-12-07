@@ -3150,3 +3150,51 @@ body.device-macbook .macbook-shell {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+
+/* --- Agenda op je telefoon (Instellingen) --- */
+
+.agenda-sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.agenda-sync-btn {
+  flex: 1 1 200px;
+  text-decoration: none;
+}
+
+.agenda-sync-help {
+  margin-top: 14px;
+  border-top: 1px solid var(--border-strong);
+  padding-top: 12px;
+}
+
+.agenda-sync-help summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.agenda-sync-steps {
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.agenda-sync-steps strong {
+  display: block;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+
+.agenda-sync-steps ol,
+.agenda-sync-steps ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.agenda-sync-steps li + li {
+  margin-top: 6px;
+}

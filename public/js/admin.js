@@ -1543,7 +1543,7 @@
     var bodyHtml =
       '<div class="admin-card">' +
         '<h3 class="admin-section-title">' + (editing ? 'Huisactiviteit bewerken' : 'Nieuwe huisactiviteit toevoegen') + '</h3>' +
-        '<p class="form-help" style="margin:0 0 12px 0;">Huisactiviteiten verschijnen op mobiel, op de huis-iPad en in de ICS-agenda van Josse. Bij het wijzigen van de datum vervallen eerdere aanwezigheidsantwoorden en krijgen genodigden opnieuw een melding.</p>' +
+        '<p class="form-help" style="margin:0 0 12px 0;">Huisactiviteiten verschijnen op mobiel, op de huis-iPad en in de eigen agenda van wie is uitgenodigd. Bij het wijzigen van de datum vervallen eerdere aanwezigheidsantwoorden en krijgen genodigden opnieuw een melding.</p>' +
         '<form id="admin-act-form">' +
           '<div class="form-grid">' +
             '<div class="form-field">' +
