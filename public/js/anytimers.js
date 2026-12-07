@@ -76,6 +76,27 @@
 
     var andereActieve = actieveHgs.filter(function (h) { return h.id !== houderId; });
 
+    // 0. "Op mij": wie heeft een anytimer op mij (F4), alleen lezen
+    var opMij = SD.anytimerLogica ? SD.anytimerLogica.berekenOpMij(anytimers, houderId, hgMap) : [];
+    var opMijTotaal = opMij.reduce(function (t, g) { return t + g.aantal; }, 0);
+    var opMijHtml = !opMij.length
+      ? '<p style="margin:0;color:var(--text-secondary);">Niemand heeft een anytimer op jou.</p>'
+      : opMij.map(function (g) {
+          var kl = SD.utils.safeTileColor(g.houder_kleur);
+          return (
+            '<div class="r02-any-row"><div class="r02-any-row-main"><div class="r02-any-person">' +
+              '<span class="r02-color-dot" style="background-color:' + SD.utils.escapeHtml(kl) + ';"></span>' +
+              '<span class="r02-any-name">' + SD.utils.escapeHtml(g.houder_naam) + ' &middot; <strong class="tabular">' + g.aantal + '</strong></span>' +
+            '</div></div></div>'
+          );
+        }).join('');
+    var opMijCardHtml =
+      '<section class="section-card" id="any-op-mij">' +
+        '<h2 class="section-card-title" style="margin-bottom:4px;">Op mij (' + opMijTotaal + ')</h2>' +
+        '<p class="form-help" style="margin:0 0 10px 0;">Wie heeft een anytimer op ' + (opts.showIpadHeader ? SD.utils.escapeHtml(opts.houderNaam || 'deze persoon') : 'jou') + '.</p>' +
+        opMijHtml +
+      '</section>';
+
     // 1. Overzicht "Mijn anytimers" (I1, I3, I4)
     var lijstHtml = '';
     if (!mijn.beschikbaarPerPersoon.length) {
@@ -198,8 +219,10 @@
     return (
       headerRow +
       '<div id="any-error-box"></div>' +
-      '<section class="section-card">' +
-        (!opts.showIpadHeader ? '<h2 class="section-card-title" style="margin-bottom:10px;">Mijn anytimers</h2>' : '') +
+      opMijCardHtml +
+      '<section class="section-card" id="any-van-mij">' +
+        '<h2 class="section-card-title" style="margin-bottom:4px;">Van mij</h2>' +
+        '<p class="form-help" style="margin:0 0 10px 0;">Op wie ' + (opts.showIpadHeader ? SD.utils.escapeHtml(opts.houderNaam || 'deze persoon') + ' een anytimer heeft' : 'heb jij een anytimer') + '.</p>' +
         lijstHtml +
       '</section>' +
       ingezetHtml +

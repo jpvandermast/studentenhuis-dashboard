@@ -1067,11 +1067,13 @@
     if (!root) return;
     root.innerHTML = '<div class="modal-dialog ' + (sizeClass || '') + '">' + html + '</div>';
     root.classList.remove('hidden');
+    document.body.classList.add('sd-modal-open');
   }
 
   function closeModal() {
     var root = document.getElementById('modal-root');
     if (!root) return;
+    document.body.classList.remove('sd-modal-open');
     root.classList.add('hidden');
     root.innerHTML = '';
   }

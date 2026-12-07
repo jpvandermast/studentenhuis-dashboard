@@ -89,3 +89,28 @@ Grotendeels. Het rapport zei "alle iPad-schermen getest", maar de fout dat Anyti
 ### Live zetten
 Eerst preview (volgens de eisen). `supabase/migration_r02.sql` is na akkoord van Josse op 7 december twee keer op de echte database gedraaid, zonder fouten. Security-advisor: geen nieuwe soorten meldingen. De r02-functies staan net als alle bestaande `sd_`-functies in de waarschuwing "security definer uitvoerbaar door anon/authenticated" (Supabase geeft standaard rechten); de admin-functies controleren zelf `sd_is_admin()` (getest). Rooktest preview (iPad, niet ingelogd, alleen lezen): Bak-tijden en Anytimers laden vanuit de echte database, 0 console-errors. Niet gemerged: wacht op akkoord van Josse na de preview.
 Preview: https://studentenhuis-dashboard-git-r02-uitbreiding-jpvandermast.vercel.app/
+
+
+## Fixronde 1 — 7 december 2026
+**Oordeel:** F1 t/m F4 uitgevoerd, wacht op nieuwe test op de iPhone-preview
+**Branch:** `r02-uitbreiding` · bron: `docs/r02-6-fix-opdracht-1.md` (bevindingen van Josse op de iPhone). Niet gemerged, geen productie-deploy.
+
+### In het kort (voor Josse)
+De pop-ups op de telefoon waren te hoog voor het echte iPhone-scherm: de bovenkant met Sluiten verdween onder de notch. Nu past de pop-up in het zichtbare scherm en begint hij onder de notch, met een vaste kop. De pagina erachter blijft stilstaan terwijl een pop-up open staat. Het haperende scrollen kwam doordat de hele pagina een eigen scroll-vak was; dat is losgehaald. Nieuw: bij Anytimers staat nu bovenaan een blok "Op mij" (wie heeft een anytimer op jou, met aantal) en daaronder "Van mij".
+
+### Eisen
+| Eis | Oordeel | Bewijs | Opmerking |
+|---|---|---|---|
+| F1 | ok (browser 390x844 + code) | `style.css` `@media (max-width: 820px)`: backdrop `100dvh` + `padding-top: var(--sd-safe-top)`, dialog `max-height: calc(100dvh - safe-top - 8px)`; `.modal-header` sticky/vast | Alle modals gaan via `openModal()` en hebben `.modal-header`. De echte notch kan alleen op de iPhone: nakijken op preview |
+| F2 | ok (browser 390x844) | lang formulier: kop op y=9, body scrolt, laatste knop "Opslaan" bereikbaar (onderkant 826 van 844); `body.sd-modal-open` vergrendelt de pagina; `overscroll-behavior: contain` | `app.js` `openModal`/`closeModal` zetten de klasse |
+| F3 | ok (code), gedrag alleen echt te zien op iPhone | `body.device-mobiel` en `html:has(body.device-mobiel)`: `overflow-x: clip` i.p.v. `hidden` (zorgde voor geneste scroll-container) en `height: auto`; app-shell had al `100dvh` en onderbalk-padding `74px + safe-bottom` | Nakijken op preview |
+| F4 | ok (getest + unit-test) | `anytimers-logica.js` `berekenOpMij`, `anytimers.js` blok "Op mij (n)" en "Van mij"; test `r02-anytimers.test.js`; geen nieuwe migratie of RPC | iPad: na tikken op een naam zie je hetzelfde voor die persoon. Aantallen komen uit dezelfde data als de matrix in Admin |
+
+### Controles
+- Tests: 45/45 groen (1 nieuwe test, geen bestaande aangepast) · Build/lint: niet aanwezig
+- Alleen `public/css/style.css`, `public/js/app.js`, `public/js/anytimers.js`, `public/js/anytimers-logica.js` en de test geraakt; iPad- en MacBook-opmaak ongewijzigd
+- Geen screenshots in `docs/screenshots/r02/` toegevoegd: de browsercontrole is gedaan met een meting, niet met een opgeslagen beeld
+- Niet gecommit (al eerder los): `docs/_vervallen/`, `supabase/.temp/`
+
+### Opnieuw testen
+Preview: https://studentenhuis-dashboard-git-r02-uitbreiding-jpvandermast.vercel.app/ (iPhone, Safari). Controleer: Agenda "+ Activiteit toevoegen" (Sluiten zichtbaar en werkt, formulier tot onderaan scrolbaar), Anytimer toevoegen, Bak-tijd invoeren, scrollen op alle hoofdpagina's tot het laatste item, en Anytimers "Op mij" / "Van mij" (klopt met Admin → Anytimers).

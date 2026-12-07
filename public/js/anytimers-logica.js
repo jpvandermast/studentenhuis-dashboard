@@ -77,6 +77,33 @@
     };
   }
 
+  // Fixronde 1 (F4): wie heeft een beschikbare anytimer OP mij? Per houder een aantal.
+  function berekenOpMij(anytimers, opId, huisgenotenMap) {
+    if (!opId) return [];
+    var hgMap = huisgenotenMap || {};
+    var groups = {};
+    var list = Array.isArray(anytimers) ? anytimers : [];
+    for (var i = 0; i < list.length; i++) {
+      var a = list[i];
+      if (!a || a.op_id !== opId || a.status !== 'beschikbaar') continue;
+      var hg = hgMap[a.houder_id] || null;
+      if (!groups[a.houder_id]) {
+        groups[a.houder_id] = {
+          houder_id: a.houder_id,
+          houder_naam: hg ? hg.naam : 'Onbekend',
+          houder_kleur: hg ? hg.kleur : '#D96B27',
+          houder_volgorde: hg && typeof hg.volgorde === 'number' ? hg.volgorde : 999,
+          aantal: 0
+        };
+      }
+      groups[a.houder_id].aantal += 1;
+    }
+    return Object.keys(groups).map(function (k) { return groups[k]; }).sort(function (a, b) {
+      if (a.houder_volgorde !== b.houder_volgorde) return a.houder_volgorde - b.houder_volgorde;
+      return String(a.houder_naam).localeCompare(String(b.houder_naam), 'nl');
+    });
+  }
+
   // Eis L3 & M1: matrix voor iPad-whiteboard & MacBook-admin (rijen = houder, kolommen = op wie)
   function berekenHuisMatrix(anytimers, huisgenoten) {
     var list = (Array.isArray(huisgenoten) ? huisgenoten : []).slice().sort(function (a, b) {
@@ -170,6 +197,7 @@
 
   return {
     berekenMijnAnytimers: berekenMijnAnytimers,
+    berekenOpMij: berekenOpMij,
     berekenHuisMatrix: berekenHuisMatrix,
     valideerAnytimerActie: valideerAnytimerActie
   };

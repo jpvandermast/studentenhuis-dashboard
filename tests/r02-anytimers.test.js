@@ -79,3 +79,22 @@ test('L3/M1: huis-matrix heeft diagonaal null en telt alleen beschikbare anytime
   assert.equal(matrix.rows[0].cells[1].aantal, 1);
   assert.equal(matrix.rows[1].cells[0].aantal, 0);
 });
+
+test('F4: berekenOpMij telt per houder alleen beschikbare anytimers op mij', () => {
+  const hgMap = {
+    h1: { id: 'h1', naam: 'Josse', volgorde: 5 },
+    h2: { id: 'h2', naam: 'Lars', volgorde: 2 },
+    h3: { id: 'h3', naam: 'Jesse', volgorde: 1 }
+  };
+  const list = [
+    { houder_id: 'h2', op_id: 'h1', status: 'beschikbaar' },
+    { houder_id: 'h2', op_id: 'h1', status: 'beschikbaar' },
+    { houder_id: 'h3', op_id: 'h1', status: 'beschikbaar' },
+    { houder_id: 'h3', op_id: 'h1', status: 'ingezet' },
+    { houder_id: 'h3', op_id: 'h1', status: 'afgerond' },
+    { houder_id: 'h1', op_id: 'h2', status: 'beschikbaar' }
+  ];
+  const res = anyLogic.berekenOpMij(list, 'h1', hgMap);
+  assert.deepEqual(res.map(g => [g.houder_naam, g.aantal]), [['Jesse', 1], ['Lars', 2]]);
+  assert.deepEqual(anyLogic.berekenOpMij(list, null, hgMap), []);
+});
