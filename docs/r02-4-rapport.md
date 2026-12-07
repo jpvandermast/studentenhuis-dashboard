@@ -8,7 +8,7 @@
 - [x] Stap 2: Onderdeel 2 — Voorraad aan of uit (D1–D7)
 - [x] Stap 3: Onderdeel 3 — Agenda voor iedereen, e-mailveld, fiscus Lars (E1–E6, E8, F1, G1–G2)
 - [x] Stap 4: Onderdeel 4 — Database en logica voor Anytimers en Bak-tijden (I, J, K, L7, M, Z1–Z2)
-- [ ] Stap 5: Onderdeel 5 — Telefoon: Turven met drie keuzes, Anytimers en Bak-tijden (H1–H2, I, J, K, E1–E2)
+- [x] Stap 5: Onderdeel 5 — Telefoon: Turven met drie keuzes, Anytimers en Bak-tijden (H1–H2, I, J, K, E1–E2)
 - [ ] Stap 6: Onderdeel 6 — Huis-iPad (H3, L1–L8, E7)
 - [ ] Stap 7: Onderdeel 7 — Admin op de MacBook (M1–M6)
 - [ ] Stap 8: Onderdeel 8 — Afwerking, screenshots, Vercel-preview & README
@@ -23,10 +23,10 @@
 | E1–E8 | gedaan | `supabase/migration_r02.sql`, `public/js/agenda.js`, `public/js/activiteit-kosten.js`, `api/notifications/event.js`, `tests/r02-agenda-rechten.test.js` | `npm test` (35/35 groen) | Knop "Activiteit toevoegen" op mobiel en iPad; rechten maker/admin; melding zonder maker |
 | F1 | gedaan | `public/js/admin.js`, `public/js/activiteit-kosten.js`, `supabase/migration_r02.sql` | `npm test` + code | Veld E-mailadres (optioneel) bij nieuwe huisgenoot via `adminSetHuisgenootEmail` |
 | G1–G2 | gedaan | `public/js/admin.js`, `api/monthly-close.js`, `.env.example` | `grep -rni sophie public/ api/ .env.example` + `npm test` | `MAIL_TO=` leeg in `.env.example`; "Lars" als fiscus |
-| H1–H3 | nog te doen | — | — | |
-| I1–I10 | nog te doen | — | — | |
-| J1–J9 | nog te doen | — | — | |
-| K1–K5 | nog te doen | — | — | |
+| H1–H2 | gedaan | `public/js/app.js`, `public/css/style.css` | Browser 390×844 & 430×932 | Compacte segmentbalk Turven \| Bak-tijden \| Anytimers; keuze bewaard met `try/catch`; onderbalk blijft 5 tabs |
+| I1–I10 | gedaan | `public/js/anytimers.js`, `public/js/anytimers-logica.js`, `supabase/migration_r02.sql` | `npm test` + browser 390×844 & 430×932 | Overzicht, inzetten, afronden, annuleren, verwijderen met bevestiging, offline-fout, geen meldingen |
+| J1–J9 | gedaan | `public/js/bak-tijden.js`, `public/js/bak-tijden-logica.js`, `supabase/migration_r02.sql` | `npm test` + browser 390×844 & 430×932 | 4 soorten, seconden/min+sec, tienden-validatie, "Mijn tijden", zacht verwijderen met bevestiging |
+| K1–K5 | gedaan | `public/js/bak-tijden.js`, `public/js/bak-tijden-logica.js`, `public/css/style.css` | `npm test` + browser 390×844 & 430×932 | Visueel podium (#2/#1/#3 zonder emoji), "Nog geen tijden", record-feed laatste 20 zonder melding/confetti |
 | L1–L8 | nog te doen | — | — | |
 | M1–M6 | nog te doen | — | — | |
 | Z1–Z2 | gedaan | `supabase/migration_r02.sql`, `public/js/bak-tijden-logica.js`, `public/js/anytimers-logica.js`, `tests/r02-*.test.js` | `npm test` (44/44 groen) | Additieve/idempotente migratie met RLS aan + alle Node-tests groen |

@@ -3313,3 +3313,227 @@ body.device-macbook .macbook-shell {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ============================================================================
+   Ronde 02 — Subbalk Turven (3 keuzes), Anytimers & Bak-tijden (Mobiel)
+   ============================================================================ */
+
+.r02-turf-subbar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.r02-turf-subbar .segmented-btn {
+  padding: 9px 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.r02-mobile-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.r02-empty-state {
+  text-align: center;
+  padding: 12px 8px;
+}
+
+.r02-any-row {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.r02-any-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.r02-any-row-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.r02-any-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.r02-color-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.r02-any-name {
+  font-size: 16px;
+  color: var(--text-primary);
+}
+
+.r02-any-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.r02-any-sublist {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.r02-any-subitem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Bak-tijden Podium (K1–K2) */
+.r02-podium-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.r02-podium-empty {
+  padding: 14px 10px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 14px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.r02-podium-stage {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.r02-podium-col {
+  flex: 1 1 0;
+  max-width: 150px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.r02-podium-name {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.r02-podium-time {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  margin: 2px 0 6px 0;
+}
+
+.r02-podium-block {
+  width: 100%;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 18px;
+  border: 1px solid var(--border-strong);
+  border-bottom: none;
+}
+
+.r02-podium-col.is-gold .r02-podium-block {
+  height: 68px;
+  background-color: rgba(217, 155, 38, 0.24);
+  border-color: #D99B26;
+  color: #F4CF81;
+}
+
+.r02-podium-col.is-gold .r02-podium-time {
+  color: #F4CF81;
+}
+
+.r02-podium-col.is-silver .r02-podium-block {
+  height: 50px;
+  background-color: rgba(184, 174, 163, 0.18);
+  border-color: #9E958B;
+  color: var(--text-primary);
+}
+
+.r02-podium-col.is-bronze .r02-podium-block {
+  height: 36px;
+  background-color: rgba(181, 99, 63, 0.22);
+  border-color: #B5633F;
+  color: #E2A98E;
+}
+
+[data-theme="light"] .r02-podium-col.is-gold .r02-podium-block {
+  color: #7D5206;
+}
+
+[data-theme="light"] .r02-podium-col.is-gold .r02-podium-time {
+  color: #7D5206;
+}
+
+[data-theme="light"] .r02-podium-col.is-bronze .r02-podium-block {
+  color: #7B3E22;
+}
+
+.r02-record-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.r02-record-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.r02-best-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.r02-best-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  font-size: 13px;
+}
