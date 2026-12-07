@@ -23,7 +23,7 @@ function pickRecipients(requestedIds, dbIds) {
 async function loadActiviteit(id) {
   if (!id) return null;
   const enc = encodeURIComponent(id);
-  const act = firstRow(await supabaseFetch(`/rest/v1/sd_activiteiten?id=eq.${enc}&select=id,titel,datum,datum_gewijzigd_op`));
+  const act = firstRow(await supabaseFetch(`/rest/v1/sd_activiteiten?id=eq.${enc}&select=id,titel,datum,datum_gewijzigd_op,gemaakt_door_id`));
   if (!act) return null;
   const gen = await supabaseFetch(`/rest/v1/sd_activiteit_genodigden?activiteit_id=eq.${enc}&select=huisgenoot_id`);
   act.genodigden = (gen || []).map((g) => g.huisgenoot_id);
@@ -187,6 +187,7 @@ module.exports = async function handler(req, res) {
       const results = [];
       for (const hgId of genodigden) {
         if (!hgId) continue;
+        if (act.gemaakt_door_id && hgId === act.gemaakt_door_id) continue;
         // Wie al een uitnodiging kreeg, krijgt geen tweede "nieuwe huisactiviteit"-melding.
         const otherEvent = event === 'activiteit_nieuw' ? 'activiteit_genodigde_toegevoegd' : 'activiteit_nieuw';
         if (await hasAgendaDedupLog(`${otherEvent}:${actId}:${hgId}`)) {
@@ -219,6 +220,7 @@ module.exports = async function handler(req, res) {
       const results = [];
       for (const hgId of genodigden) {
         if (!hgId) continue;
+        if (act.gemaakt_door_id && hgId === act.gemaakt_door_id) continue;
         results.push(await sendAgendaNotification({
           huisgenootId: hgId,
           soort: 'activiteit_datum_gewijzigd',

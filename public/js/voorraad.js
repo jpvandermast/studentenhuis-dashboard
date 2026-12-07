@@ -8,9 +8,11 @@
     var widget = document.getElementById('voorraad-widget');
     if (!widget) return;
 
+    var voorraadActief = SD.productKeuze ? SD.productKeuze.isVoorraadActief(state) : !!(state && state.voorraad_bijhouden === true);
     var producten = (state && state.producten) || [];
-    if (!producten.length) {
+    if (!voorraadActief || !producten.length) {
       widget.classList.add('hidden');
+      widget.innerHTML = '';
       return;
     }
 
@@ -275,6 +277,9 @@
   }
 
   function openModal() {
+    var state = SD.offline && SD.offline.getEffectiveState ? SD.offline.getEffectiveState() : null;
+    var voorraadActief = SD.productKeuze ? SD.productKeuze.isVoorraadActief(state) : !!(state && state.voorraad_bijhouden === true);
+    if (!voorraadActief) return;
     selectedVoorraadProductId = null;
     renderModalContent();
   }

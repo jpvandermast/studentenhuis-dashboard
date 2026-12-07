@@ -3,80 +3,66 @@
 
   var SD = global.SD || {};
 
-  var selectedProductId = null;
-  var productResetTimer = null;
-  var productResetStartMs = 0;
+  var productSelector = SD.productKeuze.createProductSelector({
+    resetMs: (SD.CONFIG && SD.CONFIG.PRODUCT_RESET_MS) || 12000,
+    onReset: function () {
+      renderAll();
+    }
+  });
   var lastTapByPerson = {};
   var isOnline = navigator.onLine !== false;
   var realtimeDebounceTimer = null;
   var undoInProgress = false;
   var lastRenderedMonthKey = null;
+  var TURF_SUBTAB_KEY = 'sd_turf_subtab_v1';
+  var phoneTurfSubtab = 'turven';
 
-  function getDefaultProduct(producten) {
-    if (!producten || !producten.length) return null;
-    for (var i = 0; i < producten.length; i++) {
-      if (producten[i].is_standaard) return producten[i];
-    }
-    return producten[0];
+  function loadPhoneTurfSubtab() {
+    try {
+      var v = localStorage.getItem(TURF_SUBTAB_KEY);
+      if (v === 'turven' || v === 'baktijden' || v === 'anytimers') return v;
+    } catch (e) {}
+    return 'turven';
   }
 
-  function getProductById(producten, id) {
-    if (!producten) return null;
-    for (var i = 0; i < producten.length; i++) {
-      if (producten[i].id === id) return producten[i];
-    }
-    return null;
+  function savePhoneTurfSubtab(tab) {
+    phoneTurfSubtab = (tab === 'baktijden' || tab === 'anytimers') ? tab : 'turven';
+    try {
+      localStorage.setItem(TURF_SUBTAB_KEY, phoneTurfSubtab);
+    } catch (e) {}
+  }
+
+  phoneTurfSubtab = loadPhoneTurfSubtab();
+
+  function getDefaultProduct(producten) {
+    return SD.productKeuze.getDefaultProduct(producten);
   }
 
   function ensureSelectedProduct(state) {
     var producten = (state && state.producten) || [];
-    if (!producten.length) {
-      selectedProductId = null;
-      return null;
-    }
-    var current = getProductById(producten, selectedProductId);
-    if (!current) {
-      var def = getDefaultProduct(producten);
-      selectedProductId = def ? def.id : producten[0].id;
-      return getProductById(producten, selectedProductId);
-    }
-    return current;
-  }
-
-  function clearProductResetTimer() {
-    if (productResetTimer) {
-      clearTimeout(productResetTimer);
-      productResetTimer = null;
-    }
-    productResetStartMs = 0;
+    return productSelector.ensureSelected(producten);
   }
 
   function scheduleProductResetIfNonDefault(state) {
-    clearProductResetTimer();
     var producten = (state && state.producten) || [];
-    var def = getDefaultProduct(producten);
-    if (!def || !selectedProductId || selectedProductId === def.id) {
-      return;
-    }
-    productResetStartMs = Date.now();
-    productResetTimer = setTimeout(function () {
+    productSelector.extendResetIfNonDefault(producten, function () {
       var eff = SD.offline.getEffectiveState();
-      var d = getDefaultProduct(eff ? eff.producten : []);
-      if (d) {
-        selectedProductId = d.id;
-        clearProductResetTimer();
-        renderAll();
-      }
-    }, SD.CONFIG.PRODUCT_RESET_MS);
+      return (eff && eff.producten) || [];
+    });
   }
 
   function selectProduct(productId) {
     var state = SD.offline.getEffectiveState();
     if (!state) return;
-    selectedProductId = productId;
-    scheduleProductResetIfNonDefault(state);
+    productSelector.select(state.producten || [], productId, function () {
+      var eff = SD.offline.getEffectiveState();
+      return (eff && eff.producten) || [];
+    });
     renderProductBar(state);
     renderUndoBar(state);
+    if (SD.settings && SD.settings.getDeviceMode() === 'mobiel' && currentPhoneView === 'turven') {
+      updateMobileSelectedProductUI(state);
+    }
   }
 
   // --- Rendering ---
@@ -133,15 +119,14 @@
     }
 
     var active = ensureSelectedProduct(state);
-    var def = getDefaultProduct(producten);
+    var resetInfo = productSelector.getResetInfo(producten);
     var html = '';
 
     for (var i = 0; i < producten.length; i++) {
       var p = producten[i];
       var isAct = active && p.id === active.id;
-      var showReset = isAct && def && p.id !== def.id && productResetStartMs > 0;
-      var elapsed = showReset ? Math.max(0, Date.now() - productResetStartMs) : 0;
-      var remMs = Math.max(0, SD.CONFIG.PRODUCT_RESET_MS - elapsed);
+      var showReset = isAct && resetInfo.showReset;
+      var remMs = resetInfo.remainingMs;
 
       html +=
         '<button type="button" class="product-pill' + (isAct ? ' is-active' : '') + '"' +
@@ -275,23 +260,58 @@
 
   // --- Mobiele makkelijke turfpagina (turven voor jezelf bovenaan, voorraad & jaaroverzicht onderaan, alert-banner alleen bij laag/op) ---
 
+  function renderPhoneTurfSubbarHtml(activeTab) {
+    return (
+      '<div class="segmented-bar r02-turf-subbar" role="tablist" aria-label="Onderdeel Turven">' +
+        '<button type="button" class="segmented-btn' + (activeTab === 'turven' ? ' is-active' : '') + '" data-phone-turf-tab="turven" role="tab" aria-selected="' + (activeTab === 'turven' ? 'true' : 'false') + '">Turven</button>' +
+        '<button type="button" class="segmented-btn' + (activeTab === 'baktijden' ? ' is-active' : '') + '" data-phone-turf-tab="baktijden" role="tab" aria-selected="' + (activeTab === 'baktijden' ? 'true' : 'false') + '">Bak-tijden</button>' +
+        '<button type="button" class="segmented-btn' + (activeTab === 'anytimers' ? ' is-active' : '') + '" data-phone-turf-tab="anytimers" role="tab" aria-selected="' + (activeTab === 'anytimers' ? 'true' : 'false') + '">Anytimers</button>' +
+      '</div>'
+    );
+  }
+
   function renderMobileTurfView(container, state) {
     if (!container) return;
+
+    var subbarHtml = renderPhoneTurfSubbarHtml(phoneTurfSubtab);
+
+    if (phoneTurfSubtab === 'anytimers') {
+      container.innerHTML = '<div class="mobile-turf-wrap">' + subbarHtml + '<div id="mobile-turf-subcontent"></div></div>';
+      bindPhoneTurfSubbar(container);
+      if (SD.anytimers && SD.anytimers.renderMobileView) {
+        SD.anytimers.renderMobileView(container.querySelector('#mobile-turf-subcontent'));
+      }
+      return;
+    }
+
+    if (phoneTurfSubtab === 'baktijden') {
+      container.innerHTML = '<div class="mobile-turf-wrap">' + subbarHtml + '<div id="mobile-turf-subcontent"></div></div>';
+      bindPhoneTurfSubbar(container);
+      if (SD.bakTijden && SD.bakTijden.renderMobileView) {
+        SD.bakTijden.renderMobileView(container.querySelector('#mobile-turf-subcontent'));
+      }
+      return;
+    }
+
     if (!state) {
-      container.innerHTML = '<div class="loading-box">Turflijst ophalen…</div>';
+      container.innerHTML = '<div class="mobile-turf-wrap">' + subbarHtml + '<div class="loading-box">Turflijst ophalen…</div></div>';
+      bindPhoneTurfSubbar(container);
       return;
     }
 
     var producten = state.producten || [];
     var huisgenoten = state.huisgenoten || [];
     var activeProd = ensureSelectedProduct(state);
+    var voorraadActief = SD.productKeuze ? SD.productKeuze.isVoorraadActief(state) : !!(state.voorraad_bijhouden === true);
 
-    // 1. Waarschuwingsbanner ALLEEN als voorraad bijna op of op is
+    // 1. Waarschuwingsbanner ALLEEN als voorraad aan staat én bijna op of op is
     var emptyProds = [];
     var lowProds = [];
-    for (var p = 0; p < producten.length; p++) {
-      if (producten[p].voorraad <= 0) emptyProds.push(producten[p].naam);
-      else if (producten[p].voorraad <= producten[p].lage_voorraad_drempel) lowProds.push(producten[p].naam + ' (' + producten[p].voorraad + ')');
+    if (voorraadActief) {
+      for (var p = 0; p < producten.length; p++) {
+        if (producten[p].voorraad <= 0) emptyProds.push(producten[p].naam);
+        else if (producten[p].voorraad <= producten[p].lage_voorraad_drempel) lowProds.push(producten[p].naam + ' (' + producten[p].voorraad + ')');
+      }
     }
 
     var alertBannerHtml = '';
@@ -311,14 +331,19 @@
     }
 
     // 2. Productkiezer
+    var resetInfo = productSelector.getResetInfo(producten);
     var prodPillsHtml = '';
     for (var i = 0; i < producten.length; i++) {
       var prod = producten[i];
       var isAct = activeProd && prod.id === activeProd.id;
+      var showReset = isAct && resetInfo.showReset;
       prodPillsHtml +=
-        '<button type="button" class="product-pill' + (isAct ? ' is-active' : '') + '" data-mobile-prod="' + SD.utils.escapeHtml(prod.id) + '">' +
+        '<button type="button" class="product-pill' + (isAct ? ' is-active' : '') + '" data-mobile-prod="' + SD.utils.escapeHtml(prod.id) + '" role="radio" aria-checked="' + (isAct ? 'true' : 'false') + '">' +
           '<span>' + SD.utils.escapeHtml(prod.naam) + '</span>' +
           '<span class="product-pill-price tabular">' + SD.utils.escapeHtml(SD.utils.formatEuro(prod.prijs_centen)) + '</span>' +
+          (showReset
+            ? '<span class="product-reset-bar" style="animation: sd-shrink ' + resetInfo.remainingMs + 'ms linear forwards;"></span>'
+            : '') +
         '</button>';
     }
 
@@ -352,9 +377,10 @@
             '</div>' +
           '</div>' +
           '<div style="font-size:13px;color:var(--text-secondary);margin-bottom:14px;">' + SD.utils.escapeHtml(myBreakdown) + '</div>' +
-          '<button type="button" class="btn btn-primary btn-lg btn-full" data-mobile-turf="' + SD.utils.escapeHtml(me.id) + '">' +
+          '<button type="button" class="btn btn-primary btn-lg btn-full" data-mobile-turf="' + SD.utils.escapeHtml(me.id) + '" data-mobile-my-turf-btn="1">' +
             '+1 ' + SD.utils.escapeHtml(activeProd ? activeProd.naam : 'drankje') + ' turven' +
           '</button>' +
+          '<div class="mobile-turf-hint" id="mobile-turf-hint" style="margin-top:8px;">Tik op een naam om +1 <strong>' + SD.utils.escapeHtml(activeProd ? activeProd.naam : 'drankje') + '</strong> te turven</div>' +
         '</section>';
     }
 
@@ -403,30 +429,33 @@
         '<div class="mobile-turf-other-grid">' + otherBtns + '</div>' +
       '</details>';
 
-    // 5. Voorraad onderaan
-    var voorraadRows = '';
-    for (var v = 0; v < producten.length; v++) {
-      var vp = producten[v];
-      var vEmpty = vp.voorraad <= 0;
-      var vLow = !vEmpty && vp.voorraad <= vp.lage_voorraad_drempel;
-      voorraadRows +=
-        '<div class="voorraad-row' + (vEmpty ? ' is-empty' : (vLow ? ' is-low' : '')) + '">' +
-          '<div class="voorraad-left">' +
-            '<span class="voorraad-name">' + SD.utils.escapeHtml(vp.naam) + '</span>' +
-            (vEmpty ? '<span class="voorraad-badge">Op</span>' : (vLow ? '<span class="voorraad-badge">Bijna op</span>' : '')) +
-          '</div>' +
-          '<span class="voorraad-count tabular">' + vp.voorraad + '</span>' +
-        '</div>';
-    }
+    // 5. Voorraad onderaan (alleen als voorraad aan staat)
+    var voorraadCardHtml = '';
+    if (voorraadActief) {
+      var voorraadRows = '';
+      for (var v = 0; v < producten.length; v++) {
+        var vp = producten[v];
+        var vEmpty = vp.voorraad <= 0;
+        var vLow = !vEmpty && vp.voorraad <= vp.lage_voorraad_drempel;
+        voorraadRows +=
+          '<div class="voorraad-row' + (vEmpty ? ' is-empty' : (vLow ? ' is-low' : '')) + '">' +
+            '<div class="voorraad-left">' +
+              '<span class="voorraad-name">' + SD.utils.escapeHtml(vp.naam) + '</span>' +
+              (vEmpty ? '<span class="voorraad-badge">Op</span>' : (vLow ? '<span class="voorraad-badge">Bijna op</span>' : '')) +
+            '</div>' +
+            '<span class="voorraad-count tabular">' + vp.voorraad + '</span>' +
+          '</div>';
+      }
 
-    var voorraadCardHtml =
-      '<section class="section-card">' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">' +
-          '<h2 class="section-card-title" style="margin:0;">Voorraad</h2>' +
-          '<button type="button" class="btn btn-sm" data-mobile-open-voorraad="1">Voorraad aanvullen</button>' +
-        '</div>' +
-        '<div class="voorraad-list" style="margin-bottom:0;">' + voorraadRows + '</div>' +
-      '</section>';
+      voorraadCardHtml =
+        '<section class="section-card">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">' +
+            '<h2 class="section-card-title" style="margin:0;">Voorraad</h2>' +
+            '<button type="button" class="btn btn-sm" data-mobile-open-voorraad="1">Voorraad aanvullen</button>' +
+          '</div>' +
+          '<div class="voorraad-list" style="margin-bottom:0;">' + voorraadRows + '</div>' +
+        '</section>';
+    }
 
     // 6. Jaaroverzicht onderaan
     var maand = state.huidige_maand || {};
@@ -444,8 +473,10 @@
 
     container.innerHTML =
       '<div class="mobile-turf-wrap">' +
+        subbarHtml +
         alertBannerHtml +
-        '<div class="product-bar" style="margin-bottom:0;">' + prodPillsHtml + '</div>' +
+        '<div class="product-bar" id="mobile-product-bar" role="radiogroup" aria-label="Kies product" style="margin-bottom:0;">' + prodPillsHtml + '</div>' +
+        (!me ? '<div class="mobile-turf-hint" id="mobile-turf-hint">Tik op een naam om +1 <strong>' + SD.utils.escapeHtml(activeProd ? activeProd.naam : 'drankje') + '</strong> te turven</div>' : '') +
         myCardHtml +
         undoHtml +
         actTurfCardHtml +
@@ -453,6 +484,8 @@
         voorraadCardHtml +
         jaarCardHtml +
       '</div>';
+
+    bindPhoneTurfSubbar(container);
 
     container.querySelectorAll('[data-mobile-prod]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -482,6 +515,50 @@
       jaarBtn.addEventListener('click', function () {
         if (SD.jaaroverzicht && SD.jaaroverzicht.open) SD.jaaroverzicht.open();
       });
+    }
+  }
+
+  function bindPhoneTurfSubbar(container) {
+    container.querySelectorAll('[data-phone-turf-tab]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var next = btn.getAttribute('data-phone-turf-tab');
+        if (next === phoneTurfSubtab) return;
+        savePhoneTurfSubtab(next);
+        renderMobileTurfView(container, SD.offline.getEffectiveState());
+      });
+    });
+  }
+
+  function updateMobileSelectedProductUI(state) {
+    var container = document.getElementById('phone-huistaken-root');
+    if (!container || !state) return;
+    var producten = state.producten || [];
+    var activeProd = ensureSelectedProduct(state);
+    var resetInfo = productSelector.getResetInfo(producten);
+
+    container.querySelectorAll('[data-mobile-prod]').forEach(function (btn) {
+      var pid = btn.getAttribute('data-mobile-prod');
+      var isAct = !!(activeProd && pid === activeProd.id);
+      btn.classList.toggle('is-active', isAct);
+      btn.setAttribute('aria-checked', isAct ? 'true' : 'false');
+      var oldBar = btn.querySelector('.product-reset-bar');
+      if (oldBar && oldBar.parentNode) oldBar.parentNode.removeChild(oldBar);
+      if (isAct && resetInfo.showReset) {
+        var bar = document.createElement('span');
+        bar.className = 'product-reset-bar';
+        bar.style.animation = 'sd-shrink ' + resetInfo.remainingMs + 'ms linear forwards';
+        btn.appendChild(bar);
+      }
+    });
+
+    var prodName = activeProd ? activeProd.naam : 'drankje';
+    var myBtn = container.querySelector('[data-mobile-my-turf-btn]');
+    if (myBtn) {
+      myBtn.textContent = '+1 ' + prodName + ' turven';
+    }
+    var hintEl = container.querySelector('#mobile-turf-hint');
+    if (hintEl) {
+      hintEl.innerHTML = 'Tik op een naam om +1 <strong>' + SD.utils.escapeHtml(prodName) + '</strong> te turven';
     }
   }
 
@@ -956,6 +1033,30 @@
     if (realtimeDebounceTimer) clearTimeout(realtimeDebounceTimer);
     realtimeDebounceTimer = setTimeout(function () {
       refreshState(true);
+      if (SD.anytimers && SD.anytimers.loadState && (SD.anytimers.getState() || phoneTurfSubtab === 'anytimers' || ipadTurfSubtab === 'anytimers')) {
+        SD.anytimers.loadState(true).then(function () {
+          var mode = SD.settings ? SD.settings.getDeviceMode() : 'mobiel';
+          if (mode === 'mobiel' && currentPhoneView === 'turven' && phoneTurfSubtab === 'anytimers') {
+            var sub = document.getElementById('mobile-turf-subcontent');
+            if (sub) SD.anytimers.renderMobileView(sub);
+          } else if (mode === 'ipad' && currentIpadPage === 'turven' && ipadTurfSubtab === 'anytimers') {
+            var iSub = document.getElementById('ipad-turf-subview');
+            if (iSub) SD.anytimers.renderIpadView(iSub);
+          }
+        }).catch(function () {});
+      }
+      if (SD.bakTijden && SD.bakTijden.loadState && (SD.bakTijden.getState() || phoneTurfSubtab === 'baktijden' || ipadTurfSubtab === 'baktijden')) {
+        SD.bakTijden.loadState(true).then(function () {
+          var mode = SD.settings ? SD.settings.getDeviceMode() : 'mobiel';
+          if (mode === 'mobiel' && currentPhoneView === 'turven' && phoneTurfSubtab === 'baktijden') {
+            var sub = document.getElementById('mobile-turf-subcontent');
+            if (sub) SD.bakTijden.renderMobileView(sub);
+          } else if (mode === 'ipad' && currentIpadPage === 'turven' && ipadTurfSubtab === 'baktijden') {
+            var iSub = document.getElementById('ipad-turf-subview');
+            if (iSub) SD.bakTijden.renderIpadView(iSub);
+          }
+        }).catch(function () {});
+      }
     }, 350);
   }
 
@@ -966,11 +1067,13 @@
     if (!root) return;
     root.innerHTML = '<div class="modal-dialog ' + (sizeClass || '') + '">' + html + '</div>';
     root.classList.remove('hidden');
+    document.body.classList.add('sd-modal-open');
   }
 
   function closeModal() {
     var root = document.getElementById('modal-root');
     if (!root) return;
+    document.body.classList.remove('sd-modal-open');
     root.classList.add('hidden');
     root.innerHTML = '';
   }
@@ -1074,6 +1177,16 @@
       });
     }
 
+    // iPad Turven 3-keuzebalk (Turven | Bak-tijden | Anytimers)
+    var ipadSubbar = document.getElementById('ipad-turf-subbar');
+    if (ipadSubbar) {
+      ipadSubbar.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-ipad-turf-tab]');
+        if (!btn) return;
+        setIpadTurfSubtab(btn.getAttribute('data-ipad-turf-tab'));
+      });
+    }
+
     // Modal sluiten via backdrop of Escape
     var modalRoot = document.getElementById('modal-root');
     if (modalRoot) {
@@ -1145,6 +1258,41 @@
 
   var currentPhoneView = 'huistaken';
   var currentIpadPage = 'turven';
+  var ipadTurfSubtab = 'turven';
+
+  function setIpadTurfSubtab(tab) {
+    var allowed = ['turven', 'baktijden', 'anytimers'];
+    if (allowed.indexOf(tab) === -1) tab = 'turven';
+    ipadTurfSubtab = tab;
+
+    document.body.classList.remove('ipad-subtab-turven', 'ipad-subtab-baktijden', 'ipad-subtab-anytimers');
+    document.body.classList.add('ipad-subtab-' + tab);
+
+    document.querySelectorAll('[data-ipad-turf-tab]').forEach(function (btn) {
+      var isAct = btn.getAttribute('data-ipad-turf-tab') === tab;
+      btn.classList.toggle('is-active', isAct);
+      btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+    });
+
+    var subRoot = document.getElementById('ipad-turf-subview');
+    if (!subRoot) return;
+    if (tab === 'turven') {
+      subRoot.classList.add('hidden');
+      if (SD.anytimers && SD.anytimers.clearIpadSelection) SD.anytimers.clearIpadSelection();
+      renderAll();
+    } else if (tab === 'baktijden') {
+      subRoot.classList.remove('hidden');
+      if (SD.anytimers && SD.anytimers.clearIpadSelection) SD.anytimers.clearIpadSelection();
+      if (SD.bakTijden && SD.bakTijden.renderIpadView) {
+        SD.bakTijden.renderIpadView(subRoot);
+      }
+    } else if (tab === 'anytimers') {
+      subRoot.classList.remove('hidden');
+      if (SD.anytimers && SD.anytimers.renderIpadView) {
+        SD.anytimers.renderIpadView(subRoot);
+      }
+    }
+  }
 
   function setPhoneView(view) {
     var allowed = ['huistaken', 'rooster', 'agenda', 'turven', 'instellingen'];
@@ -1193,7 +1341,7 @@
 
     var ipadRoot = document.getElementById('ipad-page-root');
     if (page === 'turven') {
-      renderAll();
+      setIpadTurfSubtab(ipadTurfSubtab);
     } else if (page === 'huistaken') {
       if (SD.huistaken && SD.huistaken.renderIpadHuistakenPage) {
         SD.huistaken.renderIpadHuistakenPage(ipadRoot);

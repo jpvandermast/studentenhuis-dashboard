@@ -170,6 +170,23 @@
     return Array.isArray(allActiveIds) ? allActiveIds.filter(Boolean) : [];
   }
 
+  function canEditOrDeleteActivity(act, ctx) {
+    if (!act || !ctx) return false;
+    var mode = ctx.mode || 'mobiel';
+    var isAdmin = !!ctx.isAdmin;
+    if (isAdmin) return true;
+    if (mode === 'ipad') return false;
+    var myId = ctx.huisgenootId || null;
+    if (!myId || !act.gemaakt_door_id) return false;
+    return act.gemaakt_door_id === myId;
+  }
+
+  function isValidEmailAddress(email) {
+    var clean = String(email || '').trim();
+    if (!clean) return true; // optioneel veld mag leeg blijven
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean);
+  }
+
   return {
     getAmsterdamParts: getAmsterdamParts,
     addDaysStr: addDaysStr,
@@ -180,6 +197,8 @@
     getOpenAttendanceActivities: getOpenAttendanceActivities,
     pickBestPrikkerOption: pickBestPrikkerOption,
     splitActivityCostCents: splitActivityCostCents,
-    resolveActivityParticipants: resolveActivityParticipants
+    resolveActivityParticipants: resolveActivityParticipants,
+    canEditOrDeleteActivity: canEditOrDeleteActivity,
+    isValidEmailAddress: isValidEmailAddress
   };
 });

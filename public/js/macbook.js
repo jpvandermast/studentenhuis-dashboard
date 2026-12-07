@@ -9,18 +9,24 @@
   var SD = global.SD || {};
   var activeSection = 'overzicht';
 
-  var NAV_ITEMS = [
-    { id: 'overzicht', label: 'Overzicht' },
-    { id: 'huisgenoten', label: 'Huisgenoten & accounts' },
-    { id: 'huistaken', label: 'Rooster & taken' },
-    { id: 'ruilen', label: 'Ruilen (admin)' },
-    { id: 'activiteiten', label: 'Huisactiviteiten' },
-    { id: 'producten', label: 'Producten & voorraad' },
-    { id: 'correcties', label: 'Correcties & turven' },
-    { id: 'maandafsluiting', label: 'Maandafsluiting & e-mail' },
-    { id: 'meldingen', label: 'Meldingen' },
-    { id: 'instellingen', label: 'Instellingen' }
-  ];
+  function getNavItems() {
+    var dash = SD.offline ? SD.offline.getEffectiveState() : null;
+    var voorraadActief = SD.productKeuze ? SD.productKeuze.isVoorraadActief(dash) : !!(dash && dash.voorraad_bijhouden === true);
+    return [
+      { id: 'overzicht', label: 'Overzicht' },
+      { id: 'huisgenoten', label: 'Huisgenoten & accounts' },
+      { id: 'huistaken', label: 'Rooster & taken' },
+      { id: 'ruilen', label: 'Ruilen (admin)' },
+      { id: 'activiteiten', label: 'Huisactiviteiten' },
+      { id: 'anytimers', label: 'Anytimers' },
+      { id: 'baktijden', label: 'Bak-tijden' },
+      { id: 'producten', label: voorraadActief ? 'Producten & voorraad' : 'Producten' },
+      { id: 'correcties', label: 'Correcties & turven' },
+      { id: 'maandafsluiting', label: 'Maandafsluiting & e-mail' },
+      { id: 'meldingen', label: 'Meldingen' },
+      { id: 'instellingen', label: 'Instellingen' }
+    ];
+  }
 
   function render() {
     var shell = document.getElementById('macbook-shell');
@@ -32,7 +38,7 @@
       return;
     }
 
-    var navHtml = NAV_ITEMS.map(function (item) {
+    var navHtml = getNavItems().map(function (item) {
       return '<button type="button" class="macbook-nav-btn' + (activeSection === item.id ? ' is-active' : '') + '" data-mb-nav="' + item.id + '">' +
         SD.utils.escapeHtml(item.label) +
       '</button>';
@@ -82,7 +88,7 @@
     }
 
     // Alle overige secties hergebruiken direct de uitgebreide admin-tabbladen
-    var titleItem = NAV_ITEMS.find(function (n) { return n.id === activeSection; });
+    var titleItem = getNavItems().find(function (n) { return n.id === activeSection; });
     main.innerHTML =
       '<h2 class="task-title-lg" style="font-size:26px;margin-bottom:16px;">' + SD.utils.escapeHtml(titleItem ? titleItem.label : 'Beheer') + '</h2>' +
       '<div id="mb-admin-inline"></div>';
@@ -96,6 +102,7 @@
     var ht = SD.huistaken ? SD.huistaken.getState() : null;
 
     var maandTotaal = (dash && dash.maandtotaal) || { totaal_aantal: 0, totaal_centen: 0 };
+    var voorraadActief = SD.productKeuze ? SD.productKeuze.isVoorraadActief(dash) : !!(dash && dash.voorraad_bijhouden === true);
     var producten = (dash && dash.producten) || [];
     var lowCount = producten.filter(function (p) { return p.voorraad <= p.lage_voorraad_drempel; }).length;
     var openReqs = ((ht && ht.ruilverzoeken) || []).filter(function (r) { return r.status === 'open'; }).length;
@@ -109,11 +116,13 @@
           '<div class="macbook-stat-value tabular">' + SD.utils.escapeHtml(SD.utils.formatEuro(maandTotaal.totaal_centen)) + '</div>' +
           '<div class="admin-item-meta">' + maandTotaal.totaal_aantal + ' drankjes deze maand</div>' +
         '</div>' +
-        '<div class="macbook-stat-card">' +
-          '<div class="macbook-stat-label">Voorraad waarschuwingen</div>' +
-          '<div class="macbook-stat-value tabular" style="color:' + (lowCount > 0 ? 'var(--amber)' : 'var(--green)') + ';">' + lowCount + '</div>' +
-          '<div class="admin-item-meta">' + (lowCount > 0 ? 'Product(en) bijna op of op' : 'Alles op voorraad') + '</div>' +
-        '</div>' +
+        (voorraadActief
+          ? '<div class="macbook-stat-card">' +
+              '<div class="macbook-stat-label">Voorraad waarschuwingen</div>' +
+              '<div class="macbook-stat-value tabular" style="color:' + (lowCount > 0 ? 'var(--amber)' : 'var(--green)') + ';">' + lowCount + '</div>' +
+              '<div class="admin-item-meta">' + (lowCount > 0 ? 'Product(en) bijna op of op' : 'Alles op voorraad') + '</div>' +
+            '</div>'
+          : '') +
         '<div class="macbook-stat-card">' +
           '<div class="macbook-stat-label">Open ruilverzoeken</div>' +
           '<div class="macbook-stat-value tabular">' + openReqs + '</div>' +
