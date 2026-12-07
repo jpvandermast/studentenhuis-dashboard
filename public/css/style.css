@@ -3918,3 +3918,12 @@ body.device-macbook .macbook-shell {
   font-size: 12px;
   font-weight: 700;
 }
+
+html[data-theme="light"] .btn-danger {
+  color: #991B1B;
+  border-color: rgba(185, 28, 28, 0.35);
+}
+
+html[data-theme="light"] .btn-danger:hover {
+  color: #FFFFFF;
+}
