@@ -1948,6 +1948,7 @@ textarea:focus-visible {
 /* --- iPad 4-pagina's schil --- */
 
 .ipad-topbar,
+.ipad-turf-subbar,
 .ipad-page-root,
 .macbook-shell {
   display: none;
@@ -2017,8 +2018,31 @@ body.device-ipad .ipad-topbar {
   border-color: var(--accent);
 }
 
+body.device-ipad.ipad-page-turven .ipad-turf-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 18px;
+  background-color: var(--bg-panel);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
 body.device-ipad.ipad-page-turven .dashboard-shell {
   display: grid;
+}
+
+body.device-ipad.ipad-page-turven.ipad-subtab-baktijden .dashboard-shell,
+body.device-ipad.ipad-page-turven.ipad-subtab-anytimers .dashboard-shell {
+  display: none;
+}
+
+body.device-ipad.ipad-page-turven.ipad-subtab-baktijden .ipad-turf-subview,
+body.device-ipad.ipad-page-turven.ipad-subtab-anytimers .ipad-turf-subview {
+  display: block;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 16px 20px;
 }
 
 body.device-ipad:not(.ipad-page-turven) .dashboard-shell {
@@ -2092,6 +2116,7 @@ body.device-mobiel .app-root {
 
 body.device-mobiel .dashboard-shell,
 body.device-mobiel .ipad-topbar,
+body.device-mobiel .ipad-turf-subbar,
 body.device-mobiel .ipad-page-root,
 body.device-mobiel .macbook-shell {
   display: none !important;
@@ -2219,6 +2244,7 @@ body.device-macbook .phone-main,
 body.device-macbook .phone-bottom-nav,
 body.device-macbook .dashboard-shell,
 body.device-macbook .ipad-topbar,
+body.device-macbook .ipad-turf-subbar,
 body.device-macbook .ipad-page-root {
   display: none !important;
 }
@@ -3536,4 +3562,280 @@ body.device-macbook .macbook-shell {
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   font-size: 13px;
+}
+
+/* ============================================================================
+   Ronde 02 — Huis-iPad: Subbalk, Whiteboard, Bak-tijden 2x2 & Cijferblok
+   ============================================================================ */
+
+.r02-ipad-subseg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(140px, 200px));
+  margin-bottom: 0;
+}
+
+.r02-ipad-subseg .segmented-btn {
+  padding: 8px 14px;
+  font-size: 14px;
+}
+
+.r02-ipad-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+/* iPad Anytimers (L3): links whiteboard, rechts Mijn anytimers; staand onder elkaar */
+.r02-ipad-any-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .r02-ipad-any-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.r02-wb-card {
+  padding: 14px;
+}
+
+.r02-wb-wrap {
+  width: 100%;
+  overflow-x: hidden;
+}
+
+.r02-wb-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+
+.r02-wb-table th,
+.r02-wb-table td {
+  border: 1px solid var(--border-subtle);
+  padding: 7px 2px;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.r02-wb-table thead th {
+  background: var(--bg-elevated);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.r02-wb-table th:first-child {
+  width: 54px;
+  text-align: left;
+  padding-left: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.r02-wb-table td.has-val {
+  font-weight: 800;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.r02-wb-table td.r02-wb-self {
+  background: var(--bg-panel);
+  opacity: 0.7;
+}
+
+/* iPad Bak-tijden (L4–L5) */
+.r02-ipad-bak-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.r02-ipad-bak-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.r02-ipad-bak-top .undo-bar {
+  flex: 1 1 320px;
+  margin-bottom: 0;
+}
+
+.r02-ipad-big-cta {
+  min-height: 58px;
+  padding: 14px 26px;
+  font-size: 18px;
+  font-family: var(--font-display);
+}
+
+.r02-ipad-bak-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.r02-ipad-podia-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 960px) {
+  .r02-ipad-bak-main {
+    grid-template-columns: 1fr;
+  }
+}
+
+.r02-podium-stage.is-ipad .r02-podium-name {
+  font-size: 16px;
+}
+
+.r02-podium-stage.is-ipad .r02-podium-time {
+  font-size: 15px;
+}
+
+.r02-podium-stage.is-ipad .r02-podium-col.is-gold .r02-podium-block { height: 78px; }
+.r02-podium-stage.is-ipad .r02-podium-col.is-silver .r02-podium-block { height: 58px; }
+.r02-podium-stage.is-ipad .r02-podium-col.is-bronze .r02-podium-block { height: 42px; }
+
+/* iPad Tijd invoeren + Groot cijferblok */
+.r02-ipad-input-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.r02-ipad-input-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.r02-ipad-input-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.95fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .r02-ipad-input-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.r02-ipad-input-left {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.r02-ipad-soort-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.r02-ipad-soort-tile {
+  min-height: 56px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.r02-ipad-soort-tile.is-active,
+.r02-who-tile.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+
+.r02-pad-display-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.r02-pad-display-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 70px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  margin-bottom: 10px;
+}
+
+.r02-pad-display-pair .r02-pad-display-box {
+  margin-bottom: 0;
+}
+
+.r02-pad-display-box.is-focused {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+}
+
+.r02-pad-display-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.r02-pad-display-box strong {
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 1.1;
+}
+
+.r02-numpad-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.r02-numpad-btn {
+  min-height: 60px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.r02-numpad-btn:hover,
+.r02-numpad-btn:active {
+  border-color: var(--accent);
+  background: var(--bg-card-hover);
 }

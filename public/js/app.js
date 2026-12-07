@@ -1033,19 +1033,27 @@
     if (realtimeDebounceTimer) clearTimeout(realtimeDebounceTimer);
     realtimeDebounceTimer = setTimeout(function () {
       refreshState(true);
-      if (SD.anytimers && SD.anytimers.loadState && (SD.anytimers.getState() || phoneTurfSubtab === 'anytimers')) {
+      if (SD.anytimers && SD.anytimers.loadState && (SD.anytimers.getState() || phoneTurfSubtab === 'anytimers' || ipadTurfSubtab === 'anytimers')) {
         SD.anytimers.loadState(true).then(function () {
-          if (SD.settings && SD.settings.getDeviceMode() === 'mobiel' && currentPhoneView === 'turven' && phoneTurfSubtab === 'anytimers') {
+          var mode = SD.settings ? SD.settings.getDeviceMode() : 'mobiel';
+          if (mode === 'mobiel' && currentPhoneView === 'turven' && phoneTurfSubtab === 'anytimers') {
             var sub = document.getElementById('mobile-turf-subcontent');
             if (sub) SD.anytimers.renderMobileView(sub);
+          } else if (mode === 'ipad' && currentIpadPage === 'turven' && ipadTurfSubtab === 'anytimers') {
+            var iSub = document.getElementById('ipad-turf-subview');
+            if (iSub) SD.anytimers.renderIpadView(iSub);
           }
         }).catch(function () {});
       }
-      if (SD.bakTijden && SD.bakTijden.loadState && (SD.bakTijden.getState() || phoneTurfSubtab === 'baktijden')) {
+      if (SD.bakTijden && SD.bakTijden.loadState && (SD.bakTijden.getState() || phoneTurfSubtab === 'baktijden' || ipadTurfSubtab === 'baktijden')) {
         SD.bakTijden.loadState(true).then(function () {
-          if (SD.settings && SD.settings.getDeviceMode() === 'mobiel' && currentPhoneView === 'turven' && phoneTurfSubtab === 'baktijden') {
+          var mode = SD.settings ? SD.settings.getDeviceMode() : 'mobiel';
+          if (mode === 'mobiel' && currentPhoneView === 'turven' && phoneTurfSubtab === 'baktijden') {
             var sub = document.getElementById('mobile-turf-subcontent');
             if (sub) SD.bakTijden.renderMobileView(sub);
+          } else if (mode === 'ipad' && currentIpadPage === 'turven' && ipadTurfSubtab === 'baktijden') {
+            var iSub = document.getElementById('ipad-turf-subview');
+            if (iSub) SD.bakTijden.renderIpadView(iSub);
           }
         }).catch(function () {});
       }
@@ -1167,6 +1175,16 @@
       });
     }
 
+    // iPad Turven 3-keuzebalk (Turven | Bak-tijden | Anytimers)
+    var ipadSubbar = document.getElementById('ipad-turf-subbar');
+    if (ipadSubbar) {
+      ipadSubbar.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-ipad-turf-tab]');
+        if (!btn) return;
+        setIpadTurfSubtab(btn.getAttribute('data-ipad-turf-tab'));
+      });
+    }
+
     // Modal sluiten via backdrop of Escape
     var modalRoot = document.getElementById('modal-root');
     if (modalRoot) {
@@ -1238,6 +1256,41 @@
 
   var currentPhoneView = 'huistaken';
   var currentIpadPage = 'turven';
+  var ipadTurfSubtab = 'turven';
+
+  function setIpadTurfSubtab(tab) {
+    var allowed = ['turven', 'baktijden', 'anytimers'];
+    if (allowed.indexOf(tab) === -1) tab = 'turven';
+    ipadTurfSubtab = tab;
+
+    document.body.classList.remove('ipad-subtab-turven', 'ipad-subtab-baktijden', 'ipad-subtab-anytimers');
+    document.body.classList.add('ipad-subtab-' + tab);
+
+    document.querySelectorAll('[data-ipad-turf-tab]').forEach(function (btn) {
+      var isAct = btn.getAttribute('data-ipad-turf-tab') === tab;
+      btn.classList.toggle('is-active', isAct);
+      btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+    });
+
+    var subRoot = document.getElementById('ipad-turf-subview');
+    if (!subRoot) return;
+    if (tab === 'turven') {
+      subRoot.classList.add('hidden');
+      if (SD.anytimers && SD.anytimers.clearIpadSelection) SD.anytimers.clearIpadSelection();
+      renderAll();
+    } else if (tab === 'baktijden') {
+      subRoot.classList.remove('hidden');
+      if (SD.anytimers && SD.anytimers.clearIpadSelection) SD.anytimers.clearIpadSelection();
+      if (SD.bakTijden && SD.bakTijden.renderIpadView) {
+        SD.bakTijden.renderIpadView(subRoot);
+      }
+    } else if (tab === 'anytimers') {
+      subRoot.classList.remove('hidden');
+      if (SD.anytimers && SD.anytimers.renderIpadView) {
+        SD.anytimers.renderIpadView(subRoot);
+      }
+    }
+  }
 
   function setPhoneView(view) {
     var allowed = ['huistaken', 'rooster', 'agenda', 'turven', 'instellingen'];
@@ -1286,7 +1339,7 @@
 
     var ipadRoot = document.getElementById('ipad-page-root');
     if (page === 'turven') {
-      renderAll();
+      setIpadTurfSubtab(ipadTurfSubtab);
     } else if (page === 'huistaken') {
       if (SD.huistaken && SD.huistaken.renderIpadHuistakenPage) {
         SD.huistaken.renderIpadHuistakenPage(ipadRoot);

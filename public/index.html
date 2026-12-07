@@ -59,6 +59,15 @@
       </nav>
     </header>
 
+    <!-- iPad Pagina 1 keuzebalk (Turven | Bak-tijden | Anytimers) -->
+    <div class="ipad-turf-subbar" id="ipad-turf-subbar" role="tablist" aria-label="Onderdeel Turven op iPad">
+      <div class="segmented-bar r02-ipad-subseg">
+        <button type="button" class="segmented-btn is-active" data-ipad-turf-tab="turven" role="tab" aria-selected="true">Turven</button>
+        <button type="button" class="segmented-btn" data-ipad-turf-tab="baktijden" role="tab" aria-selected="false">Bak-tijden</button>
+        <button type="button" class="segmented-btn" data-ipad-turf-tab="anytimers" role="tab" aria-selected="false">Anytimers</button>
+      </div>
+    </div>
+
     <!-- iPad Pagina 1: Turflijst (2-koloms dashboard, zonder Huistaak-knop en zonder Admin-knop) -->
     <div class="dashboard-shell" id="dashboard-shell">
       <aside class="sidebar">
@@ -108,6 +117,9 @@
         </div>
       </main>
     </div>
+
+    <!-- iPad Pagina 1 subview (Bak-tijden & Anytimers) -->
+    <main class="ipad-page-root ipad-turf-subview hidden" id="ipad-turf-subview" aria-label="iPad Turven subweergave"></main>
 
     <!-- iPad Pagina 2, 3, 4 container (Huistaken, Agenda, Instellingen) -->
     <main class="ipad-page-root" id="ipad-page-root" aria-label="iPad pagina"></main>
