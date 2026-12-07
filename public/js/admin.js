@@ -22,7 +22,8 @@
     accounts: [],
     huistakenState: null,
     meldingLogs: [],
-    persoonlijkeMailLogs: []
+    persoonlijkeMailLogs: [],
+    voorraadBijhouden: false
   };
   var editingProductId = null;
   var editingHuisgenootId = null;
@@ -30,6 +31,7 @@
   var selectedHuisgenootColor = COLOR_PALETTE[0];
   var expandedOverzichtId = null;
   var inlineHostContainer = null;
+  var voorraadReEnabledNotice = false;
 
   function updateAdminCornerButton() {
     var btn = document.getElementById('btn-open-admin');
@@ -148,7 +150,11 @@
       SD.api.adminFetchAccountsStatus().catch(function () { return []; }),
       SD.api.fetchHuistakenState(null).catch(function () { return null; }),
       SD.api.adminFetchMeldingLogs(35).catch(function () { return []; }),
-      SD.api.adminFetchPersoonlijkeMailLogs(40).catch(function () { return []; })
+      SD.api.adminFetchPersoonlijkeMailLogs(40).catch(function () { return []; }),
+      SD.api.fetchVoorraadBijhouden().catch(function () {
+        var eff = SD.offline ? SD.offline.getServerState() : null;
+        return !!(eff && eff.voorraad_bijhouden === true);
+      })
     ]).then(function (results) {
       adminCache.producten = results[0] || [];
       adminCache.huisgenoten = results[1] || [];
@@ -160,6 +166,7 @@
       adminCache.huistakenState = results[7] || null;
       adminCache.meldingLogs = results[8] || [];
       adminCache.persoonlijkeMailLogs = results[9] || [];
+      adminCache.voorraadBijhouden = results[10] === true;
       return adminCache;
     });
   }
@@ -259,6 +266,7 @@
   // --- TAB 1: PRODUCTEN & PRIJZEN ---
 
   function renderProductenTab() {
+    var voorraadActief = adminCache.voorraadBijhouden === true;
     var editing = null;
     if (editingProductId) {
       for (var k = 0; k < adminCache.producten.length; k++) {
@@ -283,9 +291,11 @@
               '</div>' +
               '<div class="admin-item-meta tabular">' +
                 'Prijs: <strong>' + SD.utils.escapeHtml(SD.utils.formatEuro(p.prijs_centen)) + '</strong>' +
-                ' · Voorraad: <strong>' + p.voorraad + '</strong>' +
-                ' · Waarschuwing &le; ' + p.lage_voorraad_drempel +
-                ' · Krat/verpakking: +' + p.standaard_verpakking +
+                (voorraadActief
+                  ? ' · Voorraad: <strong>' + p.voorraad + '</strong>' +
+                    ' · Waarschuwing &le; ' + p.lage_voorraad_drempel +
+                    ' · Krat/verpakking: +' + p.standaard_verpakking
+                  : '') +
               '</div>' +
             '</div>' +
           '</div>' +
@@ -301,7 +311,27 @@
     var nextOrder = adminCache.producten.length + 1;
     var formTitle = editing ? 'Product bewerken: ' + editing.naam : 'Nieuw product toevoegen';
 
+    var toggleCardHtml =
+      '<div class="admin-card">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">' +
+          '<div style="flex:1;min-width:220px;">' +
+            '<h3 class="admin-section-title" style="margin:0 0 4px 0;">Voorraad bijhouden</h3>' +
+            '<p class="form-help" style="margin:0;">Als dit uit staat, is nergens in de app voorraad zichtbaar en verandert de voorraad niet bij turven. De bestaande voorraadgegevens blijven bewaard.</p>' +
+          '</div>' +
+          '<label class="theme-toggle-row" style="gap:10px;padding:8px 12px;border-radius:var(--radius-sm);border:1px solid var(--border-strong);background:var(--bg-elevated);">' +
+            '<span style="font-size:14px;font-weight:700;">' + (voorraadActief ? 'Aan' : 'Uit') + '</span>' +
+            '<input type="checkbox" class="theme-checkbox" id="admin-toggle-voorraad"' + (voorraadActief ? ' checked' : '') + '>' +
+          '</label>' +
+        '</div>' +
+        (voorraadReEnabledNotice && voorraadActief
+          ? '<div class="form-error" style="margin-top:12px;margin-bottom:0;background:var(--amber-soft);border-color:var(--amber);color:var(--text-primary);">' +
+              '<strong>Let op:</strong> voorraad bijhouden staat weer aan. De voorraad is sinds het uitzetten niet bijgehouden — tel zo nodig de echte voorraad en stel deze bij onder <em>Correcties &amp; turven</em>.' +
+            '</div>'
+          : '') +
+      '</div>';
+
     var bodyHtml =
+      toggleCardHtml +
       '<div class="admin-card">' +
         '<h3 class="admin-section-title">' + SD.utils.escapeHtml(formTitle) + '</h3>' +
         '<p class="form-help" style="margin:0 0 12px 0;">Een nieuwe prijs geldt alleen voor nieuwe turven. Eerdere turven bewaren altijd de prijs van dat moment.</p>' +
@@ -315,19 +345,21 @@
               '<label class="form-label" for="prod-prijs">Prijs in euro</label>' +
               '<input class="form-input tabular" id="prod-prijs" type="text" inputmode="decimal" required value="' + SD.utils.escapeHtml(editing ? SD.utils.formatCentenInput(editing.prijs_centen) : '') + '" placeholder="Bijv. 0,52">' +
             '</div>' +
-            '<div class="form-field">' +
-              '<label class="form-label" for="prod-drempel">Waarschuwing bij voorraad &le;</label>' +
-              '<input class="form-input tabular" id="prod-drempel" type="number" min="0" max="500" required value="' + (editing ? editing.lage_voorraad_drempel : 12) + '">' +
-            '</div>' +
-            '<div class="form-field">' +
-              '<label class="form-label" for="prod-verpakking">Standaard verpakking (snelle knop)</label>' +
-              '<input class="form-input tabular" id="prod-verpakking" type="number" min="1" max="500" required value="' + (editing ? editing.standaard_verpakking : 24) + '">' +
-            '</div>' +
-            (!editing
+            (voorraadActief
               ? '<div class="form-field">' +
-                  '<label class="form-label" for="prod-voorraad">Beginvoorraad</label>' +
-                  '<input class="form-input tabular" id="prod-voorraad" type="number" min="0" max="10000" value="0">' +
-                '</div>'
+                  '<label class="form-label" for="prod-drempel">Waarschuwing bij voorraad &le;</label>' +
+                  '<input class="form-input tabular" id="prod-drempel" type="number" min="0" max="500" required value="' + (editing ? editing.lage_voorraad_drempel : 12) + '">' +
+                '</div>' +
+                '<div class="form-field">' +
+                  '<label class="form-label" for="prod-verpakking">Standaard verpakking (snelle knop)</label>' +
+                  '<input class="form-input tabular" id="prod-verpakking" type="number" min="1" max="500" required value="' + (editing ? editing.standaard_verpakking : 24) + '">' +
+                '</div>' +
+                (!editing
+                  ? '<div class="form-field">' +
+                      '<label class="form-label" for="prod-voorraad">Beginvoorraad</label>' +
+                      '<input class="form-input tabular" id="prod-voorraad" type="number" min="0" max="10000" value="0">' +
+                    '</div>'
+                  : '')
               : '') +
             '<div class="form-field">' +
               '<label class="form-label" for="prod-volgorde">Volgorde</label>' +
@@ -352,6 +384,37 @@
 
     renderAdminShell(bodyHtml);
 
+    var toggleEl = document.getElementById('admin-toggle-voorraad');
+    if (toggleEl) {
+      toggleEl.addEventListener('change', function () {
+        var nextVal = !!toggleEl.checked;
+        var wasOff = !voorraadActief;
+        toggleEl.disabled = true;
+        SD.api
+          .adminSetVoorraadBijhouden(nextVal)
+          .then(function () {
+            adminCache.voorraadBijhouden = nextVal;
+            voorraadReEnabledNotice = nextVal && wasOff;
+            if (voorraadReEnabledNotice) {
+              SD.utils.showToast('Voorraad bijhouden staat weer aan. De voorraad is sinds het uitzetten niet bijgehouden en moet mogelijk gecorrigeerd worden.', 'info');
+            } else {
+              SD.utils.showToast(nextVal ? 'Voorraad bijhouden aangezet.' : 'Voorraad bijhouden uitgezet.', 'success');
+            }
+            SD.app.refreshState(true);
+            if (SD.macbook && SD.macbook.render && SD.settings && SD.settings.getDeviceMode() === 'macbook') {
+              SD.macbook.render();
+            } else {
+              renderProductenTab();
+            }
+          })
+          .catch(function (err) {
+            toggleEl.disabled = false;
+            toggleEl.checked = voorraadActief;
+            SD.utils.showToast(err.message || 'Kon instelling niet opslaan.', 'error');
+          });
+      });
+    }
+
     var cancelBtn = document.getElementById('prod-cancel-edit');
     if (cancelBtn) {
       cancelBtn.addEventListener('click', function () {
@@ -364,12 +427,14 @@
       e.preventDefault();
       var naam = document.getElementById('prod-naam').value.trim();
       var prijsCenten = SD.utils.parseEuroToCenten(document.getElementById('prod-prijs').value);
-      var drempel = parseInt(document.getElementById('prod-drempel').value, 10);
-      var verpakking = parseInt(document.getElementById('prod-verpakking').value, 10);
+      var drempelEl = document.getElementById('prod-drempel');
+      var verpakkingEl = document.getElementById('prod-verpakking');
+      var drempel = drempelEl ? parseInt(drempelEl.value, 10) : (editing ? editing.lage_voorraad_drempel : 12);
+      var verpakking = verpakkingEl ? parseInt(verpakkingEl.value, 10) : (editing ? editing.standaard_verpakking : 24);
       var volgorde = parseInt(document.getElementById('prod-volgorde').value, 10);
       var actief = document.getElementById('prod-actief').value === 'true';
       var voorraadEl = document.getElementById('prod-voorraad');
-      var voorraad = voorraadEl ? parseInt(voorraadEl.value, 10) : 0;
+      var voorraad = voorraadEl ? parseInt(voorraadEl.value, 10) : (editing ? editing.voorraad : 0);
 
       if (!naam) {
         SD.utils.showToast('Vul een productnaam in.', 'error');
@@ -683,6 +748,7 @@
   // --- TAB 3: CORRECTIES & VOORRAAD ---
 
   function renderCorrectiesTab() {
+    var voorraadActief = adminCache.voorraadBijhouden === true;
     var hgOptions = '';
     for (var i = 0; i < adminCache.huisgenoten.length; i++) {
       var h = adminCache.huisgenoten[i];
@@ -692,7 +758,7 @@
     var prodOptions = '';
     for (var j = 0; j < adminCache.producten.length; j++) {
       var p = adminCache.producten[j];
-      prodOptions += '<option value="' + SD.utils.escapeHtml(p.id) + '">' + SD.utils.escapeHtml(p.naam) + ' (nu ' + p.voorraad + ' op voorraad · ' + SD.utils.escapeHtml(SD.utils.formatEuro(p.prijs_centen)) + ')</option>';
+      prodOptions += '<option value="' + SD.utils.escapeHtml(p.id) + '">' + SD.utils.escapeHtml(p.naam) + ' (' + (voorraadActief ? 'nu ' + p.voorraad + ' op voorraad · ' : '') + SD.utils.escapeHtml(SD.utils.formatEuro(p.prijs_centen)) + ')</option>';
     }
 
     var turvenHtml = '';
@@ -770,40 +836,46 @@
               '<input class="form-input" id="corr-notitie" type="text" placeholder="Bijv. per ongeluk te vaak getikt">' +
             '</div>' +
           '</div>' +
-          '<label style="display:flex;align-items:center;margin-top:12px;font-size:14px;color:var(--text-secondary);">' +
-            '<input type="checkbox" id="corr-voorraad" style="margin-right:8px;width:18px;height:18px;">' +
-            'Voorraad ook mee aanpassen' +
-          '</label>' +
+          (voorraadActief
+            ? '<label style="display:flex;align-items:center;margin-top:12px;font-size:14px;color:var(--text-secondary);">' +
+                '<input type="checkbox" id="corr-voorraad" style="margin-right:8px;width:18px;height:18px;">' +
+                'Voorraad ook mee aanpassen' +
+              '</label>'
+            : '') +
           '<button type="submit" class="btn btn-primary" style="margin-top:12px;">Correctie toepassen</button>' +
         '</form>' +
       '</div>' +
 
-      '<div class="admin-card">' +
-        '<h3 class="admin-section-title">Exacte voorraad instellen (na tellen)</h3>' +
-        '<form id="admin-set-voorraad-form">' +
-          '<div class="form-grid">' +
-            '<div class="form-field">' +
-              '<label class="form-label" for="sv-prod">Product</label>' +
-              '<select class="form-select" id="sv-prod">' + prodOptions + '</select>' +
-            '</div>' +
-            '<div class="form-field">' +
-              '<label class="form-label" for="sv-aantal">Getelde totale voorraad</label>' +
-              '<input class="form-input tabular" id="sv-aantal" type="number" min="0" max="10000" required placeholder="Bijv. 36">' +
-            '</div>' +
-            '<div class="form-field form-field-full">' +
-              '<label class="form-label" for="sv-notitie">Notitie (optioneel)</label>' +
-              '<input class="form-input" id="sv-notitie" type="text" placeholder="Bijv. Kratjes geteld in de gang">' +
-            '</div>' +
-          '</div>' +
-          '<button type="submit" class="btn btn-primary" style="margin-top:12px;">Voorraad opslaan</button>' +
-        '</form>' +
-      '</div>' +
+      (voorraadActief
+        ? '<div class="admin-card">' +
+            '<h3 class="admin-section-title">Exacte voorraad instellen (na tellen)</h3>' +
+            '<form id="admin-set-voorraad-form">' +
+              '<div class="form-grid">' +
+                '<div class="form-field">' +
+                  '<label class="form-label" for="sv-prod">Product</label>' +
+                  '<select class="form-select" id="sv-prod">' + prodOptions + '</select>' +
+                '</div>' +
+                '<div class="form-field">' +
+                  '<label class="form-label" for="sv-aantal">Getelde totale voorraad</label>' +
+                  '<input class="form-input tabular" id="sv-aantal" type="number" min="0" max="10000" required placeholder="Bijv. 36">' +
+                '</div>' +
+                '<div class="form-field form-field-full">' +
+                  '<label class="form-label" for="sv-notitie">Notitie (optioneel)</label>' +
+                  '<input class="form-input" id="sv-notitie" type="text" placeholder="Bijv. Kratjes geteld in de gang">' +
+                '</div>' +
+              '</div>' +
+              '<button type="submit" class="btn btn-primary" style="margin-top:12px;">Voorraad opslaan</button>' +
+            '</form>' +
+          '</div>'
+        : '') +
 
       '<h3 class="admin-section-title">Laatste 25 turven (ook na 10 min ongedaan te maken)</h3>' +
       (turvenHtml || '<p style="color:var(--text-muted);">Nog geen turven.</p>') +
 
-      '<h3 class="admin-section-title" style="margin-top:18px;">Laatste voorraadwijzigingen</h3>' +
-      (mutatiesHtml || '<p style="color:var(--text-muted);">Nog geen voorraadwijzigingen.</p>');
+      (voorraadActief
+        ? '<h3 class="admin-section-title" style="margin-top:18px;">Laatste voorraadwijzigingen</h3>' +
+          (mutatiesHtml || '<p style="color:var(--text-muted);">Nog geen voorraadwijzigingen.</p>')
+        : '');
 
     renderAdminShell(bodyHtml);
 
@@ -813,7 +885,8 @@
       var prodId = document.getElementById('corr-prod').value;
       var aantal = parseInt(document.getElementById('corr-aantal').value, 10);
       var notitie = document.getElementById('corr-notitie').value.trim();
-      var pasVoorraad = document.getElementById('corr-voorraad').checked;
+      var pasVoorraadEl = document.getElementById('corr-voorraad');
+      var pasVoorraad = voorraadActief && pasVoorraadEl ? pasVoorraadEl.checked : false;
 
       if (isNaN(aantal) || aantal === 0) {
         SD.utils.showToast('Vul een getal ongelijk aan 0 in.', 'error');
@@ -832,28 +905,31 @@
         });
     });
 
-    document.getElementById('admin-set-voorraad-form').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var prodId = document.getElementById('sv-prod').value;
-      var aantal = parseInt(document.getElementById('sv-aantal').value, 10);
-      var notitie = document.getElementById('sv-notitie').value.trim();
+    var setVoorraadForm = document.getElementById('admin-set-voorraad-form');
+    if (setVoorraadForm) {
+      setVoorraadForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var prodId = document.getElementById('sv-prod').value;
+        var aantal = parseInt(document.getElementById('sv-aantal').value, 10);
+        var notitie = document.getElementById('sv-notitie').value.trim();
 
-      if (isNaN(aantal) || aantal < 0) {
-        SD.utils.showToast('Vul een geldig aantal (0 of hoger) in.', 'error');
-        return;
-      }
+        if (isNaN(aantal) || aantal < 0) {
+          SD.utils.showToast('Vul een geldig aantal (0 of hoger) in.', 'error');
+          return;
+        }
 
-      SD.api
-        .adminSetVoorraad(prodId, aantal, notitie)
-        .then(function () {
-          SD.utils.showToast('Voorraad bijgewerkt naar ' + aantal + '.', 'success');
-          SD.app.refreshState(true);
-          loadAndRenderAdminPanel();
-        })
-        .catch(function (err) {
-          SD.utils.showToast(err.message || 'Kon voorraad niet opslaan.', 'error');
-        });
-    });
+        SD.api
+          .adminSetVoorraad(prodId, aantal, notitie)
+          .then(function () {
+            SD.utils.showToast('Voorraad bijgewerkt naar ' + aantal + '.', 'success');
+            SD.app.refreshState(true);
+            loadAndRenderAdminPanel();
+          })
+          .catch(function (err) {
+            SD.utils.showToast(err.message || 'Kon voorraad niet opslaan.', 'error');
+          });
+      });
+    }
 
     document.getElementById('admin-tab-body').addEventListener('click', function (e) {
       var undoBtn = e.target.closest('[data-admin-undo]');

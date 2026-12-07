@@ -251,13 +251,16 @@
     var producten = state.producten || [];
     var huisgenoten = state.huisgenoten || [];
     var activeProd = ensureSelectedProduct(state);
+    var voorraadActief = SD.productKeuze ? SD.productKeuze.isVoorraadActief(state) : !!(state.voorraad_bijhouden === true);
 
-    // 1. Waarschuwingsbanner ALLEEN als voorraad bijna op of op is
+    // 1. Waarschuwingsbanner ALLEEN als voorraad aan staat én bijna op of op is
     var emptyProds = [];
     var lowProds = [];
-    for (var p = 0; p < producten.length; p++) {
-      if (producten[p].voorraad <= 0) emptyProds.push(producten[p].naam);
-      else if (producten[p].voorraad <= producten[p].lage_voorraad_drempel) lowProds.push(producten[p].naam + ' (' + producten[p].voorraad + ')');
+    if (voorraadActief) {
+      for (var p = 0; p < producten.length; p++) {
+        if (producten[p].voorraad <= 0) emptyProds.push(producten[p].naam);
+        else if (producten[p].voorraad <= producten[p].lage_voorraad_drempel) lowProds.push(producten[p].naam + ' (' + producten[p].voorraad + ')');
+      }
     }
 
     var alertBannerHtml = '';
@@ -375,30 +378,33 @@
         '<div class="mobile-turf-other-grid">' + otherBtns + '</div>' +
       '</details>';
 
-    // 5. Voorraad onderaan
-    var voorraadRows = '';
-    for (var v = 0; v < producten.length; v++) {
-      var vp = producten[v];
-      var vEmpty = vp.voorraad <= 0;
-      var vLow = !vEmpty && vp.voorraad <= vp.lage_voorraad_drempel;
-      voorraadRows +=
-        '<div class="voorraad-row' + (vEmpty ? ' is-empty' : (vLow ? ' is-low' : '')) + '">' +
-          '<div class="voorraad-left">' +
-            '<span class="voorraad-name">' + SD.utils.escapeHtml(vp.naam) + '</span>' +
-            (vEmpty ? '<span class="voorraad-badge">Op</span>' : (vLow ? '<span class="voorraad-badge">Bijna op</span>' : '')) +
-          '</div>' +
-          '<span class="voorraad-count tabular">' + vp.voorraad + '</span>' +
-        '</div>';
-    }
+    // 5. Voorraad onderaan (alleen als voorraad aan staat)
+    var voorraadCardHtml = '';
+    if (voorraadActief) {
+      var voorraadRows = '';
+      for (var v = 0; v < producten.length; v++) {
+        var vp = producten[v];
+        var vEmpty = vp.voorraad <= 0;
+        var vLow = !vEmpty && vp.voorraad <= vp.lage_voorraad_drempel;
+        voorraadRows +=
+          '<div class="voorraad-row' + (vEmpty ? ' is-empty' : (vLow ? ' is-low' : '')) + '">' +
+            '<div class="voorraad-left">' +
+              '<span class="voorraad-name">' + SD.utils.escapeHtml(vp.naam) + '</span>' +
+              (vEmpty ? '<span class="voorraad-badge">Op</span>' : (vLow ? '<span class="voorraad-badge">Bijna op</span>' : '')) +
+            '</div>' +
+            '<span class="voorraad-count tabular">' + vp.voorraad + '</span>' +
+          '</div>';
+      }
 
-    var voorraadCardHtml =
-      '<section class="section-card">' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">' +
-          '<h2 class="section-card-title" style="margin:0;">Voorraad</h2>' +
-          '<button type="button" class="btn btn-sm" data-mobile-open-voorraad="1">Voorraad aanvullen</button>' +
-        '</div>' +
-        '<div class="voorraad-list" style="margin-bottom:0;">' + voorraadRows + '</div>' +
-      '</section>';
+      voorraadCardHtml =
+        '<section class="section-card">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">' +
+            '<h2 class="section-card-title" style="margin:0;">Voorraad</h2>' +
+            '<button type="button" class="btn btn-sm" data-mobile-open-voorraad="1">Voorraad aanvullen</button>' +
+          '</div>' +
+          '<div class="voorraad-list" style="margin-bottom:0;">' + voorraadRows + '</div>' +
+        '</section>';
+    }
 
     // 6. Jaaroverzicht onderaan
     var maand = state.huidige_maand || {};

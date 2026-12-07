@@ -5,7 +5,7 @@
 ## Voortgangslogboek
 - [x] Stap 0: Branch `r02-uitbreiding` aangemaakt, vóór-screenshots en productwissel-meting gemaakt, `docs/r02-3-plan.md` geschreven
 - [x] Stap 1: Onderdeel 1 — Schermranden iPhone, biertje-icoon en productwissel (A1–A3, B1, C1–C5)
-- [ ] Stap 2: Onderdeel 2 — Voorraad aan of uit (D1–D7)
+- [x] Stap 2: Onderdeel 2 — Voorraad aan of uit (D1–D7)
 - [ ] Stap 3: Onderdeel 3 — Agenda voor iedereen, e-mailveld, fiscus Lars (E1–E6, E8, F1, G1–G2)
 - [ ] Stap 4: Onderdeel 4 — Database en logica voor Anytimers en Bak-tijden (I, J, K, L7, M, Z1–Z2)
 - [ ] Stap 5: Onderdeel 5 — Telefoon: Turven met drie keuzes, Anytimers en Bak-tijden (H1–H2, I, J, K, E1–E2)
@@ -19,7 +19,7 @@
 | A1–A3 | gedaan | `public/css/style.css`, `public/index.html`, `public/manifest.json`, `public/js/settings.js` | Browser 390×844 & 430×932 (met gesimuleerde safe-area top=59px, bottom=34px), iPad 1194×834 | Alleen voor `body.device-mobiel`; iPad en MacBook ongewijzigd |
 | B1 | gedaan | `public/index.html`, `public/js/utils.js` | `grep -rn "M17 8h1a4" public/` (0 resultaten) + browser | Nieuw biertje-lijnicoon (`stroke-width="1.9"`, 24×24) op mobiel en iPad |
 | C1–C5 | gedaan | `public/js/product-keuze.js`, `public/js/app.js`, `tests/r02-product-keuze.test.js` | `npm test` (26/26 groen) + browsermeting | Vóór: mobiel bleef na 78 ms op "+1 Bier turven"; na: 0,6 ms synchroon bijgewerkt |
-| D1–D7 | nog te doen | — | — | |
+| D1–D7 | gedaan | `supabase/migration_r02.sql`, `public/js/product-keuze.js`, `public/js/voorraad.js`, `public/js/offline.js`, `public/js/app.js`, `public/js/admin.js`, `public/js/macbook.js`, `public/js/api.js` | `tests/r02-voorraad-toggle.test.js` (30/30 groen) | Standaard uit (`sd_instellingen`); verbergt voorraad op alle apparaten; waarschuwing bij opnieuw aanzetten |
 | E1–E8 | nog te doen | — | — | |
 | F1 | nog te doen | — | — | |
 | G1–G2 | nog te doen | — | — | |

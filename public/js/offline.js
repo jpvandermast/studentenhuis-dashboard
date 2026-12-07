@@ -172,11 +172,13 @@
 
     var latestLocalTurf = null;
 
+    var voorraadActief = !!(state.voorraad_bijhouden === true);
+
     for (i = 0; i < combined.length; i++) {
       var act = combined[i];
       if (act.type === 'turf') {
         var prod = productenMap[act.product_id];
-        if (prod && prod.voorraad > 0) {
+        if (voorraadActief && prod && prod.voorraad > 0) {
           prod.voorraad = Math.max(0, prod.voorraad - 1);
         }
 
@@ -224,7 +226,7 @@
       } else if (act.type === 'activiteit_turf') {
         var aProd = productenMap[act.product_id];
         var qty = Number(act.aantal) || 1;
-        if (aProd && aProd.voorraad > 0) {
+        if (voorraadActief && aProd && aProd.voorraad > 0) {
           aProd.voorraad = Math.max(0, aProd.voorraad - qty);
         }
         var aMonthKey = SD.utils.getAmsterdamParts(new Date(act.created_at)).monthKey;

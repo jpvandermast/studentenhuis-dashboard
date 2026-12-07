@@ -98,6 +98,7 @@
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_datumprikkers' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_datumprikker_opties' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_datumprikker_antwoorden' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_instellingen' }, onChange)
         .subscribe();
     } catch (e) {
       // Realtime is optioneel; periodieke verversing vangt updates op
@@ -774,6 +775,19 @@
       .then(unwrap);
   }
 
+  function fetchVoorraadBijhouden() {
+    return getClient()
+      .rpc('sd_voorraad_is_actief')
+      .then(unwrap)
+      .then(function (val) { return val === true; });
+  }
+
+  function adminSetVoorraadBijhouden(actief) {
+    return getClient()
+      .rpc('sd_admin_set_voorraad_bijhouden', { p_actief: !!actief })
+      .then(unwrap);
+  }
+
   function adminFetchPersoonlijkeMailLogs(limit) {
     return getClient()
       .from('sd_persoonlijke_mail_logs')
@@ -848,7 +862,9 @@
     deleteDatumprikker: deleteDatumprikker,
     prikkerToActiviteit: prikkerToActiviteit,
     addActiviteitTurf: addActiviteitTurf,
-    adminFetchPersoonlijkeMailLogs: adminFetchPersoonlijkeMailLogs
+    adminFetchPersoonlijkeMailLogs: adminFetchPersoonlijkeMailLogs,
+    fetchVoorraadBijhouden: fetchVoorraadBijhouden,
+    adminSetVoorraadBijhouden: adminSetVoorraadBijhouden
   };
 
   global.SD = SD;
