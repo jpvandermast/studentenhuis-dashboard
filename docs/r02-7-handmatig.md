@@ -1,13 +1,8 @@
 # Handmatige stappen ronde 02: fixes, agenda voor iedereen, voorraad aan/uit, Anytimers en Bak-tijden
 
-*Wat Claude Code al gedaan heeft: alles gecontroleerd (lokaal op een kopie van de database en in de browser als telefoon, iPad en MacBook), 3 kleine fouten opgelost en naar de branch gepusht. De migratie op de echte database volgt zodra Josse daar in Claude Code akkoord op geeft (stap 0).*
+*Wat Claude Code al gedaan heeft: alles gecontroleerd (lokaal op een kopie van de database en in de browser als telefoon, iPad en MacBook), 3 kleine fouten opgelost en naar de branch gepusht. Na jouw akkoord is de migratie op de echte database gedraaid (twee keer, zonder fouten).*
 
-## Stap 0: akkoord geven voor de migratie
-- **Waarom:** de nieuwe onderdelen (Anytimers, Bak-tijden, voorraad aan/uit) hebben nieuwe tabellen nodig in Supabase.
-- **Waarom de AI dit niet kon:** de veiligheidscontrole van Claude Code vraagt jouw akkoord voordat er iets in de gedeelde database verandert.
-- **Wat doen:** zeg in Claude Code "ja, voer de migratie uit". Claude Code doet de rest.
-- **Gelukt als:** Claude Code meldt dat de migratie twee keer zonder fouten is gedraaid.
-- **Goed om te weten:** na de migratie staat voorraad bijhouden **uit**, ook in de huidige app op de telefoons. Turven gaat gewoon door, alleen de voorraad telt niet meer af.
+**Goed om te weten:** sinds de migratie staat voorraad bijhouden **uit**, ook in de huidige app op de telefoons. Turven gaat gewoon door, alleen de voorraad telt niet meer af.
 
 ## Stap 1: de preview bekijken
 - **Waarom:** de eisen zeggen "eerst preview": jij beslist of het live mag.
@@ -33,7 +28,7 @@
 ## Stap 3: de stand van het whiteboard invoeren
 - **Waarom:** de app begint met nul anytimers; jij zet de huidige stand erin.
 - **Waarom de AI dit niet kon:** de eisen zeggen dat jij dit doet (alleen jij kent de juiste stand).
-- **Wat doen:** kan na stap 0 al op de preview of later op de live app: MacBook → Admin → **Anytimers** → per houder (rij) en "op wie" (kolom) met + en − het aantal zetten.
+- **Wat doen:** kan nu al op de preview of later op de live app: MacBook → Admin → **Anytimers** → per houder (rij) en "op wie" (kolom) met + en − het aantal zetten.
 - **Gelukt als:** de tabel klopt met het whiteboard.
 
 ## Daarna

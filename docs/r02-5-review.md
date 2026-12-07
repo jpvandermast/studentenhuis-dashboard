@@ -1,11 +1,11 @@
 # Review ronde 02: fixes, agenda voor iedereen, voorraad aan/uit, Anytimers en Bak-tijden
 
 ## Controle 1 — 7 december 2026
-**Oordeel:** goedgekeurd na eigen fixes (wacht op migratie-akkoord en preview)
+**Oordeel:** goedgekeurd na eigen fixes (migratie uitgevoerd, wacht op preview)
 **Branch:** `r02-uitbreiding` · gecontroleerd tot commit `ada8788`
 
 ### In het kort (voor Josse)
-Antigravity heeft deze grote ronde goed gebouwd: alle onderdelen zijn er en werken. Ik heb de database-migratie op een lokale kopie van de database twee keer gedraaid en ruim 70 rechtencontroles gedaan (maker, andere huisgenoot, admin, niet ingelogd, iPad): allemaal goed. Daarna heb ik de app lokaal als telefoon, iPad en MacBook doorgeklikt. Ik vond twee fouten en heb die zelf opgelost: op de iPad bleef het Anytimers- of Bak-tijden-scherm bovenaan staan als je naar Agenda/Huistaken/Instellingen ging, en de iPad-podia waren te klein om van een afstand te lezen. De migratie staat nog niet op de echte database: daarvoor vraag ik eerst je akkoord. Daarna kun je de preview testen.
+Antigravity heeft deze grote ronde goed gebouwd: alle onderdelen zijn er en werken. Ik heb de database-migratie op een lokale kopie van de database twee keer gedraaid en ruim 70 rechtencontroles gedaan (maker, andere huisgenoot, admin, niet ingelogd, iPad): allemaal goed. Daarna heb ik de app lokaal als telefoon, iPad en MacBook doorgeklikt. Ik vond twee fouten en heb die zelf opgelost: op de iPad bleef het Anytimers- of Bak-tijden-scherm bovenaan staan als je naar Agenda/Huistaken/Instellingen ging, en de iPad-podia waren te klein om van een afstand te lezen. Na jouw akkoord heb ik de migratie op de echte database gedraaid (twee keer, zonder fouten). Je kunt nu de preview testen.
 
 ### Eisen
 Getest = lokaal gedraaid (app + lokale Postgres/PostgREST met de echte migraties van `main` + `migration_r02.sql`, nep-inlog als admin, huisgenoot en tweede huisgenoot). Code = alleen in de code gecontroleerd.
@@ -61,7 +61,7 @@ Getest = lokaal gedraaid (app + lokale Postgres/PostgREST met de echte migraties
 | L8/Z3 | ok (getest) | 1194×834, 1024×768, 834×1194 en 390×844: geen horizontaal scrollen | |
 | M1–M2 | ok (getest) | matrix met −/+, correctielog (2 regels), alleen admin | |
 | M3–M6 | ok (getest) | soort toevoegen, dubbele naam/31 tekens geweigerd, verbergen/herstellen, volgorde, tijden verwijderen | |
-| Z1 | ok (getest) | lokaal: migraties van `main` + r02 twee keer, 0 fouten; alle 38 bestaande functies bestaan nog met dezelfde parameters (geen dubbele overloads); vervangen turf-functies vergeleken met live-definities: alleen de voorraad-voorwaarde erbij | **nog niet op de echte database** |
+| Z1 | ok (getest) | lokaal: migraties van `main` + r02 twee keer, 0 fouten; alle 38 bestaande functies bestaan nog met dezelfde parameters (geen dubbele overloads); vervangen turf-functies vergeleken met live-definities: alleen de voorraad-voorwaarde erbij | live uitgevoerd 7 dec (2×, 0 fouten): 61 sd_-functies, geen dubbele, 4 soorten, voorraad = false, RLS aan op alle 5 nieuwe tabellen |
 | Z2 | ok | 44/44 groen; logica in losse Node-bestanden | |
 | Z4 | ok | al mijn tests lokaal; niets geschreven in de echte database | |
 
@@ -87,4 +87,5 @@ Getest = lokaal gedraaid (app + lokale Postgres/PostgREST met de echte migraties
 Grotendeels. Het rapport zei "alle iPad-schermen getest", maar de fout dat Anytimers/Bak-tijden op andere iPad-pagina's bleef hangen is gemist (er is waarschijnlijk niet van tab gewisseld). De rest klopte met wat ik vond.
 
 ### Live zetten
-Eerst preview (volgens de eisen). Nog te doen door Claude Code na akkoord van Josse: `supabase/migration_r02.sql` op de echte database draaien (werd tegengehouden door de veiligheidscontrole van Claude Code). Preview: https://studentenhuis-dashboard-git-r02-uitbreiding-jpvandermast.vercel.app/
+Eerst preview (volgens de eisen). `supabase/migration_r02.sql` is na akkoord van Josse op 7 december twee keer op de echte database gedraaid, zonder fouten. Security-advisor: geen nieuwe soorten meldingen. De r02-functies staan net als alle bestaande `sd_`-functies in de waarschuwing "security definer uitvoerbaar door anon/authenticated" (Supabase geeft standaard rechten); de admin-functies controleren zelf `sd_is_admin()` (getest). Rooktest preview (iPad, niet ingelogd, alleen lezen): Bak-tijden en Anytimers laden vanuit de echte database, 0 console-errors. Niet gemerged: wacht op akkoord van Josse na de preview.
+Preview: https://studentenhuis-dashboard-git-r02-uitbreiding-jpvandermast.vercel.app/
