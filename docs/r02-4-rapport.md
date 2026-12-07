@@ -7,7 +7,7 @@
 - [x] Stap 1: Onderdeel 1 — Schermranden iPhone, biertje-icoon en productwissel (A1–A3, B1, C1–C5)
 - [x] Stap 2: Onderdeel 2 — Voorraad aan of uit (D1–D7)
 - [x] Stap 3: Onderdeel 3 — Agenda voor iedereen, e-mailveld, fiscus Lars (E1–E6, E8, F1, G1–G2)
-- [ ] Stap 4: Onderdeel 4 — Database en logica voor Anytimers en Bak-tijden (I, J, K, L7, M, Z1–Z2)
+- [x] Stap 4: Onderdeel 4 — Database en logica voor Anytimers en Bak-tijden (I, J, K, L7, M, Z1–Z2)
 - [ ] Stap 5: Onderdeel 5 — Telefoon: Turven met drie keuzes, Anytimers en Bak-tijden (H1–H2, I, J, K, E1–E2)
 - [ ] Stap 6: Onderdeel 6 — Huis-iPad (H3, L1–L8, E7)
 - [ ] Stap 7: Onderdeel 7 — Admin op de MacBook (M1–M6)
@@ -29,7 +29,7 @@
 | K1–K5 | nog te doen | — | — | |
 | L1–L8 | nog te doen | — | — | |
 | M1–M6 | nog te doen | — | — | |
-| Z1–Z4 | nog te doen | — | — | |
+| Z1–Z2 | gedaan | `supabase/migration_r02.sql`, `public/js/bak-tijden-logica.js`, `public/js/anytimers-logica.js`, `tests/r02-*.test.js` | `npm test` (44/44 groen) | Additieve/idempotente migratie met RLS aan + alle Node-tests groen |
 
 ## Keuzes die ik maakte
 - **Fiscus-tekst en fallback (G1):** Omdat `r02-1-eisen.md` (de maatstaf) bij G1 vraagt dat `grep -i sophie` in `public/` en `api/` alleen de vaste ruil in het rooster oplevert, heb ik naast `public/js/admin.js` ook in `api/monthly-close.js` `"Hoi Sophie,"` vervangen door `"Hoi Lars,"` en de hardcoded fallback `'sophieck2003@gmail.com'` weggehaald (zodat het adres altijd uit `MAIL_TO` in Vercel komt).

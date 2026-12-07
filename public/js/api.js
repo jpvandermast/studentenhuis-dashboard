@@ -99,6 +99,10 @@
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_datumprikker_opties' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_datumprikker_antwoorden' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_instellingen' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_anytimers' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_anytimer_correcties' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_bak_soorten' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_bak_tijden' }, onChange)
         .subscribe();
     } catch (e) {
       // Realtime is optioneel; periodieke verversing vangt updates op
@@ -828,6 +832,117 @@
       .then(unwrap);
   }
 
+  // --- Ronde 02: Anytimers & Bak-tijden ---
+
+  function fetchAnytimersState() {
+    return getClient().rpc('sd_get_anytimers_state').then(unwrap);
+  }
+
+  function anytimerAdd(opId, reden) {
+    return getClient()
+      .rpc('sd_anytimer_add', { p_op_id: opId, p_reden: reden || null })
+      .then(unwrap);
+  }
+
+  function anytimerDelete(anytimerId) {
+    return getClient()
+      .rpc('sd_anytimer_delete', { p_anytimer_id: anytimerId })
+      .then(unwrap);
+  }
+
+  function anytimerInzettenOp(opId) {
+    return getClient()
+      .rpc('sd_anytimer_inzetten_op', { p_op_id: opId })
+      .then(unwrap);
+  }
+
+  function anytimerSetStatus(anytimerId, actie) {
+    return getClient()
+      .rpc('sd_anytimer_set_status', { p_anytimer_id: anytimerId, p_actie: actie })
+      .then(unwrap);
+  }
+
+  function ipadAnytimerAdd(houderId, opId, reden) {
+    return getClient()
+      .rpc('sd_ipad_anytimer_add', { p_houder_id: houderId, p_op_id: opId, p_reden: reden || null })
+      .then(unwrap);
+  }
+
+  function ipadAnytimerDelete(houderId, anytimerId) {
+    return getClient()
+      .rpc('sd_ipad_anytimer_delete', { p_houder_id: houderId, p_anytimer_id: anytimerId })
+      .then(unwrap);
+  }
+
+  function ipadAnytimerInzettenOp(houderId, opId) {
+    return getClient()
+      .rpc('sd_ipad_anytimer_inzetten_op', { p_houder_id: houderId, p_op_id: opId })
+      .then(unwrap);
+  }
+
+  function ipadAnytimerSetStatus(houderId, anytimerId, actie) {
+    return getClient()
+      .rpc('sd_ipad_anytimer_set_status', { p_houder_id: houderId, p_anytimer_id: anytimerId, p_actie: actie })
+      .then(unwrap);
+  }
+
+  function adminSetAnytimerAantal(houderId, opId, nieuwAantal, notitie) {
+    return getClient()
+      .rpc('sd_admin_set_anytimer_aantal', {
+        p_houder_id: houderId,
+        p_op_id: opId,
+        p_nieuw_aantal: nieuwAantal,
+        p_notitie: notitie || null
+      })
+      .then(unwrap);
+  }
+
+  function fetchBakState() {
+    return getClient().rpc('sd_get_bak_state').then(unwrap);
+  }
+
+  function bakAddTijd(soortId, huisgenootId, tienden) {
+    return getClient()
+      .rpc('sd_bak_add_tijd', { p_soort_id: soortId, p_huisgenoot_id: huisgenootId, p_tienden: tienden })
+      .then(unwrap);
+  }
+
+  function bakDeleteTijd(tijdId) {
+    return getClient()
+      .rpc('sd_bak_delete_tijd', { p_tijd_id: tijdId })
+      .then(unwrap);
+  }
+
+  function ipadBakAddTijd(soortId, huisgenootId, tienden) {
+    return getClient()
+      .rpc('sd_ipad_bak_add_tijd', { p_soort_id: soortId, p_huisgenoot_id: huisgenootId, p_tienden: tienden })
+      .then(unwrap);
+  }
+
+  function ipadBakUndoTijd(tijdId) {
+    return getClient()
+      .rpc('sd_ipad_bak_undo_tijd', { p_tijd_id: tijdId })
+      .then(unwrap);
+  }
+
+  function adminAddBakSoort(naam, invoertype) {
+    return getClient()
+      .rpc('sd_admin_add_bak_soort', { p_naam: naam, p_invoertype: invoertype })
+      .then(unwrap);
+  }
+
+  function adminSetBakSoortActief(soortId, actief) {
+    return getClient()
+      .rpc('sd_admin_set_bak_soort_actief', { p_soort_id: soortId, p_actief: !!actief })
+      .then(unwrap);
+  }
+
+  function adminReorderBakSoorten(soortIds) {
+    return getClient()
+      .rpc('sd_admin_reorder_bak_soorten', { p_soort_ids: soortIds })
+      .then(unwrap);
+  }
+
   function adminFetchPersoonlijkeMailLogs(limit) {
     return getClient()
       .from('sd_persoonlijke_mail_logs')
@@ -907,7 +1022,25 @@
     addActiviteitTurf: addActiviteitTurf,
     adminFetchPersoonlijkeMailLogs: adminFetchPersoonlijkeMailLogs,
     fetchVoorraadBijhouden: fetchVoorraadBijhouden,
-    adminSetVoorraadBijhouden: adminSetVoorraadBijhouden
+    adminSetVoorraadBijhouden: adminSetVoorraadBijhouden,
+    fetchAnytimersState: fetchAnytimersState,
+    anytimerAdd: anytimerAdd,
+    anytimerDelete: anytimerDelete,
+    anytimerInzettenOp: anytimerInzettenOp,
+    anytimerSetStatus: anytimerSetStatus,
+    ipadAnytimerAdd: ipadAnytimerAdd,
+    ipadAnytimerDelete: ipadAnytimerDelete,
+    ipadAnytimerInzettenOp: ipadAnytimerInzettenOp,
+    ipadAnytimerSetStatus: ipadAnytimerSetStatus,
+    adminSetAnytimerAantal: adminSetAnytimerAantal,
+    fetchBakState: fetchBakState,
+    bakAddTijd: bakAddTijd,
+    bakDeleteTijd: bakDeleteTijd,
+    ipadBakAddTijd: ipadBakAddTijd,
+    ipadBakUndoTijd: ipadBakUndoTijd,
+    adminAddBakSoort: adminAddBakSoort,
+    adminSetBakSoortActief: adminSetBakSoortActief,
+    adminReorderBakSoorten: adminReorderBakSoorten
   };
 
   global.SD = SD;
