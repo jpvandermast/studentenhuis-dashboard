@@ -755,3 +755,371 @@ BEGIN
     END IF;
   END IF;
 END $$;
+
+-- ============================================================================
+-- DEEL B: AGENDA VOOR IEDEREEN & E-MAILVALIDATIE (Eisen E1–E8, F1, L6–L7)
+-- ============================================================================
+
+ALTER TABLE public.sd_activiteiten
+  ADD COLUMN IF NOT EXISTS gemaakt_door_id uuid REFERENCES public.sd_huisgenoten(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS bron text NOT NULL DEFAULT 'app';
+
+-- Activiteit aanmaken of wijzigen door ingelogde huisgenoot of admin (E1–E5)
+CREATE OR REPLACE FUNCTION public.sd_save_activiteit(
+  p_id uuid DEFAULT NULL,
+  p_titel text DEFAULT '',
+  p_datum date DEFAULT NULL,
+  p_hele_dag boolean DEFAULT true,
+  p_start_tijd text DEFAULT NULL,
+  p_eind_tijd text DEFAULT NULL,
+  p_locatie text DEFAULT NULL,
+  p_omschrijving text DEFAULT NULL,
+  p_voor_iedereen boolean DEFAULT true,
+  p_genodigden uuid[] DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_now timestamptz := now();
+  v_mijn_id uuid := public.sd_current_huisgenoot_id();
+  v_is_admin boolean := public.sd_is_admin();
+  v_existing public.sd_activiteiten%ROWTYPE;
+  v_saved public.sd_activiteiten%ROWTYPE;
+  v_is_new boolean := (p_id IS NULL);
+  v_datum_changed boolean := false;
+  v_old_genodigden uuid[] := ARRAY[]::uuid[];
+  v_target_genodigden uuid[] := ARRAY[]::uuid[];
+  v_new_genodigden uuid[] := ARRAY[]::uuid[];
+  v_notify_genodigden uuid[] := ARRAY[]::uuid[];
+  v_clean_titel text := trim(COALESCE(p_titel, ''));
+  v_start text := CASE WHEN COALESCE(p_hele_dag, true) THEN NULL ELSE NULLIF(trim(COALESCE(p_start_tijd, '')), '') END;
+  v_eind text := CASE WHEN COALESCE(p_hele_dag, true) THEN NULL ELSE NULLIF(trim(COALESCE(p_eind_tijd, '')), '') END;
+BEGIN
+  IF v_mijn_id IS NULL AND NOT v_is_admin THEN
+    RAISE EXCEPTION 'Log eerst in als huisgenoot om een activiteit toe te voegen of te wijzigen.';
+  END IF;
+
+  IF char_length(v_clean_titel) = 0 THEN
+    RAISE EXCEPTION 'Titel is verplicht.';
+  END IF;
+  IF char_length(v_clean_titel) > 80 THEN
+    RAISE EXCEPTION 'Titel mag maximaal 80 tekens zijn.';
+  END IF;
+  IF p_datum IS NULL THEN
+    RAISE EXCEPTION 'Datum is verplicht.';
+  END IF;
+  IF v_start IS NOT NULL AND v_start !~ '^[0-2][0-9]:[0-5][0-9]$' THEN
+    RAISE EXCEPTION 'Ongeldige begintijd (gebruik UU:MM).';
+  END IF;
+  IF v_eind IS NOT NULL AND v_eind !~ '^[0-2][0-9]:[0-5][0-9]$' THEN
+    RAISE EXCEPTION 'Ongeldige eindtijd (gebruik UU:MM).';
+  END IF;
+
+  IF COALESCE(p_voor_iedereen, true) OR p_genodigden IS NULL OR array_length(p_genodigden, 1) IS NULL THEN
+    SELECT COALESCE(array_agg(id ORDER BY volgorde ASC), ARRAY[]::uuid[])
+    INTO v_target_genodigden
+    FROM public.sd_huisgenoten
+    WHERE actief = true;
+  ELSE
+    SELECT COALESCE(array_agg(id ORDER BY volgorde ASC), ARRAY[]::uuid[])
+    INTO v_target_genodigden
+    FROM public.sd_huisgenoten
+    WHERE actief = true AND id = ANY(p_genodigden);
+  END IF;
+
+  IF array_length(v_target_genodigden, 1) IS NULL THEN
+    RAISE EXCEPTION 'Kies minstens één actieve huisgenoot.';
+  END IF;
+
+  IF v_is_new THEN
+    INSERT INTO public.sd_activiteiten (
+      titel, datum, hele_dag, start_tijd, eind_tijd, locatie, omschrijving,
+      voor_iedereen, gemaakt_door_id, bron, uitgenodigd_op, updated_at
+    )
+    VALUES (
+      v_clean_titel, p_datum, COALESCE(p_hele_dag, true), v_start, v_eind,
+      NULLIF(trim(COALESCE(p_locatie, '')), ''),
+      NULLIF(trim(COALESCE(p_omschrijving, '')), ''),
+      COALESCE(p_voor_iedereen, true), v_mijn_id, 'telefoon', v_now, v_now
+    )
+    RETURNING * INTO v_saved;
+
+    INSERT INTO public.sd_activiteit_genodigden (activiteit_id, huisgenoot_id, uitgenodigd_op)
+    SELECT v_saved.id, gid, v_now
+    FROM unnest(v_target_genodigden) AS gid
+    ON CONFLICT DO NOTHING;
+
+    v_new_genodigden := v_target_genodigden;
+  ELSE
+    SELECT * INTO v_existing FROM public.sd_activiteiten WHERE id = p_id FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Huisactiviteit niet gevonden.';
+    END IF;
+
+    IF NOT v_is_admin AND (v_mijn_id IS NULL OR v_existing.gemaakt_door_id IS DISTINCT FROM v_mijn_id) THEN
+      RAISE EXCEPTION 'Alleen de maker of de admin mag dit.';
+    END IF;
+
+    v_datum_changed := (
+      v_existing.datum <> p_datum
+      OR v_existing.hele_dag <> COALESCE(p_hele_dag, true)
+      OR COALESCE(v_existing.start_tijd, '') <> COALESCE(v_start, '')
+      OR COALESCE(v_existing.eind_tijd, '') <> COALESCE(v_eind, '')
+    );
+
+    SELECT COALESCE(array_agg(huisgenoot_id), ARRAY[]::uuid[])
+    INTO v_old_genodigden
+    FROM public.sd_activiteit_genodigden
+    WHERE activiteit_id = p_id;
+
+    IF array_length(v_old_genodigden, 1) IS NULL AND v_existing.voor_iedereen THEN
+      SELECT COALESCE(array_agg(id), ARRAY[]::uuid[])
+      INTO v_old_genodigden
+      FROM public.sd_huisgenoten
+      WHERE actief = true;
+    END IF;
+
+    UPDATE public.sd_activiteiten
+    SET titel = v_clean_titel,
+        datum = p_datum,
+        hele_dag = COALESCE(p_hele_dag, true),
+        start_tijd = v_start,
+        eind_tijd = v_eind,
+        locatie = NULLIF(trim(COALESCE(p_locatie, '')), ''),
+        omschrijving = NULLIF(trim(COALESCE(p_omschrijving, '')), ''),
+        voor_iedereen = COALESCE(p_voor_iedereen, true),
+        datum_gewijzigd_op = CASE WHEN v_datum_changed THEN v_now ELSE datum_gewijzigd_op END,
+        updated_at = v_now
+    WHERE id = p_id
+    RETURNING * INTO v_saved;
+
+    DELETE FROM public.sd_activiteit_genodigden
+    WHERE activiteit_id = p_id
+      AND NOT (huisgenoot_id = ANY(v_target_genodigden));
+
+    DELETE FROM public.sd_activiteit_aanwezigheid
+    WHERE activiteit_id = p_id
+      AND NOT (huisgenoot_id = ANY(v_target_genodigden));
+
+    INSERT INTO public.sd_activiteit_genodigden (activiteit_id, huisgenoot_id, uitgenodigd_op)
+    SELECT p_id, gid, v_now
+    FROM unnest(v_target_genodigden) AS gid
+    ON CONFLICT (activiteit_id, huisgenoot_id) DO NOTHING;
+
+    SELECT COALESCE(array_agg(gid), ARRAY[]::uuid[])
+    INTO v_new_genodigden
+    FROM unnest(v_target_genodigden) AS gid
+    WHERE NOT (gid = ANY(v_old_genodigden));
+
+    IF v_datum_changed THEN
+      DELETE FROM public.sd_activiteit_aanwezigheid
+      WHERE activiteit_id = p_id;
+    END IF;
+  END IF;
+
+  -- Maker krijgt zelf geen melding (E4)
+  SELECT COALESCE(array_agg(gid), ARRAY[]::uuid[])
+  INTO v_notify_genodigden
+  FROM unnest(CASE WHEN v_is_new OR v_datum_changed THEN v_target_genodigden ELSE v_new_genodigden END) AS gid
+  WHERE v_saved.gemaakt_door_id IS NULL OR gid <> v_saved.gemaakt_door_id;
+
+  RETURN jsonb_build_object(
+    'activiteit', to_jsonb(v_saved),
+    'is_nieuw', v_is_new,
+    'datum_gewijzigd', v_datum_changed,
+    'nieuwe_genodigden', to_jsonb(v_new_genodigden),
+    'alle_genodigden', to_jsonb(v_target_genodigden),
+    'te_melden_genodigden', to_jsonb(v_notify_genodigden)
+  );
+END;
+$$;
+
+-- Activiteit verwijderen door maker of admin (E3)
+CREATE OR REPLACE FUNCTION public.sd_delete_activiteit(p_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_mijn_id uuid := public.sd_current_huisgenoot_id();
+  v_is_admin boolean := public.sd_is_admin();
+  v_existing public.sd_activiteiten%ROWTYPE;
+  v_turf_count integer := 0;
+BEGIN
+  IF v_mijn_id IS NULL AND NOT v_is_admin THEN
+    RAISE EXCEPTION 'Alleen de maker of de admin mag dit.';
+  END IF;
+
+  SELECT * INTO v_existing FROM public.sd_activiteiten WHERE id = p_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Huisactiviteit niet gevonden.';
+  END IF;
+
+  IF NOT v_is_admin AND (v_mijn_id IS NULL OR v_existing.gemaakt_door_id IS DISTINCT FROM v_mijn_id) THEN
+    RAISE EXCEPTION 'Alleen de maker of de admin mag dit.';
+  END IF;
+
+  SELECT COALESCE(SUM(aantal), 0)::integer
+  INTO v_turf_count
+  FROM public.sd_turven
+  WHERE activiteit_id = p_id AND ongedaan_op IS NULL;
+
+  IF v_turf_count > 0 THEN
+    RAISE EXCEPTION 'Deze activiteit kan niet worden verwijderd omdat er al % biertje(s) voor zijn geturfd.', v_turf_count;
+  END IF;
+
+  DELETE FROM public.sd_activiteiten WHERE id = p_id;
+  RETURN jsonb_build_object('deleted_id', p_id);
+END;
+$$;
+
+-- Huis-iPad: activiteit aanmaken zonder login (L6, L7)
+CREATE OR REPLACE FUNCTION public.sd_ipad_create_activiteit(
+  p_maker_id uuid,
+  p_titel text,
+  p_datum date,
+  p_hele_dag boolean DEFAULT true,
+  p_start_tijd text DEFAULT NULL,
+  p_eind_tijd text DEFAULT NULL,
+  p_locatie text DEFAULT NULL,
+  p_omschrijving text DEFAULT NULL,
+  p_voor_iedereen boolean DEFAULT true,
+  p_genodigden uuid[] DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_now timestamptz := now();
+  v_maker public.sd_huisgenoten%ROWTYPE;
+  v_saved public.sd_activiteiten%ROWTYPE;
+  v_target_genodigden uuid[] := ARRAY[]::uuid[];
+  v_notify_genodigden uuid[] := ARRAY[]::uuid[];
+  v_clean_titel text := trim(COALESCE(p_titel, ''));
+  v_start text := CASE WHEN COALESCE(p_hele_dag, true) THEN NULL ELSE NULLIF(trim(COALESCE(p_start_tijd, '')), '') END;
+  v_eind text := CASE WHEN COALESCE(p_hele_dag, true) THEN NULL ELSE NULLIF(trim(COALESCE(p_eind_tijd, '')), '') END;
+BEGIN
+  IF p_maker_id IS NULL THEN
+    RAISE EXCEPTION 'Kies eerst wie je bent.';
+  END IF;
+
+  SELECT * INTO v_maker FROM public.sd_huisgenoten WHERE id = p_maker_id AND actief = true;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Huisgenoot niet gevonden of niet actief.';
+  END IF;
+
+  IF char_length(v_clean_titel) = 0 THEN
+    RAISE EXCEPTION 'Titel is verplicht.';
+  END IF;
+  IF char_length(v_clean_titel) > 80 THEN
+    RAISE EXCEPTION 'Titel mag maximaal 80 tekens zijn.';
+  END IF;
+  IF p_datum IS NULL THEN
+    RAISE EXCEPTION 'Datum is verplicht.';
+  END IF;
+  IF v_start IS NOT NULL AND v_start !~ '^[0-2][0-9]:[0-5][0-9]$' THEN
+    RAISE EXCEPTION 'Ongeldige begintijd (gebruik UU:MM).';
+  END IF;
+  IF v_eind IS NOT NULL AND v_eind !~ '^[0-2][0-9]:[0-5][0-9]$' THEN
+    RAISE EXCEPTION 'Ongeldige eindtijd (gebruik UU:MM).';
+  END IF;
+
+  IF COALESCE(p_voor_iedereen, true) OR p_genodigden IS NULL OR array_length(p_genodigden, 1) IS NULL THEN
+    SELECT COALESCE(array_agg(id ORDER BY volgorde ASC), ARRAY[]::uuid[])
+    INTO v_target_genodigden
+    FROM public.sd_huisgenoten
+    WHERE actief = true;
+  ELSE
+    SELECT COALESCE(array_agg(id ORDER BY volgorde ASC), ARRAY[]::uuid[])
+    INTO v_target_genodigden
+    FROM public.sd_huisgenoten
+    WHERE actief = true AND id = ANY(p_genodigden);
+  END IF;
+
+  IF array_length(v_target_genodigden, 1) IS NULL THEN
+    RAISE EXCEPTION 'Kies minstens één actieve huisgenoot.';
+  END IF;
+
+  INSERT INTO public.sd_activiteiten (
+    titel, datum, hele_dag, start_tijd, eind_tijd, locatie, omschrijving,
+    voor_iedereen, gemaakt_door_id, bron, uitgenodigd_op, updated_at
+  )
+  VALUES (
+    v_clean_titel, p_datum, COALESCE(p_hele_dag, true), v_start, v_eind,
+    NULLIF(trim(COALESCE(p_locatie, '')), ''),
+    NULLIF(trim(COALESCE(p_omschrijving, '')), ''),
+    COALESCE(p_voor_iedereen, true), v_maker.id, 'ipad', v_now, v_now
+  )
+  RETURNING * INTO v_saved;
+
+  INSERT INTO public.sd_activiteit_genodigden (activiteit_id, huisgenoot_id, uitgenodigd_op)
+  SELECT v_saved.id, gid, v_now
+  FROM unnest(v_target_genodigden) AS gid
+  ON CONFLICT DO NOTHING;
+
+  SELECT COALESCE(array_agg(gid), ARRAY[]::uuid[])
+  INTO v_notify_genodigden
+  FROM unnest(v_target_genodigden) AS gid
+  WHERE gid <> v_maker.id;
+
+  RETURN jsonb_build_object(
+    'activiteit', to_jsonb(v_saved),
+    'is_nieuw', true,
+    'alle_genodigden', to_jsonb(v_target_genodigden),
+    'te_melden_genodigden', to_jsonb(v_notify_genodigden)
+  );
+END;
+$$;
+
+-- Achterwaarts compatibele validatie-uitbreiding op sd_admin_set_huisgenoot_email (F1)
+CREATE OR REPLACE FUNCTION public.sd_admin_set_huisgenoot_email(
+  p_huisgenoot_id uuid,
+  p_email text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_clean text := NULLIF(lower(trim(COALESCE(p_email, ''))), '');
+  v_matched_uid uuid;
+BEGIN
+  IF NOT public.sd_is_admin() THEN
+    RAISE EXCEPTION 'Geen admin-rechten.';
+  END IF;
+
+  IF v_clean IS NOT NULL AND v_clean !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' THEN
+    RAISE EXCEPTION 'Vul een geldig e-mailadres in.';
+  END IF;
+
+  IF v_clean IS NOT NULL THEN
+    SELECT id INTO v_matched_uid FROM auth.users WHERE lower(email) = v_clean LIMIT 1;
+  END IF;
+
+  INSERT INTO public.sd_huisgenoot_accounts (huisgenoot_id, email, user_id, updated_at)
+  VALUES (p_huisgenoot_id, v_clean, v_matched_uid, now())
+  ON CONFLICT (huisgenoot_id)
+  DO UPDATE SET
+    email = EXCLUDED.email,
+    user_id = EXCLUDED.user_id,
+    updated_at = now();
+
+  RETURN jsonb_build_object('ok', true, 'email', v_clean, 'linked', v_matched_uid IS NOT NULL);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.sd_save_activiteit(uuid, text, date, boolean, text, text, text, text, boolean, uuid[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.sd_save_activiteit(uuid, text, date, boolean, text, text, text, text, boolean, uuid[]) TO anon, authenticated, service_role;
+
+REVOKE ALL ON FUNCTION public.sd_delete_activiteit(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.sd_delete_activiteit(uuid) TO anon, authenticated, service_role;
+
+REVOKE ALL ON FUNCTION public.sd_ipad_create_activiteit(uuid, text, date, boolean, text, text, text, text, boolean, uuid[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.sd_ipad_create_activiteit(uuid, text, date, boolean, text, text, text, text, boolean, uuid[]) TO anon, authenticated, service_role;

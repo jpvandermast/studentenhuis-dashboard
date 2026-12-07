@@ -592,6 +592,13 @@
               '<label class="form-label" for="hg-kleur-hex">Tegelkleur</label>' +
               '<input class="form-input" id="hg-kleur-hex" type="text" pattern="^#[0-9A-Fa-f]{6}$" required value="' + SD.utils.escapeHtml(selectedHuisgenootColor) + '">' +
             '</div>' +
+            (!editing
+              ? '<div class="form-field form-field-full">' +
+                  '<label class="form-label" for="hg-email">E-mailadres (optioneel)</label>' +
+                  '<input class="form-input" id="hg-email" type="email" maxlength="120" placeholder="naam@voorbeeld.nl">' +
+                  '<div class="form-help" style="margin:4px 0 0 0;">Wordt opgeslagen voor maandoverzichten en inloggen. Een account aanmaken doe je daarna met de knop "Account aanmaken".</div>' +
+                '</div>'
+              : '') +
             '<div class="form-field form-field-full">' +
               '<span class="form-label">Kies een kleur</span>' +
               '<div class="color-picker-row" id="hg-color-chips">' + chipsHtml + '</div>' +
@@ -633,6 +640,8 @@
       var volgorde = parseInt(document.getElementById('hg-volgorde').value, 10);
       var actief = document.getElementById('hg-actief').value === 'true';
       var kleur = document.getElementById('hg-kleur-hex').value.trim();
+      var emailEl = document.getElementById('hg-email');
+      var emailVal = emailEl ? emailEl.value.trim() : '';
 
       if (!naam) {
         SD.utils.showToast('Vul een naam in.', 'error');
@@ -640,6 +649,10 @@
       }
       if (!/^#[0-9A-Fa-f]{6}$/.test(kleur)) {
         SD.utils.showToast('Gebruik een geldige kleurcode zoals #F97316.', 'error');
+        return;
+      }
+      if (!editing && emailVal && SD.r01Logic && !SD.r01Logic.isValidEmailAddress(emailVal)) {
+        SD.utils.showToast('Vul een geldig e-mailadres in of laat het veld leeg.', 'error');
         return;
       }
 
@@ -650,6 +663,11 @@
           kleur: kleur,
           volgorde: isNaN(volgorde) ? nextOrder : volgorde,
           actief: actief
+        })
+        .then(function (savedHg) {
+          if (!editing && emailVal && savedHg && savedHg.id) {
+            return SD.api.adminSetHuisgenootEmail(savedHg.id, emailVal);
+          }
         })
         .then(function () {
           editingHuisgenootId = null;
@@ -1079,7 +1097,7 @@
     var bodyHtml =
       '<div class="admin-card">' +
         '<h3 class="admin-section-title">Handmatige maandafsluiting starten</h3>' +
-        '<p class="form-help" style="margin:0 0 12px 0;">Op de 1e van elke maand draait dit automatisch via Vercel Cron. Alle mails vertrekken vanaf <code>huizesimba2@gmail.com</code>: de fiscus-mail naar Sophie én het persoonlijke maandoverzicht (incl. jaartotaal) naar elke huisgenoot met een e-mailadres.</p>' +
+        '<p class="form-help" style="margin:0 0 12px 0;">Op de 1e van elke maand draait dit automatisch via Vercel Cron. Alle mails vertrekken vanaf <code>huizesimba2@gmail.com</code>: de fiscus-mail naar de fiscus (Lars) én het persoonlijke maandoverzicht (incl. jaartotaal) naar elke huisgenoot met een e-mailadres.</p>' +
         '<div id="mc-status-box"></div>' +
         '<form id="admin-close-month-form">' +
           '<div class="form-grid">' +

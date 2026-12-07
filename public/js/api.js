@@ -670,6 +670,46 @@
       .then(unwrap);
   }
 
+  function saveActiviteit(act) {
+    return getClient()
+      .rpc('sd_save_activiteit', {
+        p_id: act.id || null,
+        p_titel: act.titel,
+        p_datum: act.datum,
+        p_hele_dag: !!act.hele_dag,
+        p_start_tijd: act.hele_dag ? null : (act.start_tijd || null),
+        p_eind_tijd: act.hele_dag ? null : (act.eind_tijd || null),
+        p_locatie: act.locatie || null,
+        p_omschrijving: act.omschrijving || null,
+        p_voor_iedereen: act.voor_iedereen !== false,
+        p_genodigden: Array.isArray(act.genodigden) ? act.genodigden : null
+      })
+      .then(unwrap);
+  }
+
+  function deleteActiviteit(id) {
+    return getClient()
+      .rpc('sd_delete_activiteit', { p_id: id })
+      .then(unwrap);
+  }
+
+  function ipadCreateActiviteit(makerId, act) {
+    return getClient()
+      .rpc('sd_ipad_create_activiteit', {
+        p_maker_id: makerId,
+        p_titel: act.titel,
+        p_datum: act.datum,
+        p_hele_dag: !!act.hele_dag,
+        p_start_tijd: act.hele_dag ? null : (act.start_tijd || null),
+        p_eind_tijd: act.hele_dag ? null : (act.eind_tijd || null),
+        p_locatie: act.locatie || null,
+        p_omschrijving: act.omschrijving || null,
+        p_voor_iedereen: act.voor_iedereen !== false,
+        p_genodigden: Array.isArray(act.genodigden) ? act.genodigden : null
+      })
+      .then(unwrap);
+  }
+
   function adminSaveActiviteit(act) {
     return getClient()
       .rpc('sd_admin_save_activiteit', {
@@ -854,6 +894,9 @@
     getOrCreateAgendaToken: getOrCreateAgendaToken,
     adminSaveActiviteit: adminSaveActiviteit,
     adminDeleteActiviteit: adminDeleteActiviteit,
+    saveActiviteit: saveActiviteit,
+    deleteActiviteit: deleteActiviteit,
+    ipadCreateActiviteit: ipadCreateActiviteit,
     setActiviteitAanwezigheid: setActiviteitAanwezigheid,
     createDatumprikker: createDatumprikker,
     updateDatumprikker: updateDatumprikker,

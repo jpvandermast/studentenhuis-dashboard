@@ -185,9 +185,33 @@
         '<div style="margin-top:6px;font-size:12px;color:var(--text-secondary);">Jouw antwoord: <strong>' + (myStatus === 'ja' ? 'Ja' : 'Nee') + '</strong></div>';
     }
 
+    var auth = SD.settings ? SD.settings.getAuthState() : {};
+    var isAdmin = !!auth.isAdmin;
+    var myAuthId = auth.huisgenootId || (SD.huistaken && SD.huistaken.getSelectedHuisgenootId ? SD.huistaken.getSelectedHuisgenootId() : null);
+    var canManage = SD.r01Logic && SD.r01Logic.canEditOrDeleteActivity
+      ? SD.r01Logic.canEditOrDeleteActivity(act, { huisgenootId: myAuthId, isAdmin: isAdmin, mode: mode })
+      : false;
+    var makerNaam = act.gemaakt_door_id ? (hgMap[act.gemaakt_door_id] || null) : null;
+
+    var manageHtml = '';
+    if (canManage) {
+      manageHtml =
+        '<div class="r02-act-manage-row">' +
+          '<button type="button" class="btn btn-sm" data-agenda-edit-act="' + SD.utils.escapeHtml(act.id) + '">Bewerken</button>' +
+          '<button type="button" class="btn btn-sm btn-danger" data-agenda-ask-del="' + SD.utils.escapeHtml(act.id) + '">Verwijderen</button>' +
+        '</div>' +
+        '<div class="r02-inline-confirm hidden" data-agenda-del-confirm="' + SD.utils.escapeHtml(act.id) + '">' +
+          '<span>Activiteit verwijderen?</span>' +
+          '<div style="display:flex;gap:6px;">' +
+            '<button type="button" class="btn btn-sm btn-danger" data-agenda-confirm-del="' + SD.utils.escapeHtml(act.id) + '">Ja, verwijderen</button>' +
+            '<button type="button" class="btn btn-sm" data-agenda-cancel-del="' + SD.utils.escapeHtml(act.id) + '">Annuleren</button>' +
+          '</div>' +
+        '</div>';
+    }
+
     var detailsHtml =
       '<div class="r01-act-meta">' +
-        '<span class="r01-act-voor">Voor: ' + SD.utils.escapeHtml(voorText) + '</span>' +
+        '<span class="r01-act-voor">Voor: ' + SD.utils.escapeHtml(voorText) + (makerNaam ? ' · Door ' + SD.utils.escapeHtml(makerNaam) : '') + '</span>' +
         '<div class="r01-act-counts">' +
           '<span class="r01-pill-ja">Ja (' + jaNamen.length + ')</span>' +
           '<span class="r01-pill-nee">Nee (' + neeNamen.length + ')</span>' +
@@ -202,7 +226,8 @@
           '<div><strong>Nog niet gereageerd:</strong> ' + SD.utils.escapeHtml(openNamen.length ? openNamen.join(', ') : 'iedereen heeft gereageerd') + '</div>' +
         '</div>' +
       '</details>' +
-      myControlsHtml;
+      myControlsHtml +
+      manageHtml;
 
     return detailsHtml;
   }
@@ -274,9 +299,17 @@
       return;
     }
 
+    var auth = SD.settings ? SD.settings.getAuthState() : {};
+    var canAddActivity = (mode === 'ipad') || !!(auth.huisgenootId || auth.isAdmin);
+    var addBarHtml = canAddActivity
+      ? '<div class="r02-agenda-action-bar">' +
+          '<button type="button" class="btn btn-primary btn-sm" id="btn-agenda-add-act">+ Activiteit toevoegen</button>' +
+        '</div>'
+      : '';
+
     var subInfo = mode === 'ipad'
-      ? '<p class="form-help" style="margin:0 0 12px 0;">Overzicht van alle huisactiviteiten (huistaken staan onder het tabblad <strong>Huistaken</strong>).</p>'
-      : '<p class="form-help" style="margin:0 0 12px 0;">Jouw eigen huistaken (oranje punt) en alle komende huisactiviteiten (groene punt).</p>';
+      ? '<p class="form-help" style="margin:0 0 10px 0;">Overzicht van alle huisactiviteiten (huistaken staan onder het tabblad <strong>Huistaken</strong>).</p>' + addBarHtml
+      : '<p class="form-help" style="margin:0 0 10px 0;">Jouw eigen huistaken (oranje punt) en alle komende huisactiviteiten (groene punt).</p>' + addBarHtml;
 
     if (viewStyle === 'lijst') {
       // Eis C1: geen bovengrens voor huisactiviteiten; huistaken komende 60 dagen
@@ -468,11 +501,336 @@
           });
       });
     });
+
+    var addBtn = container.querySelector('#btn-agenda-add-act');
+    if (addBtn) {
+      addBtn.addEventListener('click', function () {
+        var state = SD.huistaken && SD.huistaken.getState ? SD.huistaken.getState() : null;
+        openAddOrEditActivityFlow(state, (options && options.mode) || 'mobiel', null, function () {
+          if (SD.huistaken && SD.huistaken.loadState) {
+            SD.huistaken.loadState(null).then(function () {
+              renderAgendaPage(container, options);
+            });
+          } else {
+            renderAgendaPage(container, options);
+          }
+        });
+      });
+    }
+
+    container.querySelectorAll('[data-agenda-edit-act]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var actId = btn.getAttribute('data-agenda-edit-act');
+        var state = SD.huistaken && SD.huistaken.getState ? SD.huistaken.getState() : null;
+        var act = ((state && state.activiteiten) || []).find(function (a) { return a.id === actId; });
+        if (!act) return;
+        openAddOrEditActivityFlow(state, (options && options.mode) || 'mobiel', act, function () {
+          if (SD.huistaken && SD.huistaken.loadState) {
+            SD.huistaken.loadState(null).then(function () {
+              renderAgendaPage(container, options);
+            });
+          } else {
+            renderAgendaPage(container, options);
+          }
+        });
+      });
+    });
+
+    container.querySelectorAll('[data-agenda-ask-del]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-agenda-ask-del');
+        var box = container.querySelector('[data-agenda-del-confirm="' + id + '"]');
+        if (box) box.classList.remove('hidden');
+      });
+    });
+
+    container.querySelectorAll('[data-agenda-cancel-del]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-agenda-cancel-del');
+        var box = container.querySelector('[data-agenda-del-confirm="' + id + '"]');
+        if (box) box.classList.add('hidden');
+      });
+    });
+
+    container.querySelectorAll('[data-agenda-confirm-del]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-agenda-confirm-del');
+        if (!SD.app.isOnline()) {
+          SD.utils.showToast('Geen wifi — activiteit kon niet worden verwijderd.', 'error');
+          return;
+        }
+        btn.disabled = true;
+        SD.api
+          .deleteActiviteit(id)
+          .then(function () {
+            SD.utils.showToast('Huisactiviteit verwijderd.', 'info');
+            if (SD.huistaken && SD.huistaken.loadState) {
+              return SD.huistaken.loadState(null);
+            }
+          })
+          .then(function () {
+            renderAgendaPage(container, options);
+          })
+          .catch(function (err) {
+            btn.disabled = false;
+            SD.utils.showToast(err.message || 'Verwijderen mislukt.', 'error');
+          });
+      });
+    });
+  }
+
+  function renderPersonTilesPicker(huisgenoten, title, subtitle, onPick) {
+    var tiles = (huisgenoten || []).filter(function (h) { return h.actief !== false; }).map(function (h) {
+      var col = SD.utils.safeTileColor(h.kleur);
+      return (
+        '<button type="button" class="r02-who-tile" data-pick-who="' + SD.utils.escapeHtml(h.id) + '">' +
+          '<span class="turf-tile-stripe" style="background-color:' + SD.utils.escapeHtml(col) + ';"></span>' +
+          '<span class="r02-who-tile-name">' + SD.utils.escapeHtml(h.naam) + '</span>' +
+        '</button>'
+      );
+    }).join('');
+
+    var html =
+      '<div class="modal-header">' +
+        '<h2 class="modal-title">' + SD.utils.escapeHtml(title) + '</h2>' +
+        '<button type="button" class="modal-close" id="who-picker-close">Sluiten</button>' +
+      '</div>' +
+      '<div class="modal-body">' +
+        (subtitle ? '<p class="form-help" style="margin:0 0 12px 0;">' + SD.utils.escapeHtml(subtitle) + '</p>' : '') +
+        '<div class="r02-who-grid">' + tiles + '</div>' +
+      '</div>';
+
+    SD.app.openModal(html, '');
+    document.getElementById('who-picker-close').addEventListener('click', SD.app.closeModal);
+    document.querySelectorAll('[data-pick-who]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-pick-who');
+        var hg = (huisgenoten || []).find(function (h) { return h.id === id; });
+        if (hg && onPick) onPick(hg);
+      });
+    });
+  }
+
+  function openAddOrEditActivityFlow(state, mode, editingAct, onDone) {
+    var huisgenoten = ((state && state.huisgenoten) || []).filter(function (h) { return h.actief !== false; });
+    if (mode === 'ipad' && !editingAct) {
+      renderPersonTilesPicker(
+        huisgenoten,
+        'Wie ben je?',
+        'Tik op je naam om een activiteit aan de agenda toe te voegen.',
+        function (maker) {
+          openActivityFormModal(state, mode, null, maker, onDone);
+        }
+      );
+      return;
+    }
+    openActivityFormModal(state, mode, editingAct, null, onDone);
+  }
+
+  function openActivityFormModal(state, mode, editing, ipadMaker, onDone) {
+    var actieveHgs = ((state && state.huisgenoten) || []).filter(function (h) { return h.actief !== false; });
+    var todayStr = SD.roosterEngine ? SD.roosterEngine.getAmsterdamDateParts().dateStr : '';
+    var defaultDate = editing ? editing.datum : (selectedDateStr || todayStr);
+
+    var editingVoorIedereen = !editing || editing.voor_iedereen !== false;
+    var editingGenSet = {};
+    if (editing && Array.isArray(editing.genodigden) && editing.genodigden.length > 0) {
+      editing.genodigden.forEach(function (gid) { editingGenSet[gid] = true; });
+    } else {
+      actieveHgs.forEach(function (h) { editingGenSet[h.id] = true; });
+    }
+
+    var genChipsHtml = actieveHgs.map(function (h) {
+      var checked = editingVoorIedereen || !!editingGenSet[h.id];
+      return (
+        '<label class="r01-check-chip">' +
+          '<input type="checkbox" class="mob-act-gen-cb" value="' + SD.utils.escapeHtml(h.id) + '"' + (checked ? ' checked' : '') + '>' +
+          '<span>' + SD.utils.escapeHtml(h.naam) + '</span>' +
+        '</label>'
+      );
+    }).join('');
+
+    var html =
+      '<div class="modal-header">' +
+        '<h2 class="modal-title">' + (editing ? 'Activiteit bewerken' : 'Activiteit toevoegen') + '</h2>' +
+        '<button type="button" class="modal-close" id="mob-act-close">Sluiten</button>' +
+      '</div>' +
+      '<div class="modal-body">' +
+        (ipadMaker ? '<p class="form-help" style="margin:0 0 10px 0;">Maker: <strong>' + SD.utils.escapeHtml(ipadMaker.naam) + '</strong></p>' : '') +
+        '<div id="mob-act-error"></div>' +
+        '<form id="mob-act-form">' +
+          '<div class="form-grid">' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="mob-act-titel">Titel (max 80 tekens)</label>' +
+              '<input class="form-input" id="mob-act-titel" type="text" required maxlength="80" value="' + SD.utils.escapeHtml(editing ? editing.titel : '') + '" placeholder="Bijv. Huisavond of Huisetentje">' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="mob-act-datum">Datum</label>' +
+              '<input class="form-input" id="mob-act-datum" type="date" required value="' + SD.utils.escapeHtml(defaultDate) + '">' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="mob-act-start">Begintijd (optioneel)</label>' +
+              '<input class="form-input" id="mob-act-start" type="time" value="' + SD.utils.escapeHtml(editing && editing.start_tijd ? editing.start_tijd : '') + '">' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="mob-act-eind">Eindtijd (optioneel)</label>' +
+              '<input class="form-input" id="mob-act-eind" type="time" value="' + SD.utils.escapeHtml(editing && editing.eind_tijd ? editing.eind_tijd : '') + '">' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="mob-act-locatie">Locatie (optioneel)</label>' +
+              '<input class="form-input" id="mob-act-locatie" type="text" maxlength="100" value="' + SD.utils.escapeHtml(editing && editing.locatie ? editing.locatie : '') + '" placeholder="Bijv. Woonkamer">' +
+            '</div>' +
+            '<div class="form-field" style="justify-content:flex-end;">' +
+              '<label style="display:flex;align-items:center;font-size:14px;color:var(--text-secondary);">' +
+                '<input type="checkbox" id="mob-act-hele-dag" style="margin-right:8px;width:18px;height:18px;"' + (!editing || editing.hele_dag ? ' checked' : '') + '>' +
+                'Hele dag' +
+              '</label>' +
+            '</div>' +
+            '<div class="form-field form-field-full">' +
+              '<span class="form-label">Voor wie</span>' +
+              '<label class="r01-check-chip is-all" style="margin-bottom:8px;">' +
+                '<input type="checkbox" id="mob-act-voor-iedereen"' + (editingVoorIedereen ? ' checked' : '') + '>' +
+                '<span><strong>Iedereen</strong> (alle actieve huisgenoten)</span>' +
+              '</label>' +
+              '<div class="r01-check-grid" id="mob-act-gen-grid">' + genChipsHtml + '</div>' +
+            '</div>' +
+            '<div class="form-field form-field-full">' +
+              '<label class="form-label" for="mob-act-omschrijving">Omschrijving (optioneel)</label>' +
+              '<textarea class="form-textarea" id="mob-act-omschrijving" rows="2">' + SD.utils.escapeHtml(editing && editing.omschrijving ? editing.omschrijving : '') + '</textarea>' +
+            '</div>' +
+          '</div>' +
+          '<button type="submit" class="btn btn-primary btn-lg btn-full" id="mob-act-submit" style="margin-top:12px;">' +
+            (editing ? 'Wijzigingen opslaan' : 'Activiteit opslaan') +
+          '</button>' +
+        '</form>' +
+      '</div>';
+
+    SD.app.openModal(html, '');
+    document.getElementById('mob-act-close').addEventListener('click', SD.app.closeModal);
+
+    var allCb = document.getElementById('mob-act-voor-iedereen');
+    var genGrid = document.getElementById('mob-act-gen-grid');
+    allCb.addEventListener('change', function () {
+      genGrid.querySelectorAll('.mob-act-gen-cb').forEach(function (cb) {
+        cb.checked = allCb.checked;
+      });
+    });
+    genGrid.addEventListener('change', function () {
+      var cbs = genGrid.querySelectorAll('.mob-act-gen-cb');
+      var allChecked = true;
+      for (var i = 0; i < cbs.length; i++) {
+        if (!cbs[i].checked) { allChecked = false; break; }
+      }
+      allCb.checked = allChecked;
+    });
+
+    document.getElementById('mob-act-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var errBox = document.getElementById('mob-act-error');
+      errBox.innerHTML = '';
+
+      if (!SD.app.isOnline()) {
+        errBox.innerHTML = '<div class="form-error">Geen wifi — controleer je verbinding en probeer het opnieuw. Niets opgeslagen.</div>';
+        return;
+      }
+
+      var titel = document.getElementById('mob-act-titel').value.trim();
+      var datum = document.getElementById('mob-act-datum').value;
+      var startVal = document.getElementById('mob-act-start').value || null;
+      var eindVal = document.getElementById('mob-act-eind').value || null;
+      var heleDag = document.getElementById('mob-act-hele-dag').checked && !startVal;
+      var voorIedereen = allCb.checked;
+      var selectedGen = [];
+      genGrid.querySelectorAll('.mob-act-gen-cb:checked').forEach(function (cb) {
+        selectedGen.push(cb.value);
+      });
+
+      if (!titel) {
+        errBox.innerHTML = '<div class="form-error">Titel is verplicht.</div>';
+        return;
+      }
+      if (titel.length > 80) {
+        errBox.innerHTML = '<div class="form-error">Titel mag maximaal 80 tekens zijn.</div>';
+        return;
+      }
+      if (!datum) {
+        errBox.innerHTML = '<div class="form-error">Datum is verplicht.</div>';
+        return;
+      }
+      if (!voorIedereen && selectedGen.length === 0) {
+        errBox.innerHTML = '<div class="form-error">Kies minstens één huisgenoot of vink Iedereen aan.</div>';
+        return;
+      }
+
+      var submitBtn = document.getElementById('mob-act-submit');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Opslaan…';
+
+      var payload = {
+        id: editing ? editing.id : null,
+        titel: titel,
+        datum: datum,
+        hele_dag: heleDag,
+        start_tijd: heleDag ? null : startVal,
+        eind_tijd: heleDag ? null : eindVal,
+        locatie: document.getElementById('mob-act-locatie').value.trim() || null,
+        omschrijving: document.getElementById('mob-act-omschrijving').value.trim() || null,
+        voor_iedereen: voorIedereen,
+        genodigden: voorIedereen ? null : selectedGen
+      };
+
+      var savePromise = (mode === 'ipad' && ipadMaker && !editing)
+        ? SD.api.ipadCreateActiviteit(ipadMaker.id, payload)
+        : SD.api.saveActiviteit(payload);
+
+      savePromise
+        .then(function (res) {
+          var saved = (res && res.activiteit) || res;
+          var notifyIds = (res && Array.isArray(res.te_melden_genodigden))
+            ? res.te_melden_genodigden
+            : (res && res.alle_genodigden) || [];
+
+          if (res && res.is_nieuw && saved && saved.id && notifyIds.length > 0) {
+            SD.api.triggerNotificationEvent({
+              event: 'activiteit_nieuw',
+              activiteit_id: saved.id,
+              genodigden: notifyIds
+            });
+          } else if (res && res.datum_gewijzigd && saved && saved.id && notifyIds.length > 0) {
+            SD.api.triggerNotificationEvent({
+              event: 'activiteit_datum_gewijzigd',
+              activiteit_id: saved.id,
+              genodigden: notifyIds
+            });
+          } else if (res && Array.isArray(res.nieuwe_genodigden) && res.nieuwe_genodigden.length > 0 && saved && saved.id) {
+            var newNotify = res.nieuwe_genodigden.filter(function (id) {
+              return !saved.gemaakt_door_id || id !== saved.gemaakt_door_id;
+            });
+            if (newNotify.length > 0) {
+              SD.api.triggerNotificationEvent({
+                event: 'activiteit_genodigde_toegevoegd',
+                activiteit_id: saved.id,
+                genodigden: newNotify
+              });
+            }
+          }
+
+          SD.app.closeModal();
+          SD.utils.showToast(editing ? 'Activiteit bijgewerkt.' : 'Activiteit toegevoegd aan de agenda!', 'success');
+          if (onDone) onDone();
+        })
+        .catch(function (err) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = editing ? 'Wijzigingen opslaan' : 'Activiteit opslaan';
+          errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Opslaan mislukt.') + '</div>';
+        });
+    });
   }
 
   SD.agenda = {
     renderAgendaPage: renderAgendaPage,
-    setViewStyle: function (style) { viewStyle = style; }
+    setViewStyle: function (style) { viewStyle = style; },
+    renderPersonTilesPicker: renderPersonTilesPicker
   };
 
   global.SD = SD;

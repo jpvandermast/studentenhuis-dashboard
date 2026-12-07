@@ -43,7 +43,7 @@ function getEnvConfig() {
   const supabaseUrl = (process.env.SUPABASE_URL || 'https://tzqeokyogankvajfehul.supabase.co').replace(/\/$/, '');
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   const cronSecret = process.env.CRON_SECRET || '';
-  const mailTo = process.env.MAIL_TO || 'sophieck2003@gmail.com';
+  const mailTo = process.env.MAIL_TO || '';
   return { supabaseUrl, serviceKey, cronSecret, mailTo };
 }
 
@@ -130,7 +130,7 @@ function buildEmailContent(overzicht, regels) {
   const subject = `Huize Simba \u2013 Maandafrekening ${titleMonth} (${formatEuro(overzicht.totaal_centen)})`;
 
   const plainText = [
-    `Hoi Sophie,`,
+    `Hoi Lars,`,
     ``,
     `Hier is de automatische maandafrekening van Huize Simba voor ${titleMonth}.`,
     ``,
@@ -181,7 +181,7 @@ function buildEmailContent(overzicht, regels) {
         <p style="margin:4px 0 0 0;font-size:14px;color:#fb923c;">Totaal: ${escapeHtml(formatEuro(overzicht.totaal_centen))} (${overzicht.totaal_aantal} producten)</p>
       </div>
       <div style="border:1px solid #e5e7eb;border-top:none;padding:20px 22px;border-radius:0 0 10px 10px;background:#ffffff;">
-        <p style="margin-top:0;">Hoi Sophie,<br>Hieronder staat het overzicht van <strong>${escapeHtml(titleMonth)}</strong> om direct in Wie Betaalt Wat in te vullen, gevolgd door het kant-en-klare bericht voor de groepsapp.</p>
+        <p style="margin-top:0;">Hoi Lars,<br>Hieronder staat het overzicht van <strong>${escapeHtml(titleMonth)}</strong> om direct in Wie Betaalt Wat in te vullen, gevolgd door het kant-en-klare bericht voor de groepsapp.</p>
 
         <h2 style="font-size:16px;margin:22px 0 10px 0;color:#c2410c;">1. Overzicht voor Wie Betaalt Wat</h2>
         <table style="width:100%;border-collapse:collapse;font-size:14px;">
@@ -460,6 +460,13 @@ async function sendMonthlyEmail(overzicht, regels) {
   const mailFrom = process.env.MAIL_FROM || gmailUser;
 
   const { subject, plainText, html } = buildEmailContent(overzicht, regels);
+
+  if (!mailTo) {
+    return {
+      status: 'skipped',
+      detail: 'Geen fiscus-mailadres (MAIL_TO) ingesteld in Vercel.'
+    };
+  }
 
   if (gmailUser && gmailPass) {
     const transporter = nodemailer.createTransport({

@@ -6,7 +6,7 @@
 - [x] Stap 0: Branch `r02-uitbreiding` aangemaakt, vóór-screenshots en productwissel-meting gemaakt, `docs/r02-3-plan.md` geschreven
 - [x] Stap 1: Onderdeel 1 — Schermranden iPhone, biertje-icoon en productwissel (A1–A3, B1, C1–C5)
 - [x] Stap 2: Onderdeel 2 — Voorraad aan of uit (D1–D7)
-- [ ] Stap 3: Onderdeel 3 — Agenda voor iedereen, e-mailveld, fiscus Lars (E1–E6, E8, F1, G1–G2)
+- [x] Stap 3: Onderdeel 3 — Agenda voor iedereen, e-mailveld, fiscus Lars (E1–E6, E8, F1, G1–G2)
 - [ ] Stap 4: Onderdeel 4 — Database en logica voor Anytimers en Bak-tijden (I, J, K, L7, M, Z1–Z2)
 - [ ] Stap 5: Onderdeel 5 — Telefoon: Turven met drie keuzes, Anytimers en Bak-tijden (H1–H2, I, J, K, E1–E2)
 - [ ] Stap 6: Onderdeel 6 — Huis-iPad (H3, L1–L8, E7)
@@ -20,9 +20,9 @@
 | B1 | gedaan | `public/index.html`, `public/js/utils.js` | `grep -rn "M17 8h1a4" public/` (0 resultaten) + browser | Nieuw biertje-lijnicoon (`stroke-width="1.9"`, 24×24) op mobiel en iPad |
 | C1–C5 | gedaan | `public/js/product-keuze.js`, `public/js/app.js`, `tests/r02-product-keuze.test.js` | `npm test` (26/26 groen) + browsermeting | Vóór: mobiel bleef na 78 ms op "+1 Bier turven"; na: 0,6 ms synchroon bijgewerkt |
 | D1–D7 | gedaan | `supabase/migration_r02.sql`, `public/js/product-keuze.js`, `public/js/voorraad.js`, `public/js/offline.js`, `public/js/app.js`, `public/js/admin.js`, `public/js/macbook.js`, `public/js/api.js` | `tests/r02-voorraad-toggle.test.js` (30/30 groen) | Standaard uit (`sd_instellingen`); verbergt voorraad op alle apparaten; waarschuwing bij opnieuw aanzetten |
-| E1–E8 | nog te doen | — | — | |
-| F1 | nog te doen | — | — | |
-| G1–G2 | nog te doen | — | — | |
+| E1–E8 | gedaan | `supabase/migration_r02.sql`, `public/js/agenda.js`, `public/js/activiteit-kosten.js`, `api/notifications/event.js`, `tests/r02-agenda-rechten.test.js` | `npm test` (35/35 groen) | Knop "Activiteit toevoegen" op mobiel en iPad; rechten maker/admin; melding zonder maker |
+| F1 | gedaan | `public/js/admin.js`, `public/js/activiteit-kosten.js`, `supabase/migration_r02.sql` | `npm test` + code | Veld E-mailadres (optioneel) bij nieuwe huisgenoot via `adminSetHuisgenootEmail` |
+| G1–G2 | gedaan | `public/js/admin.js`, `api/monthly-close.js`, `.env.example` | `grep -rni sophie public/ api/ .env.example` + `npm test` | `MAIL_TO=` leeg in `.env.example`; "Lars" als fiscus |
 | H1–H3 | nog te doen | — | — | |
 | I1–I10 | nog te doen | — | — | |
 | J1–J9 | nog te doen | — | — | |
@@ -32,7 +32,8 @@
 | Z1–Z4 | nog te doen | — | — | |
 
 ## Keuzes die ik maakte
-- *(wordt tijdens het bouwen aangevuld)*
+- **Fiscus-tekst en fallback (G1):** Omdat `r02-1-eisen.md` (de maatstaf) bij G1 vraagt dat `grep -i sophie` in `public/` en `api/` alleen de vaste ruil in het rooster oplevert, heb ik naast `public/js/admin.js` ook in `api/monthly-close.js` `"Hoi Sophie,"` vervangen door `"Hoi Lars,"` en de hardcoded fallback `'sophieck2003@gmail.com'` weggehaald (zodat het adres altijd uit `MAIL_TO` in Vercel komt).
+- **Directe productwissel op mobiel (C1–C2):** `selectProduct()` werkte op mobiel het DOM niet bij; dat gebeurde pas na afloop van de 12-secondentimer. Met `product-keuze.js` en gerichte DOM-updates in `app.js` werkt de mobiele knop en hint nu binnen 1 ms bij.
 
 ## Testresultaten
 - Build: geen build-stap (`public/` + `api/`)
