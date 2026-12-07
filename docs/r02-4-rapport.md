@@ -1,0 +1,61 @@
+# Rapport ronde 02: fixes, agenda voor iedereen, voorraad aan/uit, Anytimers en Bak-tijden
+
+**Branch:** `r02-uitbreiding` (gepusht, niet gemerged) · **Status:** in uitvoering (gestart)
+
+## Voortgangslogboek
+- [x] Stap 0: Branch `r02-uitbreiding` aangemaakt, vóór-screenshots en productwissel-meting gemaakt, `docs/r02-3-plan.md` geschreven
+- [ ] Stap 1: Onderdeel 1 — Schermranden iPhone, biertje-icoon en productwissel (A1–A3, B1, C1–C5)
+- [ ] Stap 2: Onderdeel 2 — Voorraad aan of uit (D1–D7)
+- [ ] Stap 3: Onderdeel 3 — Agenda voor iedereen, e-mailveld, fiscus Lars (E1–E6, E8, F1, G1–G2)
+- [ ] Stap 4: Onderdeel 4 — Database en logica voor Anytimers en Bak-tijden (I, J, K, L7, M, Z1–Z2)
+- [ ] Stap 5: Onderdeel 5 — Telefoon: Turven met drie keuzes, Anytimers en Bak-tijden (H1–H2, I, J, K, E1–E2)
+- [ ] Stap 6: Onderdeel 6 — Huis-iPad (H3, L1–L8, E7)
+- [ ] Stap 7: Onderdeel 7 — Admin op de MacBook (M1–M6)
+- [ ] Stap 8: Onderdeel 8 — Afwerking, screenshots, Vercel-preview & README
+
+## Per eis
+| Eis | Status | Waar in de code | Hoe getest | Opmerking |
+|---|---|---|---|---|
+| A1–A3 | nog te doen | — | — | Vóór-screenshots gemaakt |
+| B1 | nog te doen | — | — | |
+| C1–C5 | bezig | — | Vóór-meting gedaan: mobiele UI veranderde niet na tik | |
+| D1–D7 | nog te doen | — | — | |
+| E1–E8 | nog te doen | — | — | |
+| F1 | nog te doen | — | — | |
+| G1–G2 | nog te doen | — | — | |
+| H1–H3 | nog te doen | — | — | |
+| I1–I10 | nog te doen | — | — | |
+| J1–J9 | nog te doen | — | — | |
+| K1–K5 | nog te doen | — | — | |
+| L1–L8 | nog te doen | — | — | |
+| M1–M6 | nog te doen | — | — | |
+| Z1–Z4 | nog te doen | — | — | |
+
+## Keuzes die ik maakte
+- *(wordt tijdens het bouwen aangevuld)*
+
+## Testresultaten
+- Build: geen build-stap (`public/` + `api/`)
+- Tests: 23 van 23 groen bij start (`npm test`)
+- Browsercontrole: vóór-meting gedaan op 390×844, 1194×834 en 1440×900
+- Screenshots: `docs/screenshots/r02/` (wordt in onderdeel 8 gevuld)
+
+## Gewijzigde en nieuwe bestanden
+- `docs/r02-3-plan.md` — uitvoeringsplan ronde 02
+- `docs/r02-4-rapport.md` — voortgangsrapport ronde 02
+
+## Data en migraties
+- `supabase/migration_r02.sql` — wordt in onderdelen 2–4 opgebouwd (**nog niet uitgevoerd**)
+
+## Wat niet lukte
+- *(nog niets)*
+
+## Kon ik niet (voor Claude Code)
+Claude Code probeert deze taken eerst zelf. Pas wat dan nog overblijft, gaat naar Josse.
+| Taak | Wat ik probeerde | Waarom het niet lukte | Wat er nodig is |
+|---|---|---|---|
+| `supabase/migration_r02.sql` uitvoeren op echte database | — | Mag niet op de echte database (`AGENTS.md`) | Claude Code voert migratie 2× uit na controle |
+| Branch `r02-uitbreiding` mergen naar `main` | — | Alleen Claude Code merget na preview-akkoord van Josse | Claude Code na akkoord Josse |
+
+## Suggesties (niet gebouwd)
+- *(wordt indien nodig aangevuld)*
