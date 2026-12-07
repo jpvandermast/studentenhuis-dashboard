@@ -585,7 +585,6 @@
     var effMode = getEffectiveDeviceMode();
     var isAdmin = authState.isAdmin;
     var isLoggedInHg = !!authState.huisgenootId;
-    var isJosse = authState.email && authState.email.toLowerCase() === 'josse.mast@gmail.com';
     var isLight = themeMode === 'light';
 
     var deviceHtml =
@@ -621,14 +620,14 @@
 
     var pushPlaceholder = effMode === 'mobiel' ? '<div id="settings-push-slot"></div>' : '';
 
+    // Agenda-koppeling: elke ingelogde huisgenoot krijgt een eigen geheime link
     var icsHtml = '';
-    if (isJosse) {
+    if (isLoggedInHg) {
       icsHtml =
-        '<section class="section-card">' +
-          '<h2 class="section-card-title">Agenda synchroniseren (alleen Josse)</h2>' +
-          '<p class="form-help" style="margin:0 0 10px 0;">Abonneer op deze beveiligde ICS-feed om jouw huistaken en de huisactiviteiten één kant op in je eigen agenda (Apple Agenda of Google Agenda) te zien.</p>' +
+        '<section class="section-card agenda-sync">' +
+          '<h2 class="section-card-title">Agenda op je telefoon</h2>' +
+          '<p class="form-help" style="margin:0 0 12px 0;">Zet je huistaken en de huisactiviteiten waarvoor je bent uitgenodigd in je eigen agenda (iPhone of Android). Ruil je een taak of komt er een huisavond bij, dan past je agenda zich vanzelf aan.</p>' +
           '<div id="ics-feed-box" style="color:var(--text-secondary);font-size:14px;">Link ophalen…</div>' +
-          '<p class="form-help" style="margin:10px 0 0 0;">Tip: Google Agenda ververst geabonneerde ICS-agenda\'s traag (soms pas na enkele uren tot 24 uur). Apple Agenda werkt meestal sneller.</p>' +
         '</section>';
     }
 
@@ -712,8 +711,8 @@
       SD.pushUi.renderPushSection(pushSlot, huistakenState, authState.huisgenootId);
     }
 
-    // 4. ICS-feed voor Josse
-    if (isJosse) {
+    // 4. Agenda-koppeling (alle ingelogde huisgenoten)
+    if (isLoggedInHg) {
       loadIcsFeedBox(container.querySelector('#ics-feed-box'), false);
     }
 
@@ -811,6 +810,87 @@
     }
   }
 
+  function detectPhoneOs() {
+    var ua = (navigator.userAgent || '').toLowerCase();
+    if (/android/.test(ua)) return 'android';
+    // iPadOS meldt zich als Mac; het aanraakscherm verraadt het
+    if (/iphone|ipad|ipod/.test(ua) || (/macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'ios';
+    return 'other';
+  }
+
+  function copyAgendaLink(text, inputEl) {
+    function fallbackCopy() {
+      if (!inputEl) return;
+      inputEl.select();
+      try { document.execCommand('copy'); } catch (e) { /* niets */ }
+      SD.utils.showToast('Agenda-link gekopieerd!', 'success');
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        SD.utils.showToast('Agenda-link gekopieerd!', 'success');
+      }, fallbackCopy);
+    } else {
+      fallbackCopy();
+    }
+  }
+
+  function buildAgendaSyncHtml(httpsUrl, webcalUrl, googleUrl, os) {
+    var esc = SD.utils.escapeHtml;
+    var iosBtn =
+      '<a class="btn' + (os !== 'android' ? ' btn-primary' : '') + ' agenda-sync-btn" id="btn-ics-apple" href="' + esc(webcalUrl) + '">' +
+        'iPhone / Apple Agenda' +
+      '</a>';
+    var googleBtn =
+      '<a class="btn' + (os === 'android' ? ' btn-primary' : '') + ' agenda-sync-btn" id="btn-ics-google" href="' + esc(googleUrl) + '" target="_blank" rel="noopener">' +
+        'Android / Google Agenda' +
+      '</a>';
+
+    var iosSteps =
+      '<div class="agenda-sync-steps">' +
+        '<strong>iPhone</strong>' +
+        '<ol>' +
+          '<li>Tik hierboven op <b>iPhone / Apple Agenda</b> en kies <b>Abonneer</b>. Tik daarna op <b>Voeg toe</b> en dan op <b>Gereed</b>.</li>' +
+          '<li>Krijg je een lijst met afspraken en de knop <b>Voeg alle toe</b>? Tik daar <b>niet</b> op: dan krijg je een kopie die nooit meer wordt bijgewerkt. Doe dan stap 3.</li>' +
+          '<li>Tik op <b>Kopieer link</b>. Ga naar <b>Instellingen → Apps → Agenda → Agenda-accounts → Voeg account toe → Andere → Voeg agenda-abonnement toe</b>. Plak de link, tik op <b>Volgende</b> en dan op <b>Bewaar</b>.</li>' +
+        '</ol>' +
+        '<p class="form-help" style="margin:6px 0 0 0;">Je iPhone ververst meestal ongeveer elk uur.</p>' +
+      '</div>';
+
+    var androidSteps =
+      '<div class="agenda-sync-steps">' +
+        '<strong>Android (Google Agenda)</strong>' +
+        '<ol>' +
+          '<li>Tik hierboven op <b>Android / Google Agenda</b>. Kies het Google-account waarmee je Google Agenda gebruikt en tik op <b>Toevoegen</b>.</li>' +
+          '<li>Lukt dat niet op je telefoon? De app Google Agenda kan zelf geen link toevoegen. Doe het dan één keer op een computer: tik op <b>Kopieer link</b> en stuur de link naar jezelf. Open op de computer <b>calendar.google.com</b>, klik links bij <b>Andere agenda\'s</b> op <b>+</b> en dan op <b>Via URL</b>. Plak de link en klik op <b>Agenda toevoegen</b>.</li>' +
+          '<li>Zie je de agenda daarna niet op je telefoon? Open de app <b>Google Agenda</b>, tik op <b>☰ → Instellingen</b>, tik op <b>Huize Simba</b> en zet <b>Synchroniseren</b> aan.</li>' +
+        '</ol>' +
+        '<p class="form-help" style="margin:6px 0 0 0;">Google ververst traag: een wijziging kan een paar uur duren, soms tot een dag. Dat kun je niet sneller zetten.</p>' +
+      '</div>';
+
+    return (
+      '<div class="agenda-sync-actions">' +
+        (os === 'android' ? googleBtn + iosBtn : iosBtn + googleBtn) +
+      '</div>' +
+      '<input type="text" class="form-input" id="ics-url-input" readonly value="' + esc(httpsUrl) + '" style="font-size:13px;margin:10px 0 8px 0;">' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+        '<button type="button" class="btn btn-sm" id="btn-copy-ics">Kopieer link</button>' +
+        '<button type="button" class="btn btn-sm" id="btn-regen-ics">Nieuwe link maken</button>' +
+      '</div>' +
+      '<details class="agenda-sync-help">' +
+        '<summary>Lukt het niet? Stap voor stap</summary>' +
+        (os === 'android' ? androidSteps + iosSteps : iosSteps + androidSteps) +
+        '<div class="agenda-sync-steps">' +
+          '<strong>Goed om te weten</strong>' +
+          '<ul>' +
+            '<li>De agenda werkt één kant op: wat je in je eigen agenda verandert, komt niet terug in de app.</li>' +
+            '<li>Deze link is alleen van jou. Deel hem niet: wie hem heeft, ziet jouw huistaken.</li>' +
+            '<li><b>Nieuwe link maken</b> zet de oude link uit. Voeg daarna de nieuwe link opnieuw toe en verwijder de oude agenda.</li>' +
+          '</ul>' +
+        '</div>' +
+      '</details>'
+    );
+  }
+
   function loadIcsFeedBox(box, regenerate) {
     if (!box) return;
     box.innerHTML = '<span style="color:var(--text-secondary);">Link ' + (regenerate ? 'vernieuwen' : 'ophalen') + '…</span>';
@@ -819,33 +899,23 @@
       .then(function (res) {
         var token = res && res.token;
         if (!token) throw new Error('Geen token ontvangen.');
-        var url = window.location.origin + '/api/agenda/' + token + '.ics';
-        box.innerHTML =
-          '<input type="text" class="form-input" id="ics-url-input" readonly value="' + SD.utils.escapeHtml(url) + '" style="font-size:13px;margin-bottom:8px;">' +
-          '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-            '<button type="button" class="btn btn-sm btn-primary" id="btn-copy-ics">Kopieer link</button>' +
-            '<button type="button" class="btn btn-sm" id="btn-regen-ics">Nieuwe link maken</button>' +
-          '</div>';
+        var path = '/api/agenda/' + token + '.ics';
+        var httpsUrl = window.location.origin + path;
+        var webcalUrl = 'webcal://' + window.location.host + path;
+        var googleUrl = 'https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(webcalUrl);
+        box.innerHTML = buildAgendaSyncHtml(httpsUrl, webcalUrl, googleUrl, detectPhoneOs());
 
         box.querySelector('#btn-copy-ics').addEventListener('click', function () {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(url).then(function () {
-              SD.utils.showToast('Agenda-link gekopieerd!', 'success');
-            });
-          } else {
-            var inp = box.querySelector('#ics-url-input');
-            inp.select();
-            document.execCommand('copy');
-            SD.utils.showToast('Agenda-link gekopieerd!', 'success');
-          }
+          copyAgendaLink(httpsUrl, box.querySelector('#ics-url-input'));
         });
 
         box.querySelector('#btn-regen-ics').addEventListener('click', function () {
-          loadIcsFeedBox(box, true);
+          var ok = window.confirm('Weet je het zeker? De huidige link stopt dan met werken. Je moet de nieuwe link daarna opnieuw aan je agenda toevoegen.');
+          if (ok) loadIcsFeedBox(box, true);
         });
       })
       .catch(function (err) {
-        box.innerHTML = '<div class="form-error" style="margin:0;">' + SD.utils.escapeHtml(err.message || 'Kon ICS-link niet ophalen.') + '</div>';
+        box.innerHTML = '<div class="form-error" style="margin:0;">' + SD.utils.escapeHtml(err.message || 'Kon agenda-link niet ophalen.') + '</div>';
       });
   }
 

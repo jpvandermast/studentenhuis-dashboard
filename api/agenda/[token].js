@@ -1,5 +1,6 @@
 const { supabaseFetch } = require('../_push-helper');
 const engine = require('../../public/js/rooster-engine');
+const r01Logic = require('../../public/js/activiteit-kosten');
 
 function icsEscape(str) {
   return String(str == null ? '' : str)
@@ -33,20 +34,29 @@ function formatUtcStamp(dateObj) {
   );
 }
 
+// Vouwt regels op max. 75 bytes (RFC 5545), zonder een teken (bijv. é of een
+// emoji) doormidden te knippen. Vervolgregels beginnen met een spatie.
 function foldLine(line) {
-  if (line.length <= 74) return line;
   const parts = [];
-  let rest = line;
-  parts.push(rest.slice(0, 74));
-  rest = rest.slice(74);
-  while (rest.length > 0) {
-    parts.push(' ' + rest.slice(0, 73));
-    rest = rest.slice(73);
+  let current = '';
+  let currentBytes = 0;
+  let limit = 75;
+  for (const ch of String(line)) {
+    const chBytes = Buffer.byteLength(ch, 'utf8');
+    if (currentBytes + chBytes > limit) {
+      parts.push(current);
+      current = ' ';
+      currentBytes = 1;
+      limit = 75;
+    }
+    current += ch;
+    currentBytes += chBytes;
   }
+  parts.push(current);
   return parts.join('\r\n');
 }
 
-module.exports = async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
     return res.status(405).send('Method Not Allowed');
@@ -76,13 +86,14 @@ module.exports = async function handler(req, res) {
     const actStart = engine.addDays(nowParts.dateStr, -30);
     const actEnd = engine.addDays(nowParts.dateStr, 365);
 
-    const [cfgRows, taken, vasteRuilen, weekRuilen, overdrachten, activiteiten] = await Promise.all([
+    const [cfgRows, taken, vasteRuilen, weekRuilen, overdrachten, activiteiten, genodigden] = await Promise.all([
       supabaseFetch('/rest/v1/sd_rooster_config?id=eq.1&select=*'),
       supabaseFetch('/rest/v1/sd_huistaken?select=*&order=volgorde.asc'),
       supabaseFetch('/rest/v1/sd_vaste_ruilen?select=*'),
       supabaseFetch(`/rest/v1/sd_taak_ruilen?ongedaan_op=is.null&week_maandag=gte.${startRange}&week_maandag=lte.${endRange}&select=*`),
       supabaseFetch(`/rest/v1/sd_taak_overdrachten?ongedaan_op=is.null&week_maandag=gte.${startRange}&week_maandag=lte.${endRange}&select=*`),
-      supabaseFetch(`/rest/v1/sd_activiteiten?datum=gte.${actStart}&datum=lte.${actEnd}&select=*&order=datum.asc`)
+      supabaseFetch(`/rest/v1/sd_activiteiten?datum=gte.${actStart}&datum=lte.${actEnd}&select=*&order=datum.asc`),
+      supabaseFetch('/rest/v1/sd_activiteit_genodigden?select=activiteit_id,huisgenoot_id')
     ]);
 
     const cfg = Array.isArray(cfgRows) && cfgRows[0] ? cfgRows[0] : null;
@@ -96,6 +107,9 @@ module.exports = async function handler(req, res) {
       'METHOD:PUBLISH',
       'X-WR-CALNAME:Huize Simba',
       'X-WR-TIMEZONE:Europe/Amsterdam',
+      // Verzoek aan agenda-apps om elk uur te verversen (Apple volgt dit, Google niet)
+      'REFRESH-INTERVAL;VALUE=DURATION:PT1H',
+      'X-PUBLISHED-TTL:PT1H',
       'BEGIN:VTIMEZONE',
       'TZID:Europe/Amsterdam',
       'BEGIN:STANDARD',
@@ -165,8 +179,14 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    // 2. Huisactiviteiten
+    // 2. Huisactiviteiten waarvoor deze huisgenoot is uitgenodigd (zelfde regel als de app)
+    const genPerActiviteit = {};
+    for (const g of (genodigden || [])) {
+      (genPerActiviteit[g.activiteit_id] = genPerActiviteit[g.activiteit_id] || []).push(g.huisgenoot_id);
+    }
     for (const act of (activiteiten || [])) {
+      const actMetGenodigden = { ...act, genodigden: genPerActiviteit[act.id] || [] };
+      if (!r01Logic.isInvitedToActivity(actMetGenodigden, huisgenootId)) continue;
       lines.push('BEGIN:VEVENT');
       lines.push(`UID:sd-act-${act.id}@huizesimba`);
       lines.push(`DTSTAMP:${dtstamp}`);
@@ -200,3 +220,6 @@ module.exports = async function handler(req, res) {
     return res.status(500).send('Kon agenda niet opbouwen.');
   }
 };
+
+module.exports = handler;
+module.exports.foldLine = foldLine;
