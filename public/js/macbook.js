@@ -18,6 +18,8 @@
       { id: 'huistaken', label: 'Rooster & taken' },
       { id: 'ruilen', label: 'Ruilen (admin)' },
       { id: 'activiteiten', label: 'Huisactiviteiten' },
+      { id: 'anytimers', label: 'Anytimers' },
+      { id: 'baktijden', label: 'Bak-tijden' },
       { id: 'producten', label: voorraadActief ? 'Producten & voorraad' : 'Producten' },
       { id: 'correcties', label: 'Correcties & turven' },
       { id: 'maandafsluiting', label: 'Maandafsluiting & e-mail' },

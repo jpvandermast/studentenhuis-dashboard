@@ -23,7 +23,9 @@
     huistakenState: null,
     meldingLogs: [],
     persoonlijkeMailLogs: [],
-    voorraadBijhouden: false
+    voorraadBijhouden: false,
+    anytimersState: null,
+    bakState: null
   };
   var editingProductId = null;
   var editingHuisgenootId = null;
@@ -32,6 +34,9 @@
   var expandedOverzichtId = null;
   var inlineHostContainer = null;
   var voorraadReEnabledNotice = false;
+  var pendingHideSoortId = null;
+  var pendingDeleteBakTijdId = null;
+  var adminBakFilterSoortId = '';
 
   function updateAdminCornerButton() {
     var btn = document.getElementById('btn-open-admin');
@@ -154,7 +159,9 @@
       SD.api.fetchVoorraadBijhouden().catch(function () {
         var eff = SD.offline ? SD.offline.getServerState() : null;
         return !!(eff && eff.voorraad_bijhouden === true);
-      })
+      }),
+      SD.api.fetchAnytimersState().catch(function () { return null; }),
+      SD.api.fetchBakState().catch(function () { return null; })
     ]).then(function (results) {
       adminCache.producten = results[0] || [];
       adminCache.huisgenoten = results[1] || [];
@@ -167,6 +174,8 @@
       adminCache.meldingLogs = results[8] || [];
       adminCache.persoonlijkeMailLogs = results[9] || [];
       adminCache.voorraadBijhouden = results[10] === true;
+      adminCache.anytimersState = results[11] || null;
+      adminCache.bakState = results[12] || null;
       return adminCache;
     });
   }
@@ -195,6 +204,8 @@
       { id: 'huisgenoten', label: 'Huisgenoten' },
       { id: 'huistaken', label: 'Huistaken' },
       { id: 'activiteiten', label: 'Agenda' },
+      { id: 'anytimers', label: 'Anytimers' },
+      { id: 'baktijden', label: 'Bak-tijden' },
       { id: 'meldingen', label: 'Meldingen' },
       { id: 'correcties', label: 'Correcties' },
       { id: 'maandafsluiting', label: 'Maandafsluiting' }
@@ -254,6 +265,10 @@
       renderHuistakenTab();
     } else if (activeTab === 'activiteiten') {
       renderActiviteitenTab();
+    } else if (activeTab === 'anytimers') {
+      renderAnytimersTab();
+    } else if (activeTab === 'baktijden') {
+      renderBakTijdenTab();
     } else if (activeTab === 'meldingen') {
       renderMeldingenTab();
     } else if (activeTab === 'correcties') {
@@ -1828,6 +1843,389 @@
             delPrikkerBtn.disabled = false;
             SD.utils.showToast(err.message || 'Verwijderen mislukt.', 'error');
           });
+      }
+    });
+  }
+
+  // --- TAB 8: ANYTIMERS (M1, M2) ---
+
+  function renderAnytimersTab() {
+    var st = adminCache.anytimersState || { huisgenoten: adminCache.huisgenoten, anytimers: [], correcties: [] };
+    var allHgs = (st.huisgenoten && st.huisgenoten.length ? st.huisgenoten : adminCache.huisgenoten) || [];
+    var hgMap = {};
+    allHgs.forEach(function (h) { hgMap[h.id] = h; });
+
+    var matrix = SD.anytimerLogica
+      ? SD.anytimerLogica.berekenHuisMatrix(st.anytimers || [], allHgs)
+      : { huisgenoten: allHgs, rows: [] };
+
+    var headerCols = matrix.huisgenoten.map(function (h) {
+      return '<th title="' + SD.utils.escapeHtml(h.naam) + '">' + SD.utils.escapeHtml(String(h.naam || '').slice(0, 4)) + '</th>';
+    }).join('');
+
+    var rowsHtml = matrix.rows.map(function (r) {
+      var cellsHtml = r.cells.map(function (c) {
+        if (c.isSelf) {
+          return '<td class="r02-admin-any-self"></td>';
+        }
+        return (
+          '<td class="r02-admin-any-cell">' +
+            '<div class="r02-admin-any-ctrl">' +
+              '<button type="button" class="r02-mini-step" data-any-step="-1" data-houder="' + SD.utils.escapeHtml(r.houder.id) + '" data-op="' + SD.utils.escapeHtml(c.op_id) + '" data-cur="' + c.aantal + '" aria-label="Minder">−</button>' +
+              '<input type="number" class="r02-mini-num tabular" min="0" max="200" value="' + c.aantal + '" data-any-input="1" data-houder="' + SD.utils.escapeHtml(r.houder.id) + '" data-op="' + SD.utils.escapeHtml(c.op_id) + '" data-cur="' + c.aantal + '">' +
+              '<button type="button" class="r02-mini-step" data-any-step="1" data-houder="' + SD.utils.escapeHtml(r.houder.id) + '" data-op="' + SD.utils.escapeHtml(c.op_id) + '" data-cur="' + c.aantal + '" aria-label="Meer">+</button>' +
+            '</div>' +
+          '</td>'
+        );
+      }).join('');
+      return '<tr><th scope="row">' + SD.utils.escapeHtml(r.houder.naam) + '</th>' + cellsHtml + '</tr>';
+    }).join('');
+
+    var correcties = (st.correcties || []);
+    var corrHtml = correcties.map(function (c) {
+      var hNaam = hgMap[c.houder_id] ? hgMap[c.houder_id].naam : '?';
+      var oNaam = hgMap[c.op_id] ? hgMap[c.op_id].naam : '?';
+      return (
+        '<div class="admin-list-item">' +
+          '<div class="admin-item-main">' +
+            '<div>' +
+              '<div class="admin-item-title">' +
+                SD.utils.escapeHtml(hNaam) + ' &rarr; ' + SD.utils.escapeHtml(oNaam) + ': ' +
+                '<span class="tabular">' + c.oud_aantal + ' &rarr; ' + c.nieuw_aantal + '</span>' +
+              '</div>' +
+              '<div class="admin-item-meta">' +
+                SD.utils.escapeHtml(SD.utils.formatDutchDateTime(c.aangepast_op)) +
+                ' · door ' + SD.utils.escapeHtml(c.aangepast_door_email || 'admin') +
+                (c.notitie ? ' · ' + SD.utils.escapeHtml(c.notitie) : '') +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    var bodyHtml =
+      '<div class="admin-card">' +
+        '<h3 class="admin-section-title">Whiteboard-stand &amp; aantallen aanpassen</h3>' +
+        '<p class="form-help" style="margin:0 0 12px 0;">Rij = houder, kolom = op wie. Pas met + / − of een getal het aantal beschikbare anytimers aan. Elke aanpassing wordt vastgelegd en is binnen enkele seconden zichtbaar bij de houder.</p>' +
+        '<div class="form-field" style="max-width:380px;margin-bottom:12px;">' +
+          '<label class="form-label" for="admin-any-note">Reden / notitie bij aanpassing (optioneel)</label>' +
+          '<input class="form-input" id="admin-any-note" type="text" maxlength="60" placeholder="Bijv. Whiteboard overgenomen">' +
+        '</div>' +
+        '<div class="r02-admin-matrix-scroll">' +
+          '<table class="r02-admin-any-table">' +
+            '<thead><tr><th>Houder \\ Op</th>' + headerCols + '</tr></thead>' +
+            '<tbody>' + rowsHtml + '</tbody>' +
+          '</table>' +
+        '</div>' +
+      '</div>' +
+      '<h3 class="admin-section-title">Recente aanpassingen (' + correcties.length + ')</h3>' +
+      (corrHtml || '<p style="color:var(--text-muted);">Nog geen admin-aanpassingen vastgelegd.</p>');
+
+    renderAdminShell(bodyHtml);
+
+    function applyAantalChange(houderId, opId, newVal) {
+      var val = Math.max(0, Math.min(200, parseInt(newVal, 10)));
+      if (isNaN(val)) return;
+      var noteEl = document.getElementById('admin-any-note');
+      var note = noteEl ? noteEl.value.trim() : '';
+      SD.api
+        .adminSetAnytimerAantal(houderId, opId, val, note || null)
+        .then(function () {
+          SD.utils.showToast('Aantal opgeslagen (' + val + ').', 'success');
+          if (SD.anytimers && SD.anytimers.loadState) SD.anytimers.loadState(true);
+          loadAndRenderAdminPanel();
+        })
+        .catch(function (err) {
+          SD.utils.showToast(err.message || 'Kon aantal niet opslaan.', 'error');
+        });
+    }
+
+    var bodyEl = document.getElementById('admin-tab-body');
+    bodyEl.addEventListener('click', function (e) {
+      var stepBtn = e.target.closest('[data-any-step]');
+      if (!stepBtn) return;
+      var delta = parseInt(stepBtn.getAttribute('data-any-step'), 10);
+      var cur = parseInt(stepBtn.getAttribute('data-cur'), 10) || 0;
+      var nextVal = Math.max(0, Math.min(200, cur + delta));
+      if (nextVal === cur) return;
+      stepBtn.disabled = true;
+      applyAantalChange(stepBtn.getAttribute('data-houder'), stepBtn.getAttribute('data-op'), nextVal);
+    });
+
+    bodyEl.querySelectorAll('[data-any-input]').forEach(function (inp) {
+      inp.addEventListener('change', function () {
+        var cur = parseInt(inp.getAttribute('data-cur'), 10) || 0;
+        var nextVal = parseInt(inp.value, 10);
+        if (isNaN(nextVal) || nextVal < 0 || nextVal > 200) {
+          inp.value = cur;
+          SD.utils.showToast('Vul een getal tussen 0 en 200 in.', 'error');
+          return;
+        }
+        if (nextVal !== cur) {
+          applyAantalChange(inp.getAttribute('data-houder'), inp.getAttribute('data-op'), nextVal);
+        }
+      });
+    });
+  }
+
+  // --- TAB 9: BAK-TIJDEN BEHEER (M3–M6) ---
+
+  function renderBakTijdenTab() {
+    var st = adminCache.bakState || { soorten: [], tijden: [], huisgenoten: adminCache.huisgenoten };
+    var soorten = (st.soorten || []).slice().sort(function (a, b) {
+      if ((a.volgorde || 0) !== (b.volgorde || 0)) return (a.volgorde || 0) - (b.volgorde || 0);
+      return String(a.naam || '').localeCompare(String(b.naam || ''), 'nl');
+    });
+    var actieveSoorten = soorten.filter(function (s) { return s.actief !== false; });
+    var verborgenSoorten = soorten.filter(function (s) { return s.actief === false; });
+
+    var allHgs = (st.huisgenoten && st.huisgenoten.length ? st.huisgenoten : adminCache.huisgenoten) || [];
+    var hgMap = {};
+    allHgs.forEach(function (h) { hgMap[h.id] = h; });
+    var soortMap = {};
+    soorten.forEach(function (s) { soortMap[s.id] = s; });
+
+    var activeListHtml = actieveSoorten.map(function (s, idx) {
+      var isHideAsk = pendingHideSoortId === s.id;
+      var typeLabel = s.invoertype === 'minuten_seconden' ? 'Minuten + seconden' : 'Seconden';
+      return (
+        '<div class="admin-list-item">' +
+          '<div class="admin-item-main">' +
+            '<div>' +
+              '<div class="admin-item-title">' + (idx + 1) + '. ' + SD.utils.escapeHtml(s.naam) + '</div>' +
+              '<div class="admin-item-meta">Invoertype: ' + typeLabel + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="admin-item-actions">' +
+            '<button type="button" class="btn btn-sm" data-bak-move="' + SD.utils.escapeHtml(s.id) + '" data-dir="-1"' + (idx === 0 ? ' disabled' : '') + '>Omhoog</button>' +
+            '<button type="button" class="btn btn-sm" data-bak-move="' + SD.utils.escapeHtml(s.id) + '" data-dir="1"' + (idx === actieveSoorten.length - 1 ? ' disabled' : '') + '>Omlaag</button>' +
+            '<button type="button" class="btn btn-sm btn-danger" data-bak-ask-hide="' + SD.utils.escapeHtml(s.id) + '">Weghalen</button>' +
+          '</div>' +
+        '</div>' +
+        (isHideAsk
+          ? '<div class="r02-inline-confirm" style="margin-bottom:10px;">' +
+              '<span>Weet je het zeker? De soort <strong>' + SD.utils.escapeHtml(s.naam) + '</strong> en het podium verdwijnen voor iedereen. De tijden blijven bewaard en je kunt de soort later herstellen.</span>' +
+              '<div style="display:flex;gap:6px;">' +
+                '<button type="button" class="btn btn-sm btn-danger" data-bak-confirm-hide="' + SD.utils.escapeHtml(s.id) + '">Ja, verbergen</button>' +
+                '<button type="button" class="btn btn-sm" data-bak-cancel-hide="1">Annuleren</button>' +
+              '</div>' +
+            '</div>'
+          : '')
+      );
+    }).join('');
+
+    var hiddenListHtml = verborgenSoorten.map(function (s) {
+      return (
+        '<div class="admin-list-item is-inactive">' +
+          '<div class="admin-item-main">' +
+            '<div>' +
+              '<div class="admin-item-title">' + SD.utils.escapeHtml(s.naam) + '<span class="tag tag-muted">Verborgen</span></div>' +
+              '<div class="admin-item-meta">Invoertype: ' + (s.invoertype === 'minuten_seconden' ? 'Minuten + seconden' : 'Seconden') + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="admin-item-actions">' +
+            '<button type="button" class="btn btn-sm btn-primary" data-bak-restore="' + SD.utils.escapeHtml(s.id) + '">Herstellen</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    var tijden = (st.tijden || []).filter(function (t) {
+      if (t.verwijderd_op) return false;
+      if (adminBakFilterSoortId && t.soort_id !== adminBakFilterSoortId) return false;
+      return true;
+    }).slice().reverse().slice(0, 60);
+
+    var filterOpts = '<option value="">Alle soorten</option>' + soorten.map(function (s) {
+      return '<option value="' + SD.utils.escapeHtml(s.id) + '"' + (adminBakFilterSoortId === s.id ? ' selected' : '') + '>' + SD.utils.escapeHtml(s.naam) + '</option>';
+    }).join('');
+
+    var tijdenHtml = tijden.map(function (t) {
+      var s = soortMap[t.soort_id];
+      var hg = hgMap[t.huisgenoot_id];
+      var tijdStr = SD.bakLogica && s ? SD.bakLogica.formatTienden(t.tienden, s.invoertype) : (t.tienden / 10 + ' s');
+      var isDel = pendingDeleteBakTijdId === t.id;
+      return (
+        '<div class="admin-list-item">' +
+          '<div class="admin-item-main">' +
+            '<div>' +
+              '<div class="admin-item-title">' +
+                SD.utils.escapeHtml(hg ? hg.naam : '?') + ' · ' + SD.utils.escapeHtml(s ? s.naam : '?') +
+                ' · <strong class="tabular">' + SD.utils.escapeHtml(tijdStr) + '</strong>' +
+                (t.bron === 'ipad' ? '<span class="tag tag-muted">iPad</span>' : '') +
+              '</div>' +
+              '<div class="admin-item-meta">' + SD.utils.escapeHtml(SD.utils.formatDutchDateTime(t.aangemaakt_op)) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="admin-item-actions">' +
+            (!isDel
+              ? '<button type="button" class="btn btn-sm btn-danger" data-admin-bak-ask-del="' + SD.utils.escapeHtml(t.id) + '">Verwijderen</button>'
+              : '<button type="button" class="btn btn-sm btn-danger" data-admin-bak-confirm-del="' + SD.utils.escapeHtml(t.id) + '">Ja, verwijderen</button>' +
+                '<button type="button" class="btn btn-sm" data-admin-bak-cancel-del="1">Annuleren</button>') +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    var bodyHtml =
+      '<div class="admin-card">' +
+        '<h3 class="admin-section-title">Nieuwe bak-soort toevoegen</h3>' +
+        '<form id="admin-bak-soort-form">' +
+          '<div class="form-grid">' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="bak-soort-naam">Naam (max 30 tekens)</label>' +
+              '<input class="form-input" id="bak-soort-naam" type="text" required maxlength="30" placeholder="Bijv. Adtje">' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="bak-soort-type">Invoertype</label>' +
+              '<select class="form-select" id="bak-soort-type">' +
+                '<option value="seconden">Seconden (bijv. 3,4 s)</option>' +
+                '<option value="minuten_seconden">Minuten + seconden (bijv. 0:48,2)</option>' +
+              '</select>' +
+            '</div>' +
+          '</div>' +
+          '<button type="submit" class="btn btn-primary" style="margin-top:10px;">Soort toevoegen</button>' +
+        '</form>' +
+      '</div>' +
+      '<h3 class="admin-section-title">Actieve soorten (' + actieveSoorten.length + ')</h3>' +
+      (activeListHtml || '<p style="color:var(--text-muted);">Geen actieve soorten.</p>') +
+      '<h3 class="admin-section-title" style="margin-top:18px;">Verborgen soorten (' + verborgenSoorten.length + ')</h3>' +
+      (hiddenListHtml || '<p style="color:var(--text-muted);">Geen verborgen soorten.</p>') +
+      '<div class="admin-card" style="margin-top:18px;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">' +
+          '<h3 class="admin-section-title" style="margin:0;">Alle bak-tijden (' + tijden.length + ')</h3>' +
+          '<select class="form-select" id="admin-bak-filter-soort" style="width:auto;min-width:160px;">' + filterOpts + '</select>' +
+        '</div>' +
+        (tijdenHtml || '<p style="color:var(--text-muted);margin:0;">Geen tijden gevonden.</p>') +
+      '</div>';
+
+    renderAdminShell(bodyHtml);
+
+    document.getElementById('admin-bak-soort-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var naam = document.getElementById('bak-soort-naam').value.trim();
+      var type = document.getElementById('bak-soort-type').value;
+      if (!naam) {
+        SD.utils.showToast('Vul een naam in.', 'error');
+        return;
+      }
+      if (naam.length > 30) {
+        SD.utils.showToast('Naam mag maximaal 30 tekens zijn.', 'error');
+        return;
+      }
+      var dup = soorten.some(function (s) { return String(s.naam || '').trim().toLowerCase() === naam.toLowerCase(); });
+      if (dup) {
+        SD.utils.showToast('Er bestaat al een soort met deze naam.', 'error');
+        return;
+      }
+      SD.api
+        .adminAddBakSoort(naam, type)
+        .then(function () {
+          SD.utils.showToast('Soort "' + naam + '" toegevoegd.', 'success');
+          if (SD.bakTijden && SD.bakTijden.loadState) SD.bakTijden.loadState(true);
+          loadAndRenderAdminPanel();
+        })
+        .catch(function (err) {
+          SD.utils.showToast(err.message || 'Kon soort niet toevoegen.', 'error');
+        });
+    });
+
+    var filterEl = document.getElementById('admin-bak-filter-soort');
+    if (filterEl) {
+      filterEl.addEventListener('change', function () {
+        adminBakFilterSoortId = filterEl.value;
+        renderBakTijdenTab();
+      });
+    }
+
+    var bodyEl = document.getElementById('admin-tab-body');
+    bodyEl.addEventListener('click', function (e) {
+      var moveBtn = e.target.closest('[data-bak-move]');
+      if (moveBtn) {
+        var sid = moveBtn.getAttribute('data-bak-move');
+        var dir = parseInt(moveBtn.getAttribute('data-dir'), 10);
+        var idx = actieveSoorten.findIndex(function (s) { return s.id === sid; });
+        var nextIdx = idx + dir;
+        if (idx === -1 || nextIdx < 0 || nextIdx >= actieveSoorten.length) return;
+        var reordered = actieveSoorten.slice();
+        var tmp = reordered[idx];
+        reordered[idx] = reordered[nextIdx];
+        reordered[nextIdx] = tmp;
+        var allIds = reordered.concat(verborgenSoorten).map(function (s) { return s.id; });
+        SD.api
+          .adminReorderBakSoorten(allIds)
+          .then(function () {
+            SD.utils.showToast('Volgorde bijgewerkt.', 'success');
+            if (SD.bakTijden && SD.bakTijden.loadState) SD.bakTijden.loadState(true);
+            loadAndRenderAdminPanel();
+          })
+          .catch(function (err) { SD.utils.showToast(err.message || 'Volgorde opslaan mislukt.', 'error'); });
+        return;
+      }
+
+      var askHide = e.target.closest('[data-bak-ask-hide]');
+      if (askHide) {
+        pendingHideSoortId = askHide.getAttribute('data-bak-ask-hide');
+        renderBakTijdenTab();
+        return;
+      }
+      if (e.target.closest('[data-bak-cancel-hide]')) {
+        pendingHideSoortId = null;
+        renderBakTijdenTab();
+        return;
+      }
+      var confirmHide = e.target.closest('[data-bak-confirm-hide]');
+      if (confirmHide) {
+        var hid = confirmHide.getAttribute('data-bak-confirm-hide');
+        SD.api
+          .adminSetBakSoortActief(hid, false)
+          .then(function () {
+            pendingHideSoortId = null;
+            SD.utils.showToast('Soort verborgen (tijden zijn bewaard).', 'info');
+            if (SD.bakTijden && SD.bakTijden.loadState) SD.bakTijden.loadState(true);
+            loadAndRenderAdminPanel();
+          })
+          .catch(function (err) { SD.utils.showToast(err.message || 'Verbergen mislukt.', 'error'); });
+        return;
+      }
+      var restoreBtn = e.target.closest('[data-bak-restore]');
+      if (restoreBtn) {
+        var rid = restoreBtn.getAttribute('data-bak-restore');
+        SD.api
+          .adminSetBakSoortActief(rid, true)
+          .then(function () {
+            SD.utils.showToast('Soort hersteld!', 'success');
+            if (SD.bakTijden && SD.bakTijden.loadState) SD.bakTijden.loadState(true);
+            loadAndRenderAdminPanel();
+          })
+          .catch(function (err) { SD.utils.showToast(err.message || 'Herstellen mislukt.', 'error'); });
+        return;
+      }
+
+      var askDelTijd = e.target.closest('[data-admin-bak-ask-del]');
+      if (askDelTijd) {
+        pendingDeleteBakTijdId = askDelTijd.getAttribute('data-admin-bak-ask-del');
+        renderBakTijdenTab();
+        return;
+      }
+      if (e.target.closest('[data-admin-bak-cancel-del]')) {
+        pendingDeleteBakTijdId = null;
+        renderBakTijdenTab();
+        return;
+      }
+      var confirmDelTijd = e.target.closest('[data-admin-bak-confirm-del]');
+      if (confirmDelTijd) {
+        var tid = confirmDelTijd.getAttribute('data-admin-bak-confirm-del');
+        SD.api
+          .bakDeleteTijd(tid)
+          .then(function () {
+            pendingDeleteBakTijdId = null;
+            SD.utils.showToast('Bak-tijd verwijderd.', 'info');
+            if (SD.bakTijden && SD.bakTijden.loadState) SD.bakTijden.loadState(true);
+            loadAndRenderAdminPanel();
+          })
+          .catch(function (err) { SD.utils.showToast(err.message || 'Verwijderen mislukt.', 'error'); });
       }
     });
   }

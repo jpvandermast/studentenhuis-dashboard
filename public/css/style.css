@@ -3839,3 +3839,82 @@ body.device-macbook .macbook-shell {
   border-color: var(--accent);
   background: var(--bg-card-hover);
 }
+
+/* ============================================================================
+   Ronde 02 — MacBook Admin: Anytimers-matrix & Bak-tijden beheer
+   ============================================================================ */
+
+.r02-admin-matrix-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.r02-admin-any-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.r02-admin-any-table th,
+.r02-admin-any-table td {
+  border: 1px solid var(--border-subtle);
+  padding: 5px 4px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.r02-admin-any-table thead th {
+  background: var(--bg-elevated);
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.r02-admin-any-table tbody th {
+  background: var(--bg-elevated);
+  text-align: left;
+  padding: 6px 8px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.r02-admin-any-self {
+  background: var(--bg-panel);
+  opacity: 0.65;
+}
+
+.r02-admin-any-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.r02-mini-step {
+  width: 22px;
+  height: 26px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.r02-mini-step:hover {
+  border-color: var(--accent);
+}
+
+.r02-mini-num {
+  width: 34px;
+  height: 26px;
+  padding: 0 2px;
+  text-align: center;
+  border-radius: 5px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
