@@ -54,6 +54,12 @@
 }
 
 :root {
+  /* Veilige schermranden (iPhone notch/Dynamic Island & home-indicator) */
+  --sd-safe-top: env(safe-area-inset-top, 0px);
+  --sd-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --sd-safe-left: env(safe-area-inset-left, 0px);
+  --sd-safe-right: env(safe-area-inset-right, 0px);
+
   /* Ondergrond en oppervlakken */
   --bg-base: #110F0D;
   --bg-panel: #181512;
@@ -1732,7 +1738,7 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px 16px;
+  padding: calc(20px + var(--sd-safe-top)) 16px calc(20px + var(--sd-safe-bottom)) 16px;
   overflow-y: auto;
 }
 
@@ -2059,10 +2065,29 @@ body.device-ipad:not(.ipad-page-turven) .ipad-page-root {
 
 /* --- Mobiele modus (altijd actief bij device-mobiel, ongeacht schermbreedte) --- */
 
+body.device-mobiel {
+  height: auto;
+  min-height: 100%;
+}
+
+body.device-mobiel::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--sd-safe-top);
+  background-color: var(--bg-panel);
+  z-index: 60;
+  pointer-events: none;
+}
+
 body.device-mobiel .app-root {
   height: auto;
   min-height: 100vh;
-  padding-bottom: 76px;
+  min-height: 100dvh;
+  padding-top: var(--sd-safe-top);
+  padding-bottom: calc(74px + var(--sd-safe-bottom));
 }
 
 body.device-mobiel .dashboard-shell,
@@ -2080,7 +2105,7 @@ body.device-mobiel .phone-header {
   background-color: var(--bg-panel);
   border-bottom: 1px solid var(--border-subtle);
   position: sticky;
-  top: 0;
+  top: var(--sd-safe-top);
   z-index: 40;
 }
 
@@ -2137,7 +2162,8 @@ body.device-mobiel .phone-bottom-nav {
   bottom: 0;
   background-color: var(--bg-panel);
   border-top: 1px solid var(--border-subtle);
-  padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px)) 4px;
+  padding: 6px calc(4px + var(--sd-safe-right)) calc(6px + var(--sd-safe-bottom)) calc(4px + var(--sd-safe-left));
+  transform: translateZ(0);
   z-index: 45;
 }
 
@@ -2169,7 +2195,17 @@ body.device-mobiel .tablet-person-grid {
 body.device-mobiel .toast-container {
   right: 12px;
   left: 12px;
-  bottom: 78px;
+  bottom: calc(78px + var(--sd-safe-bottom));
+}
+
+.mobile-turf-hint {
+  font-size: 13px;
+  color: var(--text-secondary);
+  padding: 2px 2px 0 2px;
+}
+
+.mobile-turf-hint strong {
+  color: var(--text-primary);
 }
 
 body.device-mobiel .toast {
@@ -2561,6 +2597,10 @@ body.device-macbook .macbook-shell {
     border-left: none;
     border-right: none;
     border-bottom: none;
+  }
+
+  .modal-body {
+    padding-bottom: calc(18px + var(--sd-safe-bottom));
   }
 
   .admin-tabs {

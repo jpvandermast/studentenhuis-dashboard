@@ -3,9 +3,12 @@
 
   var SD = global.SD || {};
 
-  var selectedProductId = null;
-  var productResetTimer = null;
-  var productResetStartMs = 0;
+  var productSelector = SD.productKeuze.createProductSelector({
+    resetMs: (SD.CONFIG && SD.CONFIG.PRODUCT_RESET_MS) || 12000,
+    onReset: function () {
+      renderAll();
+    }
+  });
   var lastTapByPerson = {};
   var isOnline = navigator.onLine !== false;
   var realtimeDebounceTimer = null;
@@ -13,70 +16,34 @@
   var lastRenderedMonthKey = null;
 
   function getDefaultProduct(producten) {
-    if (!producten || !producten.length) return null;
-    for (var i = 0; i < producten.length; i++) {
-      if (producten[i].is_standaard) return producten[i];
-    }
-    return producten[0];
-  }
-
-  function getProductById(producten, id) {
-    if (!producten) return null;
-    for (var i = 0; i < producten.length; i++) {
-      if (producten[i].id === id) return producten[i];
-    }
-    return null;
+    return SD.productKeuze.getDefaultProduct(producten);
   }
 
   function ensureSelectedProduct(state) {
     var producten = (state && state.producten) || [];
-    if (!producten.length) {
-      selectedProductId = null;
-      return null;
-    }
-    var current = getProductById(producten, selectedProductId);
-    if (!current) {
-      var def = getDefaultProduct(producten);
-      selectedProductId = def ? def.id : producten[0].id;
-      return getProductById(producten, selectedProductId);
-    }
-    return current;
-  }
-
-  function clearProductResetTimer() {
-    if (productResetTimer) {
-      clearTimeout(productResetTimer);
-      productResetTimer = null;
-    }
-    productResetStartMs = 0;
+    return productSelector.ensureSelected(producten);
   }
 
   function scheduleProductResetIfNonDefault(state) {
-    clearProductResetTimer();
     var producten = (state && state.producten) || [];
-    var def = getDefaultProduct(producten);
-    if (!def || !selectedProductId || selectedProductId === def.id) {
-      return;
-    }
-    productResetStartMs = Date.now();
-    productResetTimer = setTimeout(function () {
+    productSelector.extendResetIfNonDefault(producten, function () {
       var eff = SD.offline.getEffectiveState();
-      var d = getDefaultProduct(eff ? eff.producten : []);
-      if (d) {
-        selectedProductId = d.id;
-        clearProductResetTimer();
-        renderAll();
-      }
-    }, SD.CONFIG.PRODUCT_RESET_MS);
+      return (eff && eff.producten) || [];
+    });
   }
 
   function selectProduct(productId) {
     var state = SD.offline.getEffectiveState();
     if (!state) return;
-    selectedProductId = productId;
-    scheduleProductResetIfNonDefault(state);
+    productSelector.select(state.producten || [], productId, function () {
+      var eff = SD.offline.getEffectiveState();
+      return (eff && eff.producten) || [];
+    });
     renderProductBar(state);
     renderUndoBar(state);
+    if (SD.settings && SD.settings.getDeviceMode() === 'mobiel' && currentPhoneView === 'turven') {
+      updateMobileSelectedProductUI(state);
+    }
   }
 
   // --- Rendering ---
@@ -133,15 +100,14 @@
     }
 
     var active = ensureSelectedProduct(state);
-    var def = getDefaultProduct(producten);
+    var resetInfo = productSelector.getResetInfo(producten);
     var html = '';
 
     for (var i = 0; i < producten.length; i++) {
       var p = producten[i];
       var isAct = active && p.id === active.id;
-      var showReset = isAct && def && p.id !== def.id && productResetStartMs > 0;
-      var elapsed = showReset ? Math.max(0, Date.now() - productResetStartMs) : 0;
-      var remMs = Math.max(0, SD.CONFIG.PRODUCT_RESET_MS - elapsed);
+      var showReset = isAct && resetInfo.showReset;
+      var remMs = resetInfo.remainingMs;
 
       html +=
         '<button type="button" class="product-pill' + (isAct ? ' is-active' : '') + '"' +
@@ -311,14 +277,19 @@
     }
 
     // 2. Productkiezer
+    var resetInfo = productSelector.getResetInfo(producten);
     var prodPillsHtml = '';
     for (var i = 0; i < producten.length; i++) {
       var prod = producten[i];
       var isAct = activeProd && prod.id === activeProd.id;
+      var showReset = isAct && resetInfo.showReset;
       prodPillsHtml +=
-        '<button type="button" class="product-pill' + (isAct ? ' is-active' : '') + '" data-mobile-prod="' + SD.utils.escapeHtml(prod.id) + '">' +
+        '<button type="button" class="product-pill' + (isAct ? ' is-active' : '') + '" data-mobile-prod="' + SD.utils.escapeHtml(prod.id) + '" role="radio" aria-checked="' + (isAct ? 'true' : 'false') + '">' +
           '<span>' + SD.utils.escapeHtml(prod.naam) + '</span>' +
           '<span class="product-pill-price tabular">' + SD.utils.escapeHtml(SD.utils.formatEuro(prod.prijs_centen)) + '</span>' +
+          (showReset
+            ? '<span class="product-reset-bar" style="animation: sd-shrink ' + resetInfo.remainingMs + 'ms linear forwards;"></span>'
+            : '') +
         '</button>';
     }
 
@@ -352,9 +323,10 @@
             '</div>' +
           '</div>' +
           '<div style="font-size:13px;color:var(--text-secondary);margin-bottom:14px;">' + SD.utils.escapeHtml(myBreakdown) + '</div>' +
-          '<button type="button" class="btn btn-primary btn-lg btn-full" data-mobile-turf="' + SD.utils.escapeHtml(me.id) + '">' +
+          '<button type="button" class="btn btn-primary btn-lg btn-full" data-mobile-turf="' + SD.utils.escapeHtml(me.id) + '" data-mobile-my-turf-btn="1">' +
             '+1 ' + SD.utils.escapeHtml(activeProd ? activeProd.naam : 'drankje') + ' turven' +
           '</button>' +
+          '<div class="mobile-turf-hint" id="mobile-turf-hint" style="margin-top:8px;">Tik op een naam om +1 <strong>' + SD.utils.escapeHtml(activeProd ? activeProd.naam : 'drankje') + '</strong> te turven</div>' +
         '</section>';
     }
 
@@ -445,7 +417,8 @@
     container.innerHTML =
       '<div class="mobile-turf-wrap">' +
         alertBannerHtml +
-        '<div class="product-bar" style="margin-bottom:0;">' + prodPillsHtml + '</div>' +
+        '<div class="product-bar" id="mobile-product-bar" role="radiogroup" aria-label="Kies product" style="margin-bottom:0;">' + prodPillsHtml + '</div>' +
+        (!me ? '<div class="mobile-turf-hint" id="mobile-turf-hint">Tik op een naam om +1 <strong>' + SD.utils.escapeHtml(activeProd ? activeProd.naam : 'drankje') + '</strong> te turven</div>' : '') +
         myCardHtml +
         undoHtml +
         actTurfCardHtml +
@@ -482,6 +455,39 @@
       jaarBtn.addEventListener('click', function () {
         if (SD.jaaroverzicht && SD.jaaroverzicht.open) SD.jaaroverzicht.open();
       });
+    }
+  }
+
+  function updateMobileSelectedProductUI(state) {
+    var container = document.getElementById('phone-huistaken-root');
+    if (!container || !state) return;
+    var producten = state.producten || [];
+    var activeProd = ensureSelectedProduct(state);
+    var resetInfo = productSelector.getResetInfo(producten);
+
+    container.querySelectorAll('[data-mobile-prod]').forEach(function (btn) {
+      var pid = btn.getAttribute('data-mobile-prod');
+      var isAct = !!(activeProd && pid === activeProd.id);
+      btn.classList.toggle('is-active', isAct);
+      btn.setAttribute('aria-checked', isAct ? 'true' : 'false');
+      var oldBar = btn.querySelector('.product-reset-bar');
+      if (oldBar && oldBar.parentNode) oldBar.parentNode.removeChild(oldBar);
+      if (isAct && resetInfo.showReset) {
+        var bar = document.createElement('span');
+        bar.className = 'product-reset-bar';
+        bar.style.animation = 'sd-shrink ' + resetInfo.remainingMs + 'ms linear forwards';
+        btn.appendChild(bar);
+      }
+    });
+
+    var prodName = activeProd ? activeProd.naam : 'drankje';
+    var myBtn = container.querySelector('[data-mobile-my-turf-btn]');
+    if (myBtn) {
+      myBtn.textContent = '+1 ' + prodName + ' turven';
+    }
+    var hintEl = container.querySelector('#mobile-turf-hint');
+    if (hintEl) {
+      hintEl.innerHTML = 'Tik op een naam om +1 <strong>' + SD.utils.escapeHtml(prodName) + '</strong> te turven';
     }
   }
 

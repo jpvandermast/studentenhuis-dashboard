@@ -1,6 +1,6 @@
 /* Service Worker voor Huize Simba — offline turven én webpush-meldingen */
 
-var CACHE_NAME = 'huize-simba-v4';
+var CACHE_NAME = 'huize-simba-v5';
 var APP_SHELL = [
   '/',
   '/index.html',
@@ -16,6 +16,8 @@ var APP_SHELL = [
   '/js/config.js',
   '/js/utils.js',
   '/js/rooster-engine.js',
+  '/js/activiteit-kosten.js',
+  '/js/product-keuze.js',
   '/js/offline.js',
   '/js/api.js',
   '/js/voorraad.js',

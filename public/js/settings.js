@@ -87,7 +87,7 @@
     document.documentElement.setAttribute('data-theme', themeMode);
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', themeMode === 'light' ? '#F7F4EF' : '#110F0D');
+      meta.setAttribute('content', themeMode === 'light' ? '#EFEAE2' : '#181512');
     }
     if (persist !== false) {
       try { localStorage.setItem(THEME_KEY, themeMode); } catch (e) {}

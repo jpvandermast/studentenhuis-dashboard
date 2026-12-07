@@ -4,7 +4,7 @@
 
 ## Voortgangslogboek
 - [x] Stap 0: Branch `r02-uitbreiding` aangemaakt, vóór-screenshots en productwissel-meting gemaakt, `docs/r02-3-plan.md` geschreven
-- [ ] Stap 1: Onderdeel 1 — Schermranden iPhone, biertje-icoon en productwissel (A1–A3, B1, C1–C5)
+- [x] Stap 1: Onderdeel 1 — Schermranden iPhone, biertje-icoon en productwissel (A1–A3, B1, C1–C5)
 - [ ] Stap 2: Onderdeel 2 — Voorraad aan of uit (D1–D7)
 - [ ] Stap 3: Onderdeel 3 — Agenda voor iedereen, e-mailveld, fiscus Lars (E1–E6, E8, F1, G1–G2)
 - [ ] Stap 4: Onderdeel 4 — Database en logica voor Anytimers en Bak-tijden (I, J, K, L7, M, Z1–Z2)
@@ -16,9 +16,9 @@
 ## Per eis
 | Eis | Status | Waar in de code | Hoe getest | Opmerking |
 |---|---|---|---|---|
-| A1–A3 | nog te doen | — | — | Vóór-screenshots gemaakt |
-| B1 | nog te doen | — | — | |
-| C1–C5 | bezig | — | Vóór-meting gedaan: mobiele UI veranderde niet na tik | |
+| A1–A3 | gedaan | `public/css/style.css`, `public/index.html`, `public/manifest.json`, `public/js/settings.js` | Browser 390×844 & 430×932 (met gesimuleerde safe-area top=59px, bottom=34px), iPad 1194×834 | Alleen voor `body.device-mobiel`; iPad en MacBook ongewijzigd |
+| B1 | gedaan | `public/index.html`, `public/js/utils.js` | `grep -rn "M17 8h1a4" public/` (0 resultaten) + browser | Nieuw biertje-lijnicoon (`stroke-width="1.9"`, 24×24) op mobiel en iPad |
+| C1–C5 | gedaan | `public/js/product-keuze.js`, `public/js/app.js`, `tests/r02-product-keuze.test.js` | `npm test` (26/26 groen) + browsermeting | Vóór: mobiel bleef na 78 ms op "+1 Bier turven"; na: 0,6 ms synchroon bijgewerkt |
 | D1–D7 | nog te doen | — | — | |
 | E1–E8 | nog te doen | — | — | |
 | F1 | nog te doen | — | — | |
