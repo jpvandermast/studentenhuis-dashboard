@@ -1086,6 +1086,38 @@
       .then(unwrap);
   }
 
+  // --- Ronde 05: Meldingenlijst & Agenda-voorkeuren ---
+
+  function fetchMijnMeldingen(limit) {
+    return getClient()
+      .rpc('sd_get_mijn_meldingen', { p_limit: limit || 30 })
+      .then(unwrap);
+  }
+
+  function markMeldingGelezen(bron, id) {
+    return getClient()
+      .rpc('sd_mark_melding_gelezen', { p_bron: bron, p_id: id })
+      .then(unwrap);
+  }
+
+  function markAlleMeldingenGelezen() {
+    return getClient()
+      .rpc('sd_mark_alle_meldingen_gelezen')
+      .then(unwrap);
+  }
+
+  function setAgendaVoorkeuren(prefs) {
+    var p = prefs || {};
+    return getClient()
+      .rpc('sd_set_agenda_voorkeuren', {
+        p_huisactiviteiten: !!p.huisactiviteiten,
+        p_samen_eten_woonkamer: !!p.samen_eten_woonkamer,
+        p_verjaardagen: !!p.verjaardagen,
+        p_huistaak: !!p.huistaak
+      })
+      .then(unwrap);
+  }
+
   SD.api = {
     getClient: getClient,
     fetchDashboardState: fetchDashboardState,
@@ -1189,7 +1221,11 @@
     ipadAddBoodschap: ipadAddBoodschap,
     updateBoodschap: updateBoodschap,
     toggleBoodschapGekocht: toggleBoodschapGekocht,
-    deleteBoodschap: deleteBoodschap
+    deleteBoodschap: deleteBoodschap,
+    fetchMijnMeldingen: fetchMijnMeldingen,
+    markMeldingGelezen: markMeldingGelezen,
+    markAlleMeldingenGelezen: markAlleMeldingenGelezen,
+    setAgendaVoorkeuren: setAgendaVoorkeuren
   };
 
   global.SD = SD;

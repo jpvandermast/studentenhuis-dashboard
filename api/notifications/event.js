@@ -71,15 +71,19 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    const hgRows = await supabaseFetch('/rest/v1/sd_huisgenoten?select=id,naam');
+    const hgRows = await supabaseFetch('/rest/v1/sd_huisgenoten?select=id,naam,actief');
     const nameMap = {};
-    (hgRows || []).forEach((h) => { nameMap[h.id] = h.naam; });
+    const inactiveSet = new Set();
+    (hgRows || []).forEach((h) => {
+      nameMap[h.id] = h.naam;
+      if (h.actief === false) inactiveSet.add(h.id);
+    });
 
     if (event === 'afgevinkt') {
       const checkerId = body.checker_id;
       const hgNaam = body.huisgenoot_naam || nameMap[body.huisgenoot_id] || 'Een huisgenoot';
       const taakNaam = body.taak_naam || 'de huistaak';
-      if (!checkerId || checkerId === body.huisgenoot_id) {
+      if (!checkerId || checkerId === body.huisgenoot_id || inactiveSet.has(checkerId)) {
         return res.status(200).json({ ok: true, skipped: true });
       }
       const r = await sendPushToHousemate({
@@ -107,7 +111,7 @@ module.exports = async function handler(req, res) {
 
       const results = [];
       for (const targetId of [aId, bId]) {
-        if (!targetId) continue;
+        if (!targetId || inactiveSet.has(targetId)) continue;
         results.push(await sendPushToHousemate({
           huisgenootId: targetId,
           soort: event,
@@ -124,6 +128,9 @@ module.exports = async function handler(req, res) {
     if (event === 'ruilverzoek') {
       const aanvragerId = body.aanvrager_id;
       const ontvangerId = body.ontvanger_id;
+      if (!ontvangerId || inactiveSet.has(ontvangerId)) {
+        return res.status(200).json({ ok: true, skipped: true });
+      }
       const naamA = nameMap[aanvragerId] || 'Een huisgenoot';
       const samenvatting = body.samenvatting ? ` (${body.samenvatting})` : '';
       const r = await sendPushToHousemate({
@@ -151,7 +158,7 @@ module.exports = async function handler(req, res) {
 
       const results = [];
       for (const targetId of [aId, bId]) {
-        if (!targetId) continue;
+        if (!targetId || inactiveSet.has(targetId)) continue;
         results.push(await sendPushToHousemate({
           huisgenootId: targetId,
           soort: event,
@@ -168,6 +175,9 @@ module.exports = async function handler(req, res) {
     if (event === 'ruil_afgewezen') {
       const aanvragerId = body.aanvrager_id;
       const ontvangerId = body.ontvanger_id;
+      if (!aanvragerId || inactiveSet.has(aanvragerId)) {
+        return res.status(200).json({ ok: true, skipped: true });
+      }
       const naamB = nameMap[ontvangerId] || 'Huisgenoot';
       const r = await sendPushToHousemate({
         huisgenootId: aanvragerId,

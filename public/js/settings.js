@@ -626,7 +626,7 @@
                     '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
                   '</summary>' +
                   '<div class="meer-accordion-body agenda-sync">' +
-                    '<p class="form-help" style="margin:0 0 12px 0;">Zet je huistaken en de huisactiviteiten waarvoor je bent uitgenodigd in je eigen agenda (iPhone of Android). Ruil je een taak of komt er een huisavond bij, dan past je agenda zich vanzelf aan.</p>' +
+                    '<p class="form-help" style="margin:0 0 12px 0;">Kies zelf wat er in je eigen agenda komt (iPhone of Android). Je bestaande link past zich vanzelf aan.</p>' +
                     '<div id="ics-feed-box" style="color:var(--text-secondary);font-size:14px;">Link ophalen…</div>' +
                   '</div>' +
                 '</details>'
@@ -1035,8 +1035,47 @@
     }
   }
 
-  function buildAgendaSyncHtml(httpsUrl, webcalUrl, googleUrl, os) {
+  function renderAgendaPrefSwitchHtml(id, prefKey, title, subtitle, checked) {
     var esc = SD.utils.escapeHtml;
+    return (
+      '<label class="r05-switch-row" for="' + esc(id) + '">' +
+        '<div class="r05-switch-text">' +
+          '<strong>' + esc(title) + '</strong>' +
+          '<span>' + esc(subtitle) + '</span>' +
+        '</div>' +
+        '<span class="r05-switch">' +
+          '<input type="checkbox" id="' + esc(id) + '" data-ics-pref="' + esc(prefKey) + '"' + (checked ? ' checked' : '') + '>' +
+          '<span class="r05-switch-slider" aria-hidden="true"></span>' +
+        '</span>' +
+      '</label>'
+    );
+  }
+
+  function buildAgendaSyncHtml(httpsUrl, webcalUrl, googleUrl, os, voorkeuren) {
+    var esc = SD.utils.escapeHtml;
+    var prefs = SD.r05Logica
+      ? SD.r05Logica.normalizeAgendaPrefs(voorkeuren)
+      : { huisactiviteiten: true, samen_eten_woonkamer: false, verjaardagen: false, huistaak: true };
+
+    var prefsHtml =
+      '<div class="r05-ics-prefs">' +
+        '<div class="r05-ics-group">' +
+          '<div class="r05-ics-group-title">Huis</div>' +
+          '<div class="r05-ics-card">' +
+            renderAgendaPrefSwitchHtml('ics-pref-huisactiviteiten', 'huisactiviteiten', 'Huisactiviteiten', 'Uitgenodigde huisavonden en activiteiten', prefs.huisactiviteiten) +
+            renderAgendaPrefSwitchHtml('ics-pref-samen-eten', 'samen_eten_woonkamer', 'Samen eten en woonkamer', 'Eetpolls en woonkamerreserveringen', prefs.samen_eten_woonkamer) +
+            renderAgendaPrefSwitchHtml('ics-pref-verjaardagen', 'verjaardagen', 'Verjaardagen', 'Verjaardagen van huisgenoten', prefs.verjaardagen) +
+          '</div>' +
+        '</div>' +
+        '<div class="r05-ics-group">' +
+          '<div class="r05-ics-group-title">Persoonlijk</div>' +
+          '<div class="r05-ics-card">' +
+            renderAgendaPrefSwitchHtml('ics-pref-huistaak', 'huistaak', 'Mijn huistaak', 'Jouw huistaken op de uitvoerdagen', prefs.huistaak) +
+          '</div>' +
+        '</div>' +
+        '<p class="form-help" style="margin:8px 0 12px 0;">Wijzigingen werken direct in je bestaande agenda-link; je hoeft geen nieuwe link toe te voegen. Agenda-apps verversen zelf met vertraging (iPhone meestal elk uur, Google Agenda soms na een paar uur tot een dag).</p>' +
+      '</div>';
+
     var iosBtn =
       '<a class="btn' + (os !== 'android' ? ' btn-primary' : '') + ' agenda-sync-btn" id="btn-ics-apple" href="' + esc(webcalUrl) + '">' +
         'iPhone / Apple Agenda' +
@@ -1069,6 +1108,7 @@
       '</div>';
 
     return (
+      prefsHtml +
       '<div class="agenda-sync-actions">' +
         (os === 'android' ? googleBtn + iosBtn : iosBtn + googleBtn) +
       '</div>' +
@@ -1100,11 +1140,60 @@
       .then(function (res) {
         var token = res && res.token;
         if (!token) throw new Error('Geen token ontvangen.');
+        var prefs = SD.r05Logica
+          ? SD.r05Logica.normalizeAgendaPrefs(res && res.voorkeuren)
+          : { huisactiviteiten: true, samen_eten_woonkamer: false, verjaardagen: false, huistaak: true };
         var path = '/api/agenda/' + token + '.ics';
         var httpsUrl = window.location.origin + path;
         var webcalUrl = 'webcal://' + window.location.host + path;
         var googleUrl = 'https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(webcalUrl);
-        box.innerHTML = buildAgendaSyncHtml(httpsUrl, webcalUrl, googleUrl, detectPhoneOs());
+        box.innerHTML = buildAgendaSyncHtml(httpsUrl, webcalUrl, googleUrl, detectPhoneOs(), prefs);
+
+        var prefInputs = box.querySelectorAll('[data-ics-pref]');
+        function syncInputsToPrefs(targetPrefs) {
+          prefInputs.forEach(function (inp) {
+            var k = inp.getAttribute('data-ics-pref');
+            if (k in targetPrefs) inp.checked = !!targetPrefs[k];
+          });
+        }
+
+        prefInputs.forEach(function (inp) {
+          inp.addEventListener('change', function () {
+            if (SD.app && SD.app.isOnline && !SD.app.isOnline()) {
+              syncInputsToPrefs(prefs);
+              SD.utils.showToast('Geen internetverbinding. Voorkeuren niet opgeslagen.', 'error');
+              return;
+            }
+            var nextPrefs = {
+              huisactiviteiten: prefs.huisactiviteiten,
+              samen_eten_woonkamer: prefs.samen_eten_woonkamer,
+              verjaardagen: prefs.verjaardagen,
+              huistaak: prefs.huistaak
+            };
+            prefInputs.forEach(function (el) {
+              var k = el.getAttribute('data-ics-pref');
+              if (k in nextPrefs) nextPrefs[k] = !!el.checked;
+              el.disabled = true;
+            });
+
+            SD.api
+              .setAgendaVoorkeuren(nextPrefs)
+              .then(function (saveRes) {
+                prefs = (SD.r05Logica && saveRes && saveRes.voorkeuren)
+                  ? SD.r05Logica.normalizeAgendaPrefs(saveRes.voorkeuren)
+                  : nextPrefs;
+                syncInputsToPrefs(prefs);
+                SD.utils.showToast('Agenda-voorkeuren opgeslagen.', 'success');
+              })
+              .catch(function (err) {
+                syncInputsToPrefs(prefs);
+                SD.utils.showToast((err && err.message) || 'Kon agenda-voorkeuren niet opslaan.', 'error');
+              })
+              .then(function () {
+                prefInputs.forEach(function (el) { el.disabled = false; });
+              });
+          });
+        });
 
         box.querySelector('#btn-copy-ics').addEventListener('click', function () {
           copyAgendaLink(httpsUrl, box.querySelector('#ics-url-input'));

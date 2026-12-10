@@ -1,3 +1,5 @@
+const r05Logica = require('../public/js/r05-logica');
+
 // web-push 4.x is een ES-module. Met require() crasht de functie op Vercel al bij het laden
 // (ERR_REQUIRE_ESM), waardoor ook routes die geen push gebruiken (zoals inloggen) HTTP 500 gaven.
 // Daarom laden we web-push pas wanneer er echt een melding verstuurd wordt, met import().
@@ -117,6 +119,8 @@ async function sendPushToHousemate({
   url,
   dryRun
 }) {
+  const pushOptions = r05Logica.getPushOptionsForSoort(soort);
+
   if (dedupKey && !dryRun) {
     const exists = await hasDedupLog(dedupKey);
     if (exists) {
@@ -125,7 +129,16 @@ async function sendPushToHousemate({
   }
 
   if (dryRun) {
-    return { status: 'dry_run', huisgenootId, soort, dedupKey, titel, bericht };
+    return {
+      status: 'dry_run',
+      huisgenootId,
+      soort,
+      dedupKey,
+      titel,
+      bericht,
+      ttl: pushOptions.TTL,
+      urgency: pushOptions.urgency
+    };
   }
 
   const webpush = await configureWebPush();
@@ -180,7 +193,8 @@ async function sendPushToHousemate({
           endpoint: sub.endpoint,
           keys: { p256dh: sub.p256dh, auth: sub.auth }
         },
-        payload
+        payload,
+        pushOptions
       );
       sentCount++;
     } catch (err) {
