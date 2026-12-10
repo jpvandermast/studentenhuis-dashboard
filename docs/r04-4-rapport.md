@@ -1,12 +1,13 @@
 # Rapport ronde 04: verjaardagen, samen eten, woonkamer en boodschappen
 
-**Branch:** r04-verjaardagen-eten-woonkamer-boodschappen (gepusht, niet gemerged) · **Laatste commit:** wordt bijgewerkt · **Status:** bezig (stap 3 klaar)
+**Branch:** r04-verjaardagen-eten-woonkamer-boodschappen (gepusht, niet gemerged) · **Laatste commit:** wordt bijgewerkt · **Status:** bezig (stap 4 klaar)
 
 ## Voortgangslogboek
 - [x] Stap 0: Branch `r04-verjaardagen-eten-woonkamer-boodschappen`, `docs/r04-3-plan.md` en start van rapport aangemaakt (commit `80c1822`)
 - [x] Stap 1: Database-migratie `supabase/migration_r04.sql` en SQL-tests (`tests/r04-sql-migratie.test.js`) (commit `d9f9269`)
 - [x] Stap 2: Pure logica (`public/js/r04-logica.js`), Vandaag-logica & meldingen + tests (`tests/r04-logica.test.js`, `tests/r04-meldingen.test.js`) (commit `e8d91bb`)
-- [x] Stap 3: API-laag (`public/js/api.js`) en r04 UI-module (`public/js/r04-ui.js`, `index.html`, `sw.js`)
+- [x] Stap 3: API-laag (`public/js/api.js`) en r04 UI-module (`public/js/r04-ui.js`, `index.html`, `sw.js`) (commit `317335e`)
+- [x] Stap 4: Inhaken in Vandaag, Agenda, Meer, iPad, MacBook Admin & CSS + integratietests (`tests/r04-ui-integratie.test.js`)
 - [ ] Stap 2: Pure logica (`public/js/r04-logica.js`), Vandaag-logica & meldingen + tests
 - [ ] Stap 3: API-laag & r04 UI-module (`public/js/r04-ui.js`)
 - [ ] Stap 4: Inhaken in Vandaag, Agenda, Meer, iPad, MacBook Admin & CSS
@@ -20,8 +21,8 @@
 - Zie `docs/r04-3-plan.md` onder "Keuzes en aannames" (29 februari op 28 februari, maker eetpoll standaard op Ja, woonkamer na middernacht, pop-up volgorde, Boodschappen zonder 6e tab, MacBook-indeling, verjaardagen in Lijstweergave).
 
 ## Testresultaten
-- Tests: 66 van 66 groen (`npm test`) na Stap 2 (`dry_run` + gesimuleerde datums).
-- Syntax: `node --check` groen op alle gewijzigde bestanden.
+- Tests: 70 van 70 groen (`npm test`) na Stap 4 (`dry_run` + gesimuleerde datums).
+- Syntax: `node --check` groen op alle `public/js/*.js` en `api/**/*.js` bestanden.
 
 ## Gewijzigde en nieuwe bestanden
 - `docs/r04-3-plan.md` — uitvoeringsplan voor ronde 04
@@ -35,6 +36,13 @@
 - `public/js/api.js` — Realtime-subscriptions en 15 RPC-aanroepen voor r04
 - `public/js/r04-ui.js` — pop-ups (verjaardag & eetpoll), formulieren, agenda-kaarten, mobiele boodschappenlijst en iPad-boodschappenmodal
 - `public/index.html` & `public/sw.js` — scripts opgenomen en service worker cache bijgewerkt (`huize-simba-v8`)
+- `public/js/vandaag.js` — open eetpolls in Openstaande acties + kaart Boodschappen (snel toevoegen & Alles bekijken)
+- `public/js/agenda.js` — knop `+ Toevoegen` met 3 keuzes, verjaardagen/eetpolls/woonkamer in Maand & Lijst
+- `public/js/settings.js` — Boodschappenlijst en Mijn verjaardag onder Meer → Overzichten
+- `public/js/app.js` & `public/index.html` — iPad-knop Boodschappen, mobiele boodschappenroute zonder 6e tab, startup pop-ups & realtime refresh
+- `public/js/admin.js` & `public/js/macbook.js` — admin beheer voor verjaardagen, eetpolls/woonkamer verwijderen en Boodschappenlijst
+- `public/css/style.css` — vormgeving voor r04-onderdelen in donker en licht thema
+- `tests/r04-ui-integratie.test.js` — integratietests voor alle nieuwe UI-koppelingen
 - `tests/r04-sql-migratie.test.js` — controle op `sd_`-prefix, RLS, `SECURITY DEFINER` + `search_path` en expliciete `REVOKE`/`GRANT`-rechten
 - `tests/r04-logica.test.js` — unit-tests voor verjaardagen, eetpolls, woonkamer en boodschappen
 - `tests/r04-meldingen.test.js` — unit-tests voor verjaardagscron en `eetpoll_nieuw` (`dry_run`)

@@ -50,6 +50,27 @@
       );
     });
 
+    // 1b. Open eetpolls (B2, D4)
+    if (itemsHtml.length < 3 && Array.isArray(actions.eetpolls)) {
+      actions.eetpolls.slice(0, 3 - itemsHtml.length).forEach(function (poll) {
+        var makerNaam = hgMap[poll.maker_id] || 'Huisgenoot';
+        itemsHtml.push(
+          '<div class="vandaag-action-row" data-vandaag-poll-row="' + SD.utils.escapeHtml(poll.id) + '">' +
+            '<div class="vandaag-action-info">' +
+              '<div class="vandaag-action-kicker">Samen eten · ' + SD.utils.escapeHtml(formatShortDate(poll.datum)) + '</div>' +
+              '<div class="vandaag-action-title">' + SD.utils.escapeHtml(poll.wat || 'Eet je mee?') + '</div>' +
+              '<div class="vandaag-action-meta">Door ' + SD.utils.escapeHtml(makerNaam) + '</div>' +
+            '</div>' +
+            '<div class="vandaag-action-btns">' +
+              '<button type="button" class="btn btn-sm btn-primary" data-vandaag-poll="' + SD.utils.escapeHtml(poll.id) + '" data-poll-status="ja">Ja</button>' +
+              '<button type="button" class="btn btn-sm" data-vandaag-poll="' + SD.utils.escapeHtml(poll.id) + '" data-poll-status="misschien">Misschien</button>' +
+              '<button type="button" class="btn btn-sm" data-vandaag-poll="' + SD.utils.escapeHtml(poll.id) + '" data-poll-status="nee">Nee</button>' +
+            '</div>' +
+          '</div>'
+        );
+      });
+    }
+
     // 2. Inkomende ruilverzoeken
     if (itemsHtml.length < 3) {
       actions.ruilInkomend.slice(0, 3 - itemsHtml.length).forEach(function (rv) {
@@ -257,15 +278,41 @@
     );
   }
 
+  function renderBoodschappenCard(r04State) {
+    var items = (r04State && r04State.boodschappen) || [];
+    var openCount = SD.r04Logica ? SD.r04Logica.countOpenBoodschappen(items) : 0;
+    var badgeHtml = openCount > 0
+      ? '<span class="tag tag-orange tabular">' + openCount + ' open</span>'
+      : '<span class="tag tag-green">Alles in huis</span>';
+
+    return (
+      '<section class="section-card vandaag-card vandaag-shop-card" aria-label="Boodschappen">' +
+        '<div class="vandaag-card-head">' +
+          '<h2 class="section-card-title" style="margin:0;">Boodschappen</h2>' +
+          badgeHtml +
+        '</div>' +
+        '<form id="vandaag-shop-form" class="vandaag-shop-form">' +
+          '<input type="text" class="form-input" id="vandaag-shop-input" maxlength="60" placeholder="Snel product toevoegen…" aria-label="Product toevoegen">' +
+          '<button type="submit" class="btn btn-primary" id="vandaag-shop-submit">Toevoegen</button>' +
+        '</form>' +
+        '<button type="button" class="vandaag-link-btn" id="vandaag-goto-boodschappen">Alles bekijken &rarr;</button>' +
+      '</section>'
+    );
+  }
+
   function render(container) {
     if (!container) return;
     var dashState = SD.offline ? SD.offline.getEffectiveState() : null;
     var htState = SD.huistaken && SD.huistaken.getState ? SD.huistaken.getState() : null;
+    var r04State = SD.r04 && SD.r04.getState ? SD.r04.getState() : null;
     var auth = SD.settings ? SD.settings.getAuthState() : {};
     var myId = auth.huisgenootId || (htState && htState.mijn_huisgenoot_id) || null;
 
     if (!htState && SD.huistaken && SD.huistaken.loadState && navigator.onLine !== false) {
       SD.huistaken.loadState(null);
+    }
+    if (!r04State && SD.r04 && SD.r04.loadState && navigator.onLine !== false) {
+      SD.r04.loadState(false);
     }
 
     var actions = SD.vandaagLogica && htState
@@ -273,15 +320,17 @@
           activiteiten: htState.activiteiten || [],
           ruilverzoeken: htState.ruilverzoeken || [],
           prikkers: htState.prikkers || [],
+          eetpolls: (r04State && r04State.eetpolls) || [],
           myId: myId,
           currentMonday: htState.huidige_week_maandag
         })
-      : { rsvp: [], ruilInkomend: [], ruilUitgaand: [], prikkers: [], totalCount: 0 };
+      : { rsvp: [], ruilInkomend: [], ruilUitgaand: [], prikkers: [], eetpolls: [], totalCount: 0 };
 
     container.innerHTML =
       '<div class="vandaag-stack">' +
         renderOpenActionsCard(actions, htState, myId) +
         renderSnelTurvenCard(dashState, myId) +
+        renderBoodschappenCard(r04State) +
         renderMijnTaakCard(htState, myId) +
         renderNextAgendaCard(htState, myId) +
       '</div>';
@@ -323,6 +372,67 @@
         if (SD.app && SD.app.setPhoneView) SD.app.setPhoneView('agenda', { subtab: 'maand' });
       });
     }
+
+    var gotoShop = container.querySelector('#vandaag-goto-boodschappen');
+    if (gotoShop) {
+      gotoShop.addEventListener('click', function () {
+        if (SD.app && SD.app.openPhoneBoodschappen) SD.app.openPhoneBoodschappen('vandaag');
+      });
+    }
+
+    var shopForm = container.querySelector('#vandaag-shop-form');
+    if (shopForm) {
+      shopForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!SD.app || !SD.app.isOnline()) {
+          SD.utils.showToast('Geen internetverbinding. Boodschap niet opgeslagen.', 'error');
+          return;
+        }
+        var inp = container.querySelector('#vandaag-shop-input');
+        var btn = container.querySelector('#vandaag-shop-submit');
+        var check = SD.r04Logica ? SD.r04Logica.validateBoodschap(inp.value, null) : { ok: !!inp.value.trim(), product: inp.value.trim(), aantal: null };
+        if (!check.ok) {
+          SD.utils.showToast(check.error || 'Vul een product in.', 'error');
+          return;
+        }
+        btn.disabled = true;
+        SD.api
+          .addBoodschap(check.product, null)
+          .then(function () {
+            SD.utils.showToast(check.product + ' toegevoegd aan boodschappenlijst!', 'success');
+            if (SD.r04 && SD.r04.loadState) return SD.r04.loadState(true);
+          })
+          .then(function () { render(container); })
+          .catch(function (err) {
+            btn.disabled = false;
+            SD.utils.showToast((err && err.message) || 'Toevoegen mislukt.', 'error');
+          });
+      });
+    }
+
+    container.querySelectorAll('[data-vandaag-poll]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var pollId = btn.getAttribute('data-vandaag-poll');
+        var status = btn.getAttribute('data-poll-status');
+        if (!SD.app || !SD.app.isOnline()) {
+          SD.utils.showToast('Geen internetverbinding. Probeer het later opnieuw.', 'error');
+          return;
+        }
+        var row = container.querySelector('[data-vandaag-poll-row="' + pollId + '"]');
+        if (row) row.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+        SD.api
+          .respondEetpoll(pollId, status)
+          .then(function () {
+            SD.utils.showToast('Antwoord opgeslagen: ' + status + '.', 'success');
+            if (SD.r04 && SD.r04.loadState) return SD.r04.loadState(true);
+          })
+          .then(function () { render(container); })
+          .catch(function (err) {
+            if (row) row.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+            SD.utils.showToast((err && err.message) || 'Opslaan mislukt.', 'error');
+          });
+      });
+    });
 
     container.querySelectorAll('[data-vandaag-open-prikker]').forEach(function (btn) {
       btn.addEventListener('click', function () {
