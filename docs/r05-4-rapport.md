@@ -1,10 +1,10 @@
 # Rapport ronde 05: meldingenlijst, agenda-koppeling en meldingen testen
 
-**Branch:** r05-meldingenlijst-agenda-koppeling (in bewerking) · **Laatste commit:** wordt bijgewerkt · **Status:** gestart bij stap 0
+**Branch:** r05-meldingenlijst-agenda-koppeling (in bewerking) · **Laatste commit:** wordt bijgewerkt · **Status:** bezig bij stap 1
 
 ## Voortgangslogboek
-- [x] Stap 0: Branch `r05-meldingenlijst-agenda-koppeling`, `docs/r05-3-plan.md` en start van rapport aangemaakt
-- [ ] Stap 1: Database-migratie (`supabase/migration_r05.sql`) en SQL-tests
+- [x] Stap 0: Branch `r05-meldingenlijst-agenda-koppeling`, `docs/r05-3-plan.md` en start van rapport aangemaakt (`ad6b66c`)
+- [x] Stap 1: Database-migratie (`supabase/migration_r05.sql`) en SQL-tests (`tests/r05-sql-migratie.test.js`) — 73/73 tests groen
 - [ ] Stap 2: Pure logica (`public/js/r05-logica.js`), ICS-filter, Push-TTL, H1/H4-tests
 - [ ] Stap 3: Frontend UI (belletje, meldingenlijst, agenda-schakelaars) & integratietests
 - [ ] Stap 4: Mock-server uitbreiden & browsercontrole + screenshots (`docs/screenshots/r05/`)
@@ -41,7 +41,7 @@
 - `docs/r05-4-rapport.md` — voortgangs- en eindrapport
 
 ## Data en migraties
-- `supabase/migration_r05.sql` — nog niet aangemaakt.
+- `supabase/migration_r05.sql` — voegt `gelezen_op` toe aan `sd_melding_logs` en `sd_agenda_melding_logs`, voegt de 4 agenda-voorkeurkolommen toe aan `sd_agenda_tokens`, en maakt 5 `SECURITY DEFINER`-functies klaar (`sd_get_mijn_meldingen`, `sd_mark_melding_gelezen`, `sd_mark_alle_meldingen_gelezen`, `sd_get_or_create_agenda_token`, `sd_set_agenda_voorkeuren`) — **nog niet uitgevoerd**
 
 ## Wat niet lukte
 - Nog niets tegengekomen.
