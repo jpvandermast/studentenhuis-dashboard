@@ -683,10 +683,27 @@
           '</div>';
       }
 
+      var r04State = SD.r04 && SD.r04.getState ? SD.r04.getState() : null;
+      var openShopCount = (r04State && SD.r04Logica) ? SD.r04Logica.countOpenBoodschappen(r04State.boodschappen || []) : 0;
+      var myBday = SD.r04 && SD.r04.getMyBirthday ? SD.r04.getMyBirthday() : null;
+      var bdayLabel = (myBday && SD.r04Logica)
+        ? SD.r04Logica.formatBirthdayDutch(myBday.dag, myBday.maand)
+        : 'Nog niet ingevuld';
+
       var overzichtenHtml =
         '<div class="meer-group">' +
           '<div class="meer-group-title">Overzichten</div>' +
           '<section class="section-card meer-card">' +
+            '<button type="button" class="meer-row-btn" id="meer-open-boodschappen">' +
+              '<div><strong>Boodschappenlijst</strong><span>' + (openShopCount > 0 ? openShopCount + ' open ' + (openShopCount === 1 ? 'product' : 'producten') : 'Gezamenlijke boodschappenlijst') + '</span></div>' +
+              '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
+            '</button>' +
+            (isLoggedInHg
+              ? '<button type="button" class="meer-row-btn" id="meer-open-verjaardag">' +
+                  '<div><strong>Mijn verjaardag</strong><span>' + SD.utils.escapeHtml(bdayLabel) + '</span></div>' +
+                  '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
+                '</button>'
+              : '') +
             '<button type="button" class="meer-row-btn" id="meer-open-jaar">' +
               '<div><strong>Jaaroverzicht</strong><span>Maandtotalen van het hele huis</span></div>' +
               '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
@@ -748,6 +765,18 @@
           beheerHtml +
         '</div>';
 
+      var openShopBtn = container.querySelector('#meer-open-boodschappen');
+      if (openShopBtn) {
+        openShopBtn.addEventListener('click', function () {
+          if (SD.app && SD.app.openPhoneBoodschappen) SD.app.openPhoneBoodschappen('meer');
+        });
+      }
+      var openVerjaardagBtn = container.querySelector('#meer-open-verjaardag');
+      if (openVerjaardagBtn) {
+        openVerjaardagBtn.addEventListener('click', function () {
+          if (SD.r04 && SD.r04.openMijnVerjaardagModal) SD.r04.openMijnVerjaardagModal();
+        });
+      }
       var openJaarBtn = container.querySelector('#meer-open-jaar');
       if (openJaarBtn) {
         openJaarBtn.addEventListener('click', function () {

@@ -3,14 +3,15 @@
 Gelezen door Antigravity (Gemini) en Claude Code. Werkwijze: Claude chat schrijft eisen en opdrachten in `docs/`, Antigravity bouwt op een branch, Claude Code controleert en merget.
 
 ## Project
-- Dashboard en huisapp voor studentenhuis Huize Simba (turven, huistaken, agenda, meldingen; mobiel, huis-iPad en MacBook-admin).
-- Indeling (r03 Fase 1): Mobiel heeft 5 hoofdtabs (**Vandaag | Turven | Taken | Agenda | Meer**, max. 3 segmenten per onderdeel); Huis-iPad heeft **Turven | Huistaken | Agenda** + tandwiel rechts (`Instellingen`) zonder Vandaag; MacBook-admin heeft 4 zijbalkgroepen (*Algemeen*, *Turven & huis*, *Rooster & agenda*, *Systeem*).
+- Dashboard en huisapp voor studentenhuis Huize Simba (turven, huistaken, agenda, meldingen, verjaardagen, samen eten, woonkamer reserveren en boodschappenlijst; mobiel, huis-iPad en MacBook-admin).
+- Indeling (r03 Fase 1 + r04 Fase 2): Mobiel heeft 5 hoofdtabs (**Vandaag | Turven | Taken | Agenda | Meer**, max. 3 segmenten per onderdeel; Boodschappenlijst opent als subscherm vanaf Vandaag en Meer); Huis-iPad heeft **Turven | Huistaken | Agenda** + tandwiel rechts (`Instellingen`) zonder Vandaag, plus knop `Boodschappen` op Turven en `+ Toevoegen` in Agenda via "Wie ben je?"; MacBook-admin heeft 4 zijbalkgroepen (*Algemeen* incl. Boodschappenlijst, *Turven & huis*, *Rooster & agenda*, *Systeem*).
+- Ronde 04 modules: `public/js/r04-logica.js` (pure logica), `public/js/r04-ui.js` (pop-ups, formulieren, agenda-items en boodschappenlijst), `supabase/migration_r04.sql` en lokale testserver `tests/mock/server.js`.
 - Stack: statische HTML/CSS/JS in `public/` (geen build-stap), serverfuncties in `api/` (Node, CommonJS) · Hosting: Vercel · Database: Supabase (gedeeld).
 - Taal: alles in het Nederlands (interface, teksten, commits, documenten).
 - Josse is geen programmeur: leg keuzes kort uit in gewone taal.
 
 ## Commando's
-- Installeren: `npm install` · Testen: `npm test` (= `node --test "tests/*.test.js"`) · Lokaal draaien: `vercel dev`
+- Installeren: `npm install` · Testen: `npm test` (= `node --test "tests/*.test.js"`) · Lokaal draaien: `vercel dev` · Lokale mock-server: `node tests/mock/server.js`
 - Er is geen build-stap: Vercel serveert `public/` en draait `api/**` als functies.
 
 ## Werkwijze

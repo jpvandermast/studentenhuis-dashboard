@@ -25,7 +25,8 @@
     persoonlijkeMailLogs: [],
     voorraadBijhouden: false,
     anytimersState: null,
-    bakState: null
+    bakState: null,
+    r04State: null
   };
   var editingProductId = null;
   var editingHuisgenootId = null;
@@ -161,7 +162,8 @@
         return !!(eff && eff.voorraad_bijhouden === true);
       }),
       SD.api.fetchAnytimersState().catch(function () { return null; }),
-      SD.api.fetchBakState().catch(function () { return null; })
+      SD.api.fetchBakState().catch(function () { return null; }),
+      SD.api.fetchR04State().catch(function () { return null; })
     ]).then(function (results) {
       adminCache.producten = results[0] || [];
       adminCache.huisgenoten = results[1] || [];
@@ -176,6 +178,7 @@
       adminCache.voorraadBijhouden = results[10] === true;
       adminCache.anytimersState = results[11] || null;
       adminCache.bakState = results[12] || null;
+      adminCache.r04State = results[13] || null;
       return adminCache;
     });
   }
@@ -202,6 +205,7 @@
     var tabs = [
       { id: 'producten', label: 'Producten' },
       { id: 'huisgenoten', label: 'Huisgenoten' },
+      { id: 'boodschappen', label: 'Boodschappen' },
       { id: 'huistaken', label: 'Huistaken' },
       { id: 'activiteiten', label: 'Agenda' },
       { id: 'anytimers', label: 'Anytimers' },
@@ -261,6 +265,8 @@
       renderProductenTab();
     } else if (activeTab === 'huisgenoten') {
       renderHuisgenotenTab();
+    } else if (activeTab === 'boodschappen') {
+      renderBoodschappenTab();
     } else if (activeTab === 'huistaken') {
       renderHuistakenTab();
     } else if (activeTab === 'activiteiten') {
@@ -550,6 +556,10 @@
         accTag = '<span class="tag tag-amber">Account aanmaken in Supabase</span>';
       }
 
+      var bdayText = (h.verjaardag_dag != null && h.verjaardag_maand != null && SD.r04Logica)
+        ? SD.r04Logica.formatBirthdayDutch(h.verjaardag_dag, h.verjaardag_maand)
+        : 'niet ingevuld';
+
       listHtml +=
         '<div class="admin-list-item' + (h.actief ? '' : ' is-inactive') + '">' +
           '<div class="admin-item-main" style="flex:1 1 260px;">' +
@@ -560,7 +570,7 @@
                 (!h.actief ? '<span class="tag tag-muted">Inactief</span>' : '') +
                 accTag +
               '</div>' +
-              '<div class="admin-item-meta">Plek #' + h.volgorde + (acc && acc.push_count ? ' · ' + acc.push_count + ' toestel(len) voor meldingen' : '') + '</div>' +
+              '<div class="admin-item-meta">Plek #' + h.volgorde + ' · Verjaardag: ' + SD.utils.escapeHtml(bdayText) + (acc && acc.push_count ? ' · ' + acc.push_count + ' toestel(len) voor meldingen' : '') + '</div>' +
               '<div style="display:flex;gap:6px;margin-top:8px;max-width:520px;flex-wrap:wrap;">' +
                 '<input type="email" class="form-input" style="padding:7px 10px;font-size:13px;flex:1 1 200px;" data-hg-email-input="' + SD.utils.escapeHtml(h.id) + '" value="' + SD.utils.escapeHtml(acc && acc.email ? acc.email : '') + '" placeholder="E-mailadres huisgenoot">' +
                 '<button type="button" class="btn btn-sm" data-save-hg-email="' + SD.utils.escapeHtml(h.id) + '">Opslaan</button>' +
@@ -585,6 +595,15 @@
 
     var nextOrder = adminCache.huisgenoten.length + 1;
     var formTitle = editing ? 'Huisgenoot bewerken: ' + editing.naam : 'Nieuwe huisgenoot toevoegen';
+    var bdayMonths = (SD.r04Logica && SD.r04Logica.DUTCH_MONTHS) || [];
+    var bdayDagOptions = '<option value="">Geen dag</option>';
+    for (var bd = 1; bd <= 31; bd++) {
+      bdayDagOptions += '<option value="' + bd + '"' + (editing && Number(editing.verjaardag_dag) === bd ? ' selected' : '') + '>' + bd + '</option>';
+    }
+    var bdayMaandOptions = '<option value="">Geen maand</option>';
+    for (var bm = 1; bm <= bdayMonths.length; bm++) {
+      bdayMaandOptions += '<option value="' + bm + '"' + (editing && Number(editing.verjaardag_maand) === bm ? ' selected' : '') + '>' + SD.utils.escapeHtml(bdayMonths[bm - 1]) + '</option>';
+    }
 
     var bodyHtml =
       '<div class="admin-card">' +
@@ -609,6 +628,14 @@
             '<div class="form-field">' +
               '<label class="form-label" for="hg-kleur-hex">Tegelkleur</label>' +
               '<input class="form-input" id="hg-kleur-hex" type="text" pattern="^#[0-9A-Fa-f]{6}$" required value="' + SD.utils.escapeHtml(selectedHuisgenootColor) + '">' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="hg-bday-dag">Verjaardag — dag (optioneel)</label>' +
+              '<select class="form-select" id="hg-bday-dag">' + bdayDagOptions + '</select>' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label class="form-label" for="hg-bday-maand">Verjaardag — maand (optioneel)</label>' +
+              '<select class="form-select" id="hg-bday-maand">' + bdayMaandOptions + '</select>' +
             '</div>' +
             (!editing
               ? '<div class="form-field form-field-full">' +
@@ -674,6 +701,22 @@
         return;
       }
 
+      var bdayDagRaw = document.getElementById('hg-bday-dag').value;
+      var bdayMaandRaw = document.getElementById('hg-bday-maand').value;
+      var bdayHasOne = (!!bdayDagRaw) !== (!!bdayMaandRaw);
+      if (bdayHasOne) {
+        SD.utils.showToast('Vul zowel dag als maand in voor de verjaardag, of laat beide leeg.', 'error');
+        return;
+      }
+      var bdayCheck = null;
+      if (bdayDagRaw && bdayMaandRaw && SD.r04Logica) {
+        bdayCheck = SD.r04Logica.isValidBirthday(bdayDagRaw, bdayMaandRaw);
+        if (!bdayCheck.ok) {
+          SD.utils.showToast(bdayCheck.error, 'error');
+          return;
+        }
+      }
+
       SD.api
         .adminSaveHuisgenoot({
           id: editing ? editing.id : null,
@@ -683,14 +726,24 @@
           actief: actief
         })
         .then(function (savedHg) {
+          var tasks = [];
           if (!editing && emailVal && savedHg && savedHg.id) {
-            return SD.api.adminSetHuisgenootEmail(savedHg.id, emailVal);
+            tasks.push(SD.api.adminSetHuisgenootEmail(savedHg.id, emailVal));
           }
+          if (savedHg && savedHg.id) {
+            tasks.push(SD.api.adminSetVerjaardag(
+              savedHg.id,
+              bdayCheck ? bdayCheck.dag : null,
+              bdayCheck ? bdayCheck.maand : null
+            ));
+          }
+          return Promise.all(tasks);
         })
         .then(function () {
           editingHuisgenootId = null;
           SD.utils.showToast('Huisgenoot opgeslagen.', 'success');
           SD.app.refreshState(true);
+          if (SD.r04 && SD.r04.loadState) SD.r04.loadState(true);
           loadAndRenderAdminPanel();
         })
         .catch(function (err) {
@@ -1652,6 +1705,50 @@
       );
     }).join('');
 
+    var r04St = adminCache.r04State || { eetpolls: [], woonkamer_reserveringen: [] };
+    var eetpollsHtml = (r04St.eetpolls || []).map(function (ep) {
+      var maker = hgNameMap[ep.maker_id] || 'Huisgenoot';
+      var antw = Array.isArray(ep.antwoorden) ? ep.antwoorden : [];
+      var jaCount = antw.filter(function (a) { return a.status === 'ja'; }).length;
+      return (
+        '<div class="admin-list-item">' +
+          '<div class="admin-item-main">' +
+            '<div>' +
+              '<div class="admin-item-title">' +
+                SD.utils.escapeHtml(ep.datum) + (ep.wat ? ' · ' + SD.utils.escapeHtml(ep.wat) : ' · Samen eten') +
+                '<span class="tag tag-green tabular">' + jaCount + ' ja</span>' +
+              '</div>' +
+              '<div class="admin-item-meta">Door ' + SD.utils.escapeHtml(maker) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="admin-item-actions">' +
+            '<button type="button" class="btn btn-sm btn-danger" data-admin-del-eetpoll="' + SD.utils.escapeHtml(ep.id) + '">Verwijderen</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    var woonkamerHtml = (r04St.woonkamer_reserveringen || []).map(function (wk) {
+      var maker = hgNameMap[wk.maker_id] || 'Huisgenoot';
+      var tijd = SD.r04Logica ? SD.r04Logica.formatReserveringTimeRange(wk) : (wk.start_tijd + ' – ' + wk.eind_tijd);
+      return (
+        '<div class="admin-list-item">' +
+          '<div class="admin-item-main">' +
+            '<div>' +
+              '<div class="admin-item-title">' +
+                SD.utils.escapeHtml(wk.datum) + ' · ' + SD.utils.escapeHtml(tijd) +
+                '<span class="tag tag-woonkamer">Woonkamer</span>' +
+              '</div>' +
+              '<div class="admin-item-meta">Door ' + SD.utils.escapeHtml(maker) + ' · ' + SD.utils.escapeHtml(wk.omschrijving) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="admin-item-actions">' +
+            '<button type="button" class="btn btn-sm btn-danger" data-admin-del-wk="' + SD.utils.escapeHtml(wk.id) + '">Verwijderen</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+
     var bodyHtml =
       '<div class="admin-card">' +
         '<h3 class="admin-section-title">' + (editing ? 'Huisactiviteit bewerken' : 'Nieuwe huisactiviteit toevoegen') + '</h3>' +
@@ -1706,7 +1803,11 @@
       '<h3 class="admin-section-title">Geplande huisactiviteiten (' + activiteiten.length + ')</h3>' +
       (listHtml || '<p style="color:var(--text-muted);">Nog geen huisactiviteiten toegevoegd.</p>') +
       '<h3 class="admin-section-title" style="margin-top:20px;">Datumprikkers (' + prikkers.length + ')</h3>' +
-      (prikkersHtml || '<p style="color:var(--text-muted);">Geen datumprikkers.</p>');
+      (prikkersHtml || '<p style="color:var(--text-muted);">Geen datumprikkers.</p>') +
+      '<h3 class="admin-section-title" style="margin-top:20px;">Samen eten (polls) (' + (r04St.eetpolls || []).length + ')</h3>' +
+      (eetpollsHtml || '<p style="color:var(--text-muted);">Geen eetpolls.</p>') +
+      '<h3 class="admin-section-title" style="margin-top:20px;">Woonkamerreserveringen (' + (r04St.woonkamer_reserveringen || []).length + ')</h3>' +
+      (woonkamerHtml || '<p style="color:var(--text-muted);">Geen woonkamerreserveringen.</p>');
 
     renderAdminShell(bodyHtml);
 
@@ -1846,7 +1947,100 @@
             delPrikkerBtn.disabled = false;
             SD.utils.showToast(err.message || 'Verwijderen mislukt.', 'error');
           });
+        return;
       }
+      var delPollBtn = e.target.closest('[data-admin-del-eetpoll]');
+      if (delPollBtn) {
+        var epid = delPollBtn.getAttribute('data-admin-del-eetpoll');
+        delPollBtn.disabled = true;
+        SD.api
+          .deleteEetpoll(epid)
+          .then(function () {
+            SD.utils.showToast('Eetpoll verwijderd.', 'info');
+            if (SD.r04 && SD.r04.loadState) SD.r04.loadState(true);
+            loadAndRenderAdminPanel();
+          })
+          .catch(function (err) {
+            delPollBtn.disabled = false;
+            SD.utils.showToast(err.message || 'Verwijderen mislukt.', 'error');
+          });
+        return;
+      }
+      var delWkBtn = e.target.closest('[data-admin-del-wk]');
+      if (delWkBtn) {
+        var wkid = delWkBtn.getAttribute('data-admin-del-wk');
+        delWkBtn.disabled = true;
+        SD.api
+          .deleteWoonkamerReservering(wkid)
+          .then(function () {
+            SD.utils.showToast('Woonkamerreservering verwijderd.', 'info');
+            if (SD.r04 && SD.r04.loadState) SD.r04.loadState(true);
+            loadAndRenderAdminPanel();
+          })
+          .catch(function (err) {
+            delWkBtn.disabled = false;
+            SD.utils.showToast(err.message || 'Verwijderen mislukt.', 'error');
+          });
+      }
+    });
+  }
+
+  function renderBoodschappenTab() {
+    var r04St = adminCache.r04State || { boodschappen: [] };
+    var hgMap = {};
+    (adminCache.huisgenoten || []).forEach(function (h) { hgMap[h.id] = h.naam; });
+    var items = SD.r04Logica
+      ? SD.r04Logica.getVisibleBoodschappen(r04St.boodschappen || [], new Date())
+      : (r04St.boodschappen || []);
+
+    var listHtml = items.map(function (it) {
+      var maker = hgMap[it.toegevoegd_door_id] || 'Huisgenoot';
+      var buyer = it.gekocht_door_id ? (hgMap[it.gekocht_door_id] || 'huisgenoot') : null;
+      return (
+        '<div class="admin-list-item">' +
+          '<div class="admin-item-main">' +
+            '<div>' +
+              '<div class="admin-item-title">' +
+                (it.aantal != null ? it.aantal + '× ' : '') +
+                SD.utils.escapeHtml(it.product) +
+                (it.gekocht_op ? '<span class="tag tag-muted">Afgevinkt</span>' : '<span class="tag tag-orange">Open</span>') +
+              '</div>' +
+              '<div class="admin-item-meta">Toegevoegd door ' + SD.utils.escapeHtml(maker) + (it.gekocht_op ? ' · Gekocht door ' + SD.utils.escapeHtml(buyer || 'huisgenoot') : '') + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="admin-item-actions">' +
+            '<button type="button" class="btn btn-sm btn-danger" data-admin-del-boodschap="' + SD.utils.escapeHtml(it.id) + '">Verwijderen</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    var bodyHtml =
+      '<div class="admin-card">' +
+        '<h3 class="admin-section-title">Boodschappenlijst beheren</h3>' +
+        '<p class="form-help" style="margin:0;">Overzicht van alle open producten en afgevinkte producten van de laatste 24 uur. Als admin kun je elk product verwijderen.</p>' +
+      '</div>' +
+      '<h3 class="admin-section-title">Producten (' + items.length + ')</h3>' +
+      (listHtml || '<p style="color:var(--text-muted);">De boodschappenlijst is leeg.</p>');
+
+    renderAdminShell(bodyHtml);
+
+    document.getElementById('admin-tab-body').addEventListener('click', function (e) {
+      var delBtn = e.target.closest('[data-admin-del-boodschap]');
+      if (!delBtn) return;
+      var bid = delBtn.getAttribute('data-admin-del-boodschap');
+      delBtn.disabled = true;
+      SD.api
+        .deleteBoodschap(bid)
+        .then(function () {
+          SD.utils.showToast('Product verwijderd.', 'info');
+          if (SD.r04 && SD.r04.loadState) SD.r04.loadState(true);
+          loadAndRenderAdminPanel();
+        })
+        .catch(function (err) {
+          delBtn.disabled = false;
+          SD.utils.showToast(err.message || 'Verwijderen mislukt.', 'error');
+        });
     });
   }
 

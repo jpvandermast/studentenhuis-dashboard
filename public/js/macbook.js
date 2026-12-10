@@ -17,7 +17,8 @@
         title: 'Algemeen',
         items: [
           { id: 'overzicht', label: 'Overzicht' },
-          { id: 'huisgenoten', label: 'Huisgenoten & accounts' }
+          { id: 'huisgenoten', label: 'Huisgenoten & accounts' },
+          { id: 'boodschappen', label: 'Boodschappenlijst' }
         ]
       },
       {

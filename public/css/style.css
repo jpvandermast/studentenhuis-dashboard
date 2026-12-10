@@ -4423,3 +4423,290 @@ body.device-mobiel.sd-modal-open {
     transition: none;
   }
 }
+
+/* --- Ronde 04 — Verjaardagen, Samen eten, Woonkamer, Boodschappen --- */
+
+.agenda-dot.dot-woonkamer,
+.agenda-event-bar.is-woonkamer {
+  background-color: #3F83A8;
+}
+
+.agenda-dot.dot-eetpoll,
+.agenda-event-bar.is-eetpoll {
+  background-color: #2F9E8F;
+}
+
+.agenda-dot.dot-birthday,
+.agenda-event-bar.is-birthday {
+  background-color: #C85A7C;
+}
+
+.tag-woonkamer {
+  background-color: rgba(63, 131, 168, 0.18);
+  color: #8FC8E6;
+}
+
+[data-theme="light"] .tag-woonkamer {
+  background-color: rgba(43, 108, 145, 0.14);
+  color: #1B5475;
+}
+
+.tag-birthday {
+  background-color: rgba(200, 90, 124, 0.18);
+  color: #F2A8BE;
+}
+
+[data-theme="light"] .tag-birthday {
+  background-color: rgba(173, 55, 92, 0.14);
+  color: #8C2346;
+}
+
+.r01-pill-amber {
+  background-color: var(--amber-soft);
+  color: var(--amber-ink);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.agenda-event-item.is-woonkamer-card {
+  border-color: rgba(63, 131, 168, 0.4);
+  background-color: var(--bg-elevated);
+}
+
+.r04-add-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.r04-add-choice-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 54px;
+  padding: 12px 14px;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.r04-add-choice-btn:hover {
+  border-color: var(--accent);
+}
+
+.r04-add-choice-btn strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.r04-add-choice-btn span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.r04-popup-poll-box {
+  padding: 12px 14px;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.r04-popup-poll-date {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
+
+.r04-popup-poll-title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-top: 2px;
+}
+
+.r04-poll-btn-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.r04-poll-btn-row .btn,
+.r04-poll-vote-btn {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
+.r04-overlap-warning {
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--amber);
+  background-color: var(--amber-soft);
+  color: var(--text-primary);
+}
+
+.vandaag-action-row.is-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.vandaag-action-btns.is-three {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  width: 100%;
+}
+
+.vandaag-action-btns.is-three .btn {
+  min-height: 44px;
+}
+
+.vandaag-shop-form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.vandaag-shop-form .form-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+}
+
+.vandaag-shop-form .btn {
+  min-height: 44px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.r04-shop-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.r04-subview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.r04-subview-header .btn,
+.r04-subview-header .tag {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.r04-subview-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-primary);
+  flex: 1;
+  text-align: center;
+}
+
+.r04-shop-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.r04-shop-add-fields {
+  display: flex;
+  gap: 8px;
+}
+
+.r04-shop-add-fields .form-input:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.r04-shop-qty-input {
+  width: 92px;
+  flex: 0 0 92px;
+}
+
+.r04-shop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.r04-shop-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.r04-shop-row.is-bought {
+  opacity: 0.78;
+}
+
+.r04-shop-check-btn {
+  min-height: 44px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.r04-shop-main {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.r04-shop-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: break-word;
+}
+
+.r04-shop-title.is-strikethrough {
+  text-decoration: line-through;
+  color: var(--text-secondary);
+}
+
+.r04-shop-qty {
+  color: var(--accent);
+}
+
+.r04-shop-meta {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.r04-shop-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.r04-shop-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}

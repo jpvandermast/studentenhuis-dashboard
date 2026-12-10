@@ -1085,6 +1085,9 @@
           }
         }).catch(function () {});
       }
+      if (SD.r04 && SD.r04.loadState) {
+        SD.r04.loadState(true).catch(function () {});
+      }
     }, 350);
   }
 
@@ -1187,10 +1190,18 @@
       undoBtn.addEventListener('click', handleUndo);
     }
 
-    // iPad zijbalk: Turven voor huisactiviteit
+    // iPad zijbalk: Turven voor huisactiviteit & Boodschappen
     var actTurfSidebarBtn = document.getElementById('btn-open-act-turf');
     if (actTurfSidebarBtn) {
       actTurfSidebarBtn.addEventListener('click', openActiviteitTurfModal);
+    }
+    var ipadShopBtn = document.getElementById('btn-open-ipad-boodschappen');
+    if (ipadShopBtn) {
+      ipadShopBtn.addEventListener('click', function () {
+        if (SD.r04 && SD.r04.openIpadBoodschappenModal) {
+          SD.r04.openIpadBoodschappenModal();
+        }
+      });
     }
 
     // Mobiele onderbalk (5 tabs)
@@ -1262,6 +1273,11 @@
       SD.settings.refreshAuthState().then(function () {
         SD.settings.showOrHideLoginGate();
         syncActiveDeviceView();
+        if (SD.r04 && SD.r04.loadState) {
+          SD.r04.loadState(false).then(function () {
+            if (SD.r04.checkStartupPopups) SD.r04.checkStartupPopups();
+          }).catch(function () {});
+        }
       });
     }
     refreshState(false);
@@ -1288,11 +1304,17 @@
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible' && navigator.onLine !== false) {
         refreshState(true);
+        if (SD.r04 && SD.r04.loadState) {
+          SD.r04.loadState(true).then(function () {
+            if (SD.r04.checkStartupPopups) SD.r04.checkStartupPopups();
+          }).catch(function () {});
+        }
       }
     });
   }
 
   var currentPhoneView = 'vandaag';
+  var phoneBoodschappenOpen = false;
   var currentIpadPage = 'turven';
   var ipadTurfSubtab = 'turven';
   var ipadReturnTimer = null;
@@ -1369,6 +1391,8 @@
       view = 'meer';
     }
 
+    if (SD.r04 && SD.r04.clearIpadState) SD.r04.clearIpadState();
+    phoneBoodschappenOpen = false;
     var allowed = ['vandaag', 'turven', 'taken', 'agenda', 'meer'];
     if (allowed.indexOf(view) === -1) view = 'vandaag';
 
@@ -1428,6 +1452,23 @@
         SD.settings.renderSettingsPage(phoneRoot, SD.huistaken ? SD.huistaken.getState() : null);
       }
     }
+  }
+
+  function openPhoneBoodschappen(returnView) {
+    var targetReturn = (returnView === 'meer' || returnView === 'vandaag') ? returnView : 'vandaag';
+    phoneBoodschappenOpen = true;
+    try { window.scrollTo(0, 0); } catch (e) {}
+    var phoneRoot = document.getElementById('phone-huistaken-root');
+    if (phoneRoot && SD.r04 && SD.r04.renderMobileBoodschappenView) {
+      SD.r04.renderMobileBoodschappenView(phoneRoot, function () {
+        phoneBoodschappenOpen = false;
+        setPhoneView(targetReturn);
+      });
+    }
+  }
+
+  function isPhoneBoodschappenOpen() {
+    return !!phoneBoodschappenOpen;
   }
 
   function setIpadPage(page) {
@@ -1507,6 +1548,11 @@
     } else {
       syncActiveDeviceView();
     }
+    if (SD.r04 && SD.r04.loadState) {
+      SD.r04.loadState(true).then(function () {
+        if (SD.r04.checkStartupPopups) SD.r04.checkStartupPopups();
+      }).catch(function () {});
+    }
     if (SD.admin && SD.admin.verifyExistingSession) {
       SD.admin.verifyExistingSession();
     }
@@ -1537,6 +1583,8 @@
     closeModal: closeModal,
     setPhoneView: setPhoneView,
     getPhoneView: getPhoneView,
+    openPhoneBoodschappen: openPhoneBoodschappen,
+    isPhoneBoodschappenOpen: isPhoneBoodschappenOpen,
     getPhoneTakenSubtab: getPhoneTakenSubtab,
     setPhoneTakenSubtab: setPhoneTakenSubtab,
     setIpadPage: setIpadPage,

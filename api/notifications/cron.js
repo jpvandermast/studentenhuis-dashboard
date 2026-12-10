@@ -2,6 +2,7 @@ const { getEnv, supabaseFetch, sendPushToHousemate } = require('../_push-helper'
 const { sendAgendaNotification } = require('../_notify-channel');
 const engine = require('../../public/js/rooster-engine');
 const r01Logic = require('../../public/js/activiteit-kosten');
+const r04Logica = require('../../public/js/r04-logica');
 
 function parseHHMM(str, fallbackHour) {
   const m = /^(\d{2}):(\d{2})$/.exec(String(str || ''));
@@ -43,7 +44,7 @@ module.exports = async function handler(req, res) {
       supabaseFetch(`/rest/v1/sd_taak_ruilen?week_maandag=eq.${weekMonday}&ongedaan_op=is.null&select=*`),
       supabaseFetch(`/rest/v1/sd_taak_overdrachten?week_maandag=eq.${weekMonday}&ongedaan_op=is.null&select=*`).catch(() => []),
       supabaseFetch(`/rest/v1/sd_taak_statussen?week_maandag=eq.${weekMonday}&select=*`),
-      supabaseFetch('/rest/v1/sd_huisgenoten?actief=eq.true&select=id,naam')
+      supabaseFetch('/rest/v1/sd_huisgenoten?actief=eq.true&select=id,naam,verjaardag_dag,verjaardag_maand')
     ]);
 
     const cfg = Array.isArray(cfgRows) && cfgRows[0] ? cfgRows[0] : null;
@@ -228,6 +229,24 @@ module.exports = async function handler(req, res) {
             dryRun
           });
           dispatched.push({ soort: 'prikker_herinnering_deadline', naam: nameMap[hgId], prikker: pr.titel, ...r });
+        }
+      }
+
+      // 4c. Verjaardagen (r04 C4, C5, H5): om 10:00 Amsterdam naar alle actieve huisgenoten behalve de jarige
+      const jarigen = r04Logica.getBirthdaysOnDate(huisgenoten || [], nowParts.dateStr);
+      for (const jarige of jarigen) {
+        for (const ontvanger of (huisgenoten || [])) {
+          if (!ontvanger || !ontvanger.id || ontvanger.id === jarige.id) continue;
+          const r = await sendAgendaNotification({
+            huisgenootId: ontvanger.id,
+            soort: 'verjaardag',
+            dedupKey: `verjaardag:${nowParts.year}:${jarige.id}:${ontvanger.id}`,
+            titel: `Vandaag is ${jarige.naam} jarig`,
+            bericht: `Vandaag is ${jarige.naam} jarig! Feliciteer ${jarige.naam}.`,
+            url: '/',
+            dryRun
+          });
+          dispatched.push({ soort: 'verjaardag', jarige: jarige.naam, naam: ontvanger.naam, ...r });
         }
       }
     }

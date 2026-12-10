@@ -5,12 +5,13 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     var r01 = require('./activiteit-kosten');
-    module.exports = factory(r01);
+    var r04 = require('./r04-logica');
+    module.exports = factory(r01, r04);
   } else {
     root.SD = root.SD || {};
-    root.SD.vandaagLogica = factory(root.SD.r01Logic || null);
+    root.SD.vandaagLogica = factory(root.SD.r01Logic || null, root.SD.r04Logica || null);
   }
-})(typeof self !== 'undefined' ? self : this, function (r01Logic) {
+})(typeof self !== 'undefined' ? self : this, function (r01Logic, r04Logica) {
   'use strict';
 
   function getAmsterdamParts(dateObj) {
@@ -74,7 +75,7 @@
     var o = opts || {};
     var myId = o.myId || null;
     if (!myId) {
-      return { rsvp: [], ruilInkomend: [], ruilUitgaand: [], prikkers: [], totalCount: 0 };
+      return { rsvp: [], ruilInkomend: [], ruilUitgaand: [], prikkers: [], eetpolls: [], totalCount: 0 };
     }
 
     var rsvp = r01Logic && r01Logic.getOpenAttendanceActivities
@@ -96,13 +97,19 @@
         return String(a.titel || '').localeCompare(String(b.titel || ''), 'nl');
       });
 
-    var totalCount = rsvp.length + ruilInkomend.length + prikkers.length;
+    var todayStr = getAmsterdamParts(o.nowDate).dateStr;
+    var eetpolls = (r04Logica && r04Logica.getOpenEetpollsForUser && Array.isArray(o.eetpolls))
+      ? r04Logica.getOpenEetpollsForUser(o.eetpolls, myId, todayStr)
+      : [];
+
+    var totalCount = rsvp.length + ruilInkomend.length + prikkers.length + eetpolls.length;
 
     return {
       rsvp: rsvp,
       ruilInkomend: ruilInkomend,
       ruilUitgaand: ruilUitgaand,
       prikkers: prikkers,
+      eetpolls: eetpolls,
       totalCount: totalCount
     };
   }

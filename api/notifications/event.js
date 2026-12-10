@@ -40,6 +40,12 @@ async function loadPrikker(id) {
   return pr;
 }
 
+async function loadEetpoll(id) {
+  if (!id) return null;
+  const enc = encodeURIComponent(id);
+  return firstRow(await supabaseFetch(`/rest/v1/sd_eetpolls?id=eq.${enc}&select=id,datum,wat,maker_id`));
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
@@ -281,6 +287,31 @@ module.exports = async function handler(req, res) {
           dedupKey: `prikker_gekozen:${prikkerId}:${opt.datum}:${hgId}`,
           titel: `Datum gekozen: ${titelPrikker}`,
           bericht: `Datum gekozen voor ${titelPrikker}: ${datumLabel}.`,
+          url: '/',
+          dryRun: body.dry_run === true
+        }));
+      }
+      return res.status(200).json({ ok: true, results });
+    }
+
+    if (event === 'eetpoll_nieuw') {
+      const poll = await loadEetpoll(body.eetpoll_id);
+      if (!poll) return res.status(404).json({ error: 'Eetpoll niet gevonden.' });
+      const activeHgs = await supabaseFetch('/rest/v1/sd_huisgenoten?actief=eq.true&select=id,naam');
+      const makerNaam = nameMap[poll.maker_id] || 'Een huisgenoot';
+      const datumLabel = formatDutchDateLabel(poll.datum);
+      const watPart = poll.wat ? ` (${String(poll.wat).trim()})` : '';
+      const results = [];
+      for (const hg of (activeHgs || [])) {
+        if (!hg || !hg.id) continue;
+        if (poll.maker_id && hg.id === poll.maker_id) continue;
+        results.push(await sendAgendaNotification({
+          huisgenootId: hg.id,
+          soort: 'eetpoll_nieuw',
+          eetpollId: poll.id,
+          dedupKey: `eetpoll_nieuw:${poll.id}:${hg.id}`,
+          titel: `Samen eten op ${datumLabel}`,
+          bericht: `${makerNaam} vraagt wie er mee-eet op ${datumLabel}${watPart}. Geef je antwoord door in de app.`,
           url: '/',
           dryRun: body.dry_run === true
         }));

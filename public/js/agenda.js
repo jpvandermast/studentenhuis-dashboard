@@ -77,6 +77,46 @@
       }, !!noActivityUpperLimit);
     }
 
+    // 1b. Ronde 04: Verjaardagen (C3), Samen eten polls (D6) en Woonkamer reserveringen (E4)
+    var r04State = SD.r04 && SD.r04.getState ? SD.r04.getState() : null;
+    if (SD.r04Logica) {
+      var hgs = (r04State && r04State.huisgenoten && r04State.huisgenoten.length)
+        ? r04State.huisgenoten
+        : ((state && state.huisgenoten) || []);
+      var bdayEnd = noActivityUpperLimit ? SD.roosterEngine.addDays(startDateStr, 365) : endDateStr;
+      var birthdays = SD.r04Logica.getBirthdaysInRange(hgs, startDateStr, bdayEnd);
+      for (var b = 0; b < birthdays.length; b++) {
+        addEvent(birthdays[b].datum, {
+          kind: 'birthday',
+          datum: birthdays[b].datum,
+          huisgenoot: birthdays[b].huisgenoot
+        }, !!noActivityUpperLimit);
+      }
+    }
+    if (r04State) {
+      var polls = r04State.eetpolls || [];
+      for (var p = 0; p < polls.length; p++) {
+        if (!polls[p] || !polls[p].datum) continue;
+        addEvent(polls[p].datum, {
+          kind: 'eetpoll',
+          id: polls[p].id,
+          raw: polls[p],
+          datum: polls[p].datum
+        }, !!noActivityUpperLimit);
+      }
+
+      var wks = r04State.woonkamer_reserveringen || [];
+      for (var w = 0; w < wks.length; w++) {
+        if (!wks[w] || !wks[w].datum) continue;
+        addEvent(wks[w].datum, {
+          kind: 'woonkamer',
+          id: wks[w].id,
+          raw: wks[w],
+          datum: wks[w].datum
+        }, !!noActivityUpperLimit);
+      }
+    }
+
     // 2. Eigen huistaken (ALLEEN op mobiel, nooit op iPad!)
     if (mode === 'mobiel' && state && state.config) {
       var myId = SD.huistaken && SD.huistaken.getSelectedHuisgenootId
@@ -233,6 +273,15 @@
   }
 
   function renderEventItem(ev, state, mode) {
+    if (ev.kind === 'birthday' && SD.r04 && SD.r04.renderBirthdayAgendaItem) {
+      return SD.r04.renderBirthdayAgendaItem(ev);
+    }
+    if (ev.kind === 'eetpoll' && SD.r04 && SD.r04.renderEetpollAgendaItem) {
+      return SD.r04.renderEetpollAgendaItem(ev, mode);
+    }
+    if (ev.kind === 'woonkamer' && SD.r04 && SD.r04.renderWoonkamerAgendaItem) {
+      return SD.r04.renderWoonkamerAgendaItem(ev, mode);
+    }
     var isTask = ev.kind === 'task';
     return (
       '<div class="agenda-event-item"' + (isTask && ev.slug ? ' data-agenda-task="' + SD.utils.escapeHtml(ev.slug) + '" style="cursor:pointer;"' : '') + '>' +
@@ -307,13 +356,13 @@
     var canAddActivity = (mode === 'ipad') || !!(auth.huisgenootId || auth.isAdmin);
     var addBarHtml = canAddActivity
       ? '<div class="r02-agenda-action-bar">' +
-          '<button type="button" class="btn btn-primary btn-sm" id="btn-agenda-add-act">+ Activiteit toevoegen</button>' +
+          '<button type="button" class="btn btn-primary btn-sm" id="btn-agenda-add-menu">+ Toevoegen</button>' +
         '</div>'
       : '';
 
     var subInfo = mode === 'ipad'
-      ? '<p class="form-help" style="margin:0 0 10px 0;">Overzicht van alle huisactiviteiten (huistaken staan onder het tabblad <strong>Huistaken</strong>).</p>' + addBarHtml
-      : '<p class="form-help" style="margin:0 0 10px 0;">Jouw eigen huistaken (oranje punt) en alle komende huisactiviteiten (groene punt).</p>' + addBarHtml;
+      ? '<p class="form-help" style="margin:0 0 10px 0;">Activiteiten, woonkamerreserveringen, samen eten en verjaardagen (huistaken staan onder <strong>Huistaken</strong>).</p>' + addBarHtml
+      : '<p class="form-help" style="margin:0 0 10px 0;">Eigen huistaken, huisactiviteiten, woonkamer, samen eten en verjaardagen.</p>' + addBarHtml;
 
     if (viewStyle === 'lijst') {
       // Eis C1: geen bovengrens voor huisactiviteiten; huistaken komende 60 dagen
@@ -372,8 +421,15 @@
 
       var hasTask = false;
       var hasActivity = false;
+      var hasBirthday = false;
+      var hasEetpoll = false;
+      var hasWoonkamer = false;
       for (var e = 0; e < dayEvents.length; e++) {
-        if (dayEvents[e].kind === 'task') hasTask = true;
+        var k = dayEvents[e].kind;
+        if (k === 'task') hasTask = true;
+        else if (k === 'birthday') hasBirthday = true;
+        else if (k === 'eetpoll') hasEetpoll = true;
+        else if (k === 'woonkamer') hasWoonkamer = true;
         else hasActivity = true;
       }
 
@@ -387,6 +443,9 @@
           '<span class="agenda-dots">' +
             (hasTask ? '<span class="agenda-dot dot-task"></span>' : '') +
             (hasActivity ? '<span class="agenda-dot dot-activity"></span>' : '') +
+            (hasWoonkamer ? '<span class="agenda-dot dot-woonkamer"></span>' : '') +
+            (hasEetpoll ? '<span class="agenda-dot dot-eetpoll"></span>' : '') +
+            (hasBirthday ? '<span class="agenda-dot dot-birthday"></span>' : '') +
           '</span>' +
         '</button>';
     }
@@ -506,11 +565,11 @@
       });
     });
 
-    var addBtn = container.querySelector('#btn-agenda-add-act');
-    if (addBtn) {
-      addBtn.addEventListener('click', function () {
-        var state = SD.huistaken && SD.huistaken.getState ? SD.huistaken.getState() : null;
-        openAddOrEditActivityFlow(state, (options && options.mode) || 'mobiel', null, function () {
+    var addMenuBtn = container.querySelector('#btn-agenda-add-menu');
+    if (addMenuBtn) {
+      addMenuBtn.addEventListener('click', function () {
+        var mode = (options && options.mode) || 'mobiel';
+        var onRefresh = function () {
           if (SD.huistaken && SD.huistaken.loadState) {
             SD.huistaken.loadState(null).then(function () {
               renderAgendaPage(container, options);
@@ -518,7 +577,14 @@
           } else {
             renderAgendaPage(container, options);
           }
-        });
+        };
+        openAgendaAddChoiceModal(mode, onRefresh);
+      });
+    }
+
+    if (SD.r04 && SD.r04.bindAgendaR04Events) {
+      SD.r04.bindAgendaR04Events(container, (options && options.mode) || 'mobiel', function () {
+        renderAgendaPage(container, options);
       });
     }
 
@@ -612,6 +678,48 @@
         var hg = (huisgenoten || []).find(function (h) { return h.id === id; });
         if (hg && onPick) onPick(hg);
       });
+    });
+  }
+
+  function openAgendaAddChoiceModal(mode, onRefresh) {
+    var html =
+      '<div class="modal-header">' +
+        '<h2 class="modal-title">Toevoegen aan agenda</h2>' +
+        '<button type="button" class="modal-close" id="r04-add-choice-close">Sluiten</button>' +
+      '</div>' +
+      '<div class="modal-body">' +
+        '<div class="r04-add-choice-list">' +
+          '<button type="button" class="r04-add-choice-btn" id="r04-choice-activiteit">' +
+            '<strong>Activiteit</strong>' +
+            '<span>Huisavond, feestje of uitje met aanwezigheidslijst</span>' +
+          '</button>' +
+          '<button type="button" class="r04-add-choice-btn" id="r04-choice-woonkamer">' +
+            '<strong>Woonkamer reserveren</strong>' +
+            '<span>Reserveer de woonkamer voor een bepaalde tijd</span>' +
+          '</button>' +
+          '<button type="button" class="r04-add-choice-btn" id="r04-choice-eten">' +
+            '<strong>Samen eten</strong>' +
+            '<span>Stuur een eetpoll (Ja / Misschien / Nee)</span>' +
+          '</button>' +
+        '</div>' +
+      '</div>';
+
+    SD.app.openModal(html, 'modal-narrow');
+    document.getElementById('r04-add-choice-close').addEventListener('click', SD.app.closeModal);
+
+    document.getElementById('r04-choice-activiteit').addEventListener('click', function () {
+      var state = SD.huistaken && SD.huistaken.getState ? SD.huistaken.getState() : null;
+      openAddOrEditActivityFlow(state, mode, null, onRefresh);
+    });
+    document.getElementById('r04-choice-woonkamer').addEventListener('click', function () {
+      if (SD.r04 && SD.r04.openWoonkamerFormFlow) {
+        SD.r04.openWoonkamerFormFlow(mode, null, selectedDateStr, onRefresh);
+      }
+    });
+    document.getElementById('r04-choice-eten').addEventListener('click', function () {
+      if (SD.r04 && SD.r04.openEetpollFormFlow) {
+        SD.r04.openEetpollFormFlow(mode, null, selectedDateStr, onRefresh);
+      }
     });
   }
 
