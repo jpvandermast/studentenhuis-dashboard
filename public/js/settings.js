@@ -579,6 +579,24 @@
 
   // --- Gezamenlijke Instellingen-pagina (Mobiel, iPad en MacBook) ---
 
+  function renderDeviceChoicesHtml(effMode, isAdmin) {
+    return (
+      '<div class="device-choice-grid">' +
+        '<button type="button" class="device-choice-btn' + (effMode === 'mobiel' ? ' is-active' : '') + '" data-set-device="mobiel">' +
+          '<strong>Mobiel</strong><span>Standaard · Vandaag, turven, taken &amp; agenda</span>' +
+        '</button>' +
+        '<button type="button" class="device-choice-btn' + (effMode === 'ipad' ? ' is-active' : '') + '" data-set-device="ipad">' +
+          '<strong>iPad</strong><span>Huis-iPad · gedeeld turven, huistaken &amp; activiteiten</span>' +
+        '</button>' +
+        (isAdmin
+          ? '<button type="button" class="device-choice-btn' + (effMode === 'macbook' ? ' is-active' : '') + '" data-set-device="macbook">' +
+              '<strong>MacBook</strong><span>Alleen admin · brede beheerweergave</span>' +
+            '</button>'
+          : '') +
+      '</div>'
+    );
+  }
+
   function renderSettingsPage(container, huistakenState) {
     if (!container) return;
 
@@ -587,23 +605,173 @@
     var isLoggedInHg = !!authState.huisgenootId;
     var isLight = themeMode === 'light';
 
+    if (effMode === 'mobiel') {
+      var modeLabel = effMode === 'mobiel' ? 'Mobiel' : (effMode === 'ipad' ? 'iPad' : 'MacBook');
+
+      var jouwAppHtml =
+        '<div class="meer-group">' +
+          '<div class="meer-group-title">Jouw app</div>' +
+          '<section class="section-card meer-card">' +
+            '<details class="meer-accordion">' +
+              '<summary class="meer-row-summary">' +
+                '<div><strong>Pushmeldingen</strong><span>Taakmeldingen, ruilverzoeken &amp; agenda</span></div>' +
+                '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
+              '</summary>' +
+              '<div class="meer-accordion-body"><div id="settings-push-slot"></div></div>' +
+            '</details>' +
+            (isLoggedInHg
+              ? '<details class="meer-accordion">' +
+                  '<summary class="meer-row-summary">' +
+                    '<div><strong>Agenda op je telefoon</strong><span>Koppel met iPhone of Google Agenda</span></div>' +
+                    '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
+                  '</summary>' +
+                  '<div class="meer-accordion-body agenda-sync">' +
+                    '<p class="form-help" style="margin:0 0 12px 0;">Zet je huistaken en de huisactiviteiten waarvoor je bent uitgenodigd in je eigen agenda (iPhone of Android). Ruil je een taak of komt er een huisavond bij, dan past je agenda zich vanzelf aan.</p>' +
+                    '<div id="ics-feed-box" style="color:var(--text-secondary);font-size:14px;">Link ophalen…</div>' +
+                  '</div>' +
+                '</details>'
+              : '') +
+            '<label class="meer-row-toggle" for="toggle-light-theme">' +
+              '<div><strong>Lichte modus</strong><span>Donker is standaard op dit toestel</span></div>' +
+              '<input type="checkbox" id="toggle-light-theme" class="theme-checkbox"' + (isLight ? ' checked' : '') + '>' +
+            '</label>' +
+            '<details class="meer-accordion">' +
+              '<summary class="meer-row-summary">' +
+                '<div><strong>Apparaatkeuze</strong><span>Nu: ' + SD.utils.escapeHtml(modeLabel) + '</span></div>' +
+                '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
+              '</summary>' +
+              '<div class="meer-accordion-body">' +
+                '<p class="form-help" style="margin:0 0 10px 0;">Kies welk type toestel dit is. De indeling past zich hierop aan en wordt op dit toestel onthouden.</p>' +
+                renderDeviceChoicesHtml(effMode, isAdmin) +
+              '</div>' +
+            '</details>' +
+          '</section>' +
+        '</div>';
+
+      var accountGroupHtml = '';
+      if (isLoggedInHg) {
+        accountGroupHtml =
+          '<div class="meer-group">' +
+            '<div class="meer-group-title">Account</div>' +
+            '<section class="section-card meer-card">' +
+              '<div class="meer-row-static">' +
+                '<div><strong>' + SD.utils.escapeHtml(authState.huisgenootNaam || 'Huisgenoot') + '</strong>' +
+                  (authState.email ? '<span>' + SD.utils.escapeHtml(authState.email) + '</span>' : '') +
+                '</div>' +
+                '<span class="tag tag-green">Ingelogd</span>' +
+              '</div>' +
+              '<details class="meer-accordion">' +
+                '<summary class="meer-row-summary">' +
+                  '<div><strong>Wachtwoord wijzigen</strong><span>Nieuw wachtwoord instellen</span></div>' +
+                  '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
+                '</summary>' +
+                '<div class="meer-accordion-body">' +
+                  '<form id="settings-pw-form">' +
+                    '<div class="form-field">' +
+                      '<label class="form-label" for="settings-new-pw">Nieuw wachtwoord</label>' +
+                      '<input class="form-input" id="settings-new-pw" type="password" minlength="6" required placeholder="Minimaal 6 tekens">' +
+                    '</div>' +
+                    '<button type="submit" class="btn btn-sm btn-primary" id="settings-pw-btn">Wachtwoord wijzigen</button>' +
+                  '</form>' +
+                '</div>' +
+              '</details>' +
+              '<button type="button" class="meer-row-btn" id="settings-logout-btn">' +
+                '<div><strong>Uitloggen</strong><span>Afmelden op deze telefoon</span></div>' +
+                '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
+              '</button>' +
+            '</section>' +
+          '</div>';
+      }
+
+      var overzichtenHtml =
+        '<div class="meer-group">' +
+          '<div class="meer-group-title">Overzichten</div>' +
+          '<section class="section-card meer-card">' +
+            '<button type="button" class="meer-row-btn" id="meer-open-jaar">' +
+              '<div><strong>Jaaroverzicht</strong><span>Maandtotalen van het hele huis</span></div>' +
+              '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
+            '</button>' +
+            '<button type="button" class="meer-row-btn" id="meer-open-taakdesc">' +
+              '<div><strong>Alle taakbeschrijvingen</strong><span>Volledige checklists per huistaak</span></div>' +
+              '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
+            '</button>' +
+          '</section>' +
+        '</div>';
+
+      var beheerHtml =
+        '<div class="meer-group">' +
+          '<div class="meer-group-title">Beheer</div>' +
+          '<section class="section-card meer-card">' +
+            (isAdmin
+              ? '<div class="meer-row-static">' +
+                  '<div><strong>Admin actief</strong><span>' + SD.utils.escapeHtml(authState.email || 'huizesimba1@gmail.com') + '</span></div>' +
+                  '<span class="tag tag-orange">Admin</span>' +
+                '</div>' +
+                '<button type="button" class="meer-row-btn" id="settings-open-admin-btn">' +
+                  '<div><strong>Adminpaneel openen</strong><span>Huisgenoten, rooster &amp; standen</span></div>' +
+                  '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
+                '</button>' +
+                '<button type="button" class="meer-row-btn" id="settings-admin-logout-btn">' +
+                  '<div><strong>Uitloggen als admin</strong><span>Terug naar normale toegang</span></div>' +
+                  '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
+                '</button>'
+              : '<details class="meer-accordion">' +
+                  '<summary class="meer-row-summary">' +
+                    '<div><strong>Admin-login</strong><span>Alleen voor huisbeheer</span></div>' +
+                    '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
+                  '</summary>' +
+                  '<div class="meer-accordion-body">' +
+                    '<p class="form-help" style="margin:0 0 12px 0;">Alleen voor het huisbeheer (<code>huizesimba1@gmail.com</code>). Na inloggen kun je ook de MacBook-weergave kiezen.</p>' +
+                    '<div id="settings-admin-err"></div>' +
+                    '<form id="settings-admin-login-form">' +
+                      '<div class="form-field">' +
+                        '<label class="form-label" for="settings-admin-email">E-mailadres</label>' +
+                        '<input class="form-input" id="settings-admin-email" type="email" autocomplete="username" required value="huizesimba1@gmail.com">' +
+                      '</div>' +
+                      '<div class="form-field">' +
+                        '<label class="form-label" for="settings-admin-pw">Wachtwoord</label>' +
+                        '<input class="form-input" id="settings-admin-pw" type="password" autocomplete="current-password" required>' +
+                      '</div>' +
+                      '<button type="submit" class="btn btn-primary btn-full" id="settings-admin-submit">Inloggen als admin</button>' +
+                    '</form>' +
+                  '</div>' +
+                '</details>') +
+          '</section>' +
+        '</div>';
+
+      container.innerHTML =
+        '<div class="settings-stack">' +
+          '<h1 class="meer-page-title">Instellingen &amp; meer</h1>' +
+          jouwAppHtml +
+          accountGroupHtml +
+          overzichtenHtml +
+          beheerHtml +
+        '</div>';
+
+      var openJaarBtn = container.querySelector('#meer-open-jaar');
+      if (openJaarBtn) {
+        openJaarBtn.addEventListener('click', function () {
+          if (SD.jaaroverzicht && SD.jaaroverzicht.open) SD.jaaroverzicht.open();
+        });
+      }
+      var openTaakDescBtn = container.querySelector('#meer-open-taakdesc');
+      if (openTaakDescBtn) {
+        openTaakDescBtn.addEventListener('click', function () {
+          if (SD.huistaken && SD.huistaken.openAllDescriptionsModal) {
+            SD.huistaken.openAllDescriptionsModal();
+          }
+        });
+      }
+
+      bindSettingsCommonEvents(container, huistakenState, isLoggedInHg);
+      return;
+    }
+
     var deviceHtml =
       '<section class="section-card">' +
         '<h2 class="section-card-title">Apparaat</h2>' +
         '<p class="form-help" style="margin:0 0 12px 0;">Kies welk type toestel dit is. De indeling past zich hierop aan en wordt op dit toestel onthouden.</p>' +
-        '<div class="device-choice-grid">' +
-          '<button type="button" class="device-choice-btn' + (effMode === 'mobiel' ? ' is-active' : '') + '" data-set-device="mobiel">' +
-            '<strong>Mobiel</strong><span>Standaard · huistaken, agenda &amp; makkelijk turven</span>' +
-          '</button>' +
-          '<button type="button" class="device-choice-btn' + (effMode === 'ipad' ? ' is-active' : '') + '" data-set-device="ipad">' +
-            '<strong>iPad</strong><span>Huis-iPad · gedeeld turven, huistaken &amp; activiteiten</span>' +
-          '</button>' +
-          (isAdmin
-            ? '<button type="button" class="device-choice-btn' + (effMode === 'macbook' ? ' is-active' : '') + '" data-set-device="macbook">' +
-                '<strong>MacBook</strong><span>Alleen admin · brede beheerweergave</span>' +
-              '</button>'
-            : '') +
-        '</div>' +
+        renderDeviceChoicesHtml(effMode, isAdmin) +
       '</section>';
 
     var themeHtml =
@@ -618,9 +786,8 @@
         '</label>' +
       '</section>';
 
-    var pushPlaceholder = effMode === 'mobiel' ? '<div id="settings-push-slot"></div>' : '';
+    var pushPlaceholder = '';
 
-    // Agenda-koppeling: elke ingelogde huisgenoot krijgt een eigen geheime link
     var icsHtml = '';
     if (isLoggedInHg) {
       icsHtml =
@@ -688,6 +855,11 @@
         accountHtml +
         adminHtml +
       '</div>';
+
+    bindSettingsCommonEvents(container, huistakenState, isLoggedInHg);
+  }
+
+  function bindSettingsCommonEvents(container, huistakenState, isLoggedInHg) {
 
     // 1. Apparaatkeuze
     container.querySelectorAll('[data-set-device]').forEach(function (btn) {

@@ -1295,6 +1295,33 @@
   var currentPhoneView = 'vandaag';
   var currentIpadPage = 'turven';
   var ipadTurfSubtab = 'turven';
+  var ipadReturnTimer = null;
+  var IPAD_RETURN_IDLE_MS = 5 * 60 * 1000;
+
+  function resetIpadReturnTimer() {
+    if (ipadReturnTimer) {
+      clearTimeout(ipadReturnTimer);
+      ipadReturnTimer = null;
+    }
+    if (!SD.settings || SD.settings.getDeviceMode() !== 'ipad') return;
+    ipadReturnTimer = setTimeout(function () {
+      ipadReturnTimer = null;
+      if (!SD.settings || SD.settings.getDeviceMode() !== 'ipad') return;
+      var modalRoot = document.getElementById('modal-root');
+      var hasOpenModal = modalRoot && !modalRoot.classList.contains('hidden');
+      if (hasOpenModal) closeModal();
+      if (currentIpadPage !== 'turven' || ipadTurfSubtab !== 'turven') {
+        ipadTurfSubtab = 'turven';
+        setIpadPage('turven');
+      }
+    }, IPAD_RETURN_IDLE_MS);
+  }
+
+  ['pointerdown', 'keydown'].forEach(function (evName) {
+    document.addEventListener(evName, function () {
+      resetIpadReturnTimer();
+    }, { passive: true });
+  });
 
   function setIpadTurfSubtab(tab) {
     var allowed = ['turven', 'baktijden', 'anytimers'];
@@ -1414,8 +1441,12 @@
 
     var navBtns = document.querySelectorAll('.ipad-nav-btn');
     for (var i = 0; i < navBtns.length; i++) {
-      navBtns[i].classList.toggle('is-active', navBtns[i].getAttribute('data-ipad-page') === page);
+      var isAct = navBtns[i].getAttribute('data-ipad-page') === page;
+      navBtns[i].classList.toggle('is-active', isAct);
+      if (isAct) navBtns[i].setAttribute('aria-current', 'page');
+      else navBtns[i].removeAttribute('aria-current');
     }
+    resetIpadReturnTimer();
 
     var ipadRoot = document.getElementById('ipad-page-root');
     if (page === 'turven') {

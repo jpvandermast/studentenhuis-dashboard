@@ -2004,21 +2004,34 @@ body.device-ipad .ipad-topbar {
 .ipad-nav {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
 }
 
 .ipad-nav-btn {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  min-height: 40px;
-  padding: 8px 14px;
+  min-height: 48px;
+  padding: 10px 18px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
+}
+
+.ipad-nav-gear {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 10px;
+  justify-content: center;
+  margin-left: 6px;
+}
+
+body.device-ipad .segmented-btn {
+  min-height: 48px;
+  font-size: 15px;
 }
 
 .ipad-nav-btn:hover {
@@ -2301,6 +2314,22 @@ body.device-macbook .macbook-shell {
 .macbook-brand span {
   font-size: 12px;
   color: var(--text-secondary);
+}
+
+.macbook-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 10px;
+}
+
+.macbook-nav-group-title {
+  padding: 6px 12px 3px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
 }
 
 .macbook-nav-btn {
@@ -4281,9 +4310,122 @@ body.device-mobiel.sd-modal-open {
   margin-bottom: 2px;
 }
 
+/* --- Ronde 03 — Meer-scherm (B6) --- */
+.meer-page-title {
+  margin: 0 0 4px 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.meer-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.meer-group-title {
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.meer-card {
+  padding: 0;
+  margin-bottom: 0;
+  overflow: hidden;
+}
+
+.meer-row-btn,
+.meer-row-toggle,
+.meer-row-static,
+.meer-row-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 16px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.meer-card > :last-child,
+.meer-card > .meer-accordion:last-child > .meer-row-summary {
+  border-bottom: none;
+}
+
+.meer-accordion[open] > .meer-row-summary {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.meer-row-static {
+  cursor: default;
+}
+
+.meer-row-btn strong,
+.meer-row-toggle strong,
+.meer-row-static strong,
+.meer-row-summary strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.meer-row-btn span:not(.meer-row-chevron),
+.meer-row-toggle span,
+.meer-row-static span:not(.tag),
+.meer-row-summary span:not(.meer-row-chevron) {
+  display: block;
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.meer-row-summary {
+  list-style: none;
+}
+
+.meer-row-summary::-webkit-details-marker {
+  display: none;
+}
+
+.meer-row-chevron {
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  transition: transform 150ms ease;
+}
+
+.meer-accordion[open] > .meer-row-summary .meer-row-chevron {
+  transform: rotate(90deg);
+}
+
+.meer-accordion-body {
+  padding: 12px 16px 16px 16px;
+  background-color: var(--bg-panel);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.meer-card > .meer-accordion:last-child .meer-accordion-body {
+  border-bottom: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .segmented-btn,
-  .btn {
+  .btn,
+  .meer-row-chevron {
     transition: none;
   }
 }

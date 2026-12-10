@@ -9,23 +9,51 @@
   var SD = global.SD || {};
   var activeSection = 'overzicht';
 
-  function getNavItems() {
+  function getNavGroups() {
     var dash = SD.offline ? SD.offline.getEffectiveState() : null;
     var voorraadActief = SD.productKeuze ? SD.productKeuze.isVoorraadActief(dash) : !!(dash && dash.voorraad_bijhouden === true);
     return [
-      { id: 'overzicht', label: 'Overzicht' },
-      { id: 'huisgenoten', label: 'Huisgenoten & accounts' },
-      { id: 'huistaken', label: 'Rooster & taken' },
-      { id: 'ruilen', label: 'Ruilen (admin)' },
-      { id: 'activiteiten', label: 'Huisactiviteiten' },
-      { id: 'anytimers', label: 'Anytimers' },
-      { id: 'baktijden', label: 'Bak-tijden' },
-      { id: 'producten', label: voorraadActief ? 'Producten & voorraad' : 'Producten' },
-      { id: 'correcties', label: 'Correcties & turven' },
-      { id: 'maandafsluiting', label: 'Maandafsluiting & e-mail' },
-      { id: 'meldingen', label: 'Meldingen' },
-      { id: 'instellingen', label: 'Instellingen' }
+      {
+        title: 'Algemeen',
+        items: [
+          { id: 'overzicht', label: 'Overzicht' },
+          { id: 'huisgenoten', label: 'Huisgenoten & accounts' }
+        ]
+      },
+      {
+        title: 'Turven & huis',
+        items: [
+          { id: 'producten', label: voorraadActief ? 'Producten & voorraad' : 'Producten' },
+          { id: 'correcties', label: 'Correcties & turven' },
+          { id: 'maandafsluiting', label: 'Maandafsluiting & e-mail' },
+          { id: 'anytimers', label: 'Anytimers' },
+          { id: 'baktijden', label: 'Bak-tijden' }
+        ]
+      },
+      {
+        title: 'Rooster & agenda',
+        items: [
+          { id: 'huistaken', label: 'Rooster & taken' },
+          { id: 'ruilen', label: 'Ruilen (admin)' },
+          { id: 'activiteiten', label: 'Huisactiviteiten' }
+        ]
+      },
+      {
+        title: 'Systeem',
+        items: [
+          { id: 'meldingen', label: 'Meldingen' },
+          { id: 'instellingen', label: 'Instellingen' }
+        ]
+      }
     ];
+  }
+
+  function getFlatNavItems() {
+    var out = [];
+    getNavGroups().forEach(function (g) {
+      g.items.forEach(function (it) { out.push(it); });
+    });
+    return out;
   }
 
   function render() {
@@ -38,10 +66,20 @@
       return;
     }
 
-    var navHtml = getNavItems().map(function (item) {
-      return '<button type="button" class="macbook-nav-btn' + (activeSection === item.id ? ' is-active' : '') + '" data-mb-nav="' + item.id + '">' +
-        SD.utils.escapeHtml(item.label) +
-      '</button>';
+    var navHtml = getNavGroups().map(function (group) {
+      var itemsHtml = group.items.map(function (item) {
+        var isAct = activeSection === item.id;
+        return '<button type="button" class="macbook-nav-btn' + (isAct ? ' is-active' : '') + '" data-mb-nav="' + item.id + '"' +
+          (isAct ? ' aria-current="page"' : '') + '>' +
+          SD.utils.escapeHtml(item.label) +
+        '</button>';
+      }).join('');
+      return (
+        '<div class="macbook-nav-group">' +
+          '<div class="macbook-nav-group-title">' + SD.utils.escapeHtml(group.title) + '</div>' +
+          itemsHtml +
+        '</div>'
+      );
     }).join('');
 
     shell.innerHTML =
@@ -88,7 +126,7 @@
     }
 
     // Alle overige secties hergebruiken direct de uitgebreide admin-tabbladen
-    var titleItem = getNavItems().find(function (n) { return n.id === activeSection; });
+    var titleItem = getFlatNavItems().find(function (n) { return n.id === activeSection; });
     main.innerHTML =
       '<h2 class="task-title-lg" style="font-size:26px;margin-bottom:16px;">' + SD.utils.escapeHtml(titleItem ? titleItem.label : 'Beheer') + '</h2>' +
       '<div id="mb-admin-inline"></div>';
