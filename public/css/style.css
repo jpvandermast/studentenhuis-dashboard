@@ -2360,10 +2360,11 @@ body.device-macbook .macbook-shell {
 }
 
 .macbook-main {
-  padding: 24px 32px;
+  padding: 24px 24px;
   overflow-y: auto;
-  max-width: 1180px;
+  max-width: 1260px;
   width: 100%;
+  min-width: 0;
 }
 
 .macbook-stat-grid {
@@ -3973,14 +3974,14 @@ body.device-macbook .macbook-shell {
 .r02-admin-any-table {
   width: 100%;
   border-collapse: collapse;
-  table-layout: fixed;
+  table-layout: auto;
   font-size: 12px;
 }
 
 .r02-admin-any-table th,
 .r02-admin-any-table td {
   border: 1px solid var(--border-subtle);
-  padding: 5px 3px;
+  padding: 5px 4px;
   text-align: center;
   vertical-align: middle;
 }
@@ -3989,13 +3990,19 @@ body.device-macbook .macbook-shell {
   background: var(--bg-elevated);
   font-size: 12px;
   font-weight: 700;
-  padding: 7px 3px;
+  padding: 7px 4px;
   white-space: nowrap;
   color: var(--text-primary);
 }
 
 .r02-admin-any-table th:first-child {
-  width: 88px;
+  width: 86px;
+  min-width: 86px;
+}
+
+.r02-admin-any-table thead th:not(:first-child),
+.r02-admin-any-table tbody td {
+  min-width: 76px;
 }
 
 .r02-admin-any-table tbody th {
@@ -4012,19 +4019,6 @@ body.device-macbook .macbook-shell {
   text-align: left !important;
   padding: 7px 8px !important;
   color: var(--text-secondary) !important;
-}
-
-@media (max-width: 1120px) {
-  .r02-admin-any-table thead th:not(:first-child) {
-    height: 82px;
-    vertical-align: bottom;
-    padding: 6px 2px;
-  }
-  .r03-admin-col-label {
-    display: inline-block;
-    writing-mode: vertical-rl;
-    transform: rotate(180deg);
-  }
 }
 
 .r02-admin-any-self {
@@ -4061,7 +4055,7 @@ body.device-macbook .macbook-shell {
 
 @media (min-width: 1280px) {
   .r02-mini-step {
-    min-width: 34px;
+    min-width: 32px;
     min-height: 32px;
   }
 }
@@ -4071,7 +4065,7 @@ body.device-macbook .macbook-shell {
 }
 
 .r02-mini-num {
-  width: 52px;
+  width: 56px;
   height: 24px;
   padding: 0 2px;
   text-align: center;
