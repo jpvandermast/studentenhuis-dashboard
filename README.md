@@ -2,7 +2,7 @@
 
 Dashboard en huisapp voor studentenhuis Huize Simba: turven, huistaken, agenda en meldingen, met een mobiele weergave, een huis-iPad-weergave en een MacBook-beheerweergave.
 
-- **Status (10 december 2026 — r05 klaar op branch):** ronde 05 (meldingenlijst met belletje en ongelezen-indicator, agenda-koppeling met aan/uit-schakelaars voor Huis en Persoonlijk, push-bewaartijd per soort en H1-tests van de huistaakmeldingen) is gebouwd en getest op branch `r05-meldingenlijst-agenda-koppeling` (rapport: [`docs/r05-4-rapport.md`](docs/r05-4-rapport.md)); wacht op controle en migratie door Claude Code.
+- **Status (10 december 2026 — r05 live):** ronde 05 (meldingenlijst met belletje, agenda-schakelaars voor Huis en Persoonlijk, push-bewaartijd per soort, H1-tests) is gecontroleerd, `migration_r05.sql` is uitgevoerd en alles staat **live op `main`** (review: [`docs/r05-5-review.md`](docs/r05-5-review.md)). Nog te doen: [`docs/r05-7-handmatig.md`](docs/r05-7-handmatig.md) (testmelding bekijken, keuze over de te late GitHub-planning en de dinsdagtijd).
 - **Status (10 december 2026 — r04 live):** ronde 04 (verjaardagen, samen eten poll, woonkamer reserveren, boodschappenlijst + koppeling met Vandaag, Agenda, Meer, huis-iPad en MacBook-admin) is gecontroleerd, de migratie `migration_r04.sql` is uitgevoerd en alles staat **live op `main`** (review: [`docs/r04-5-review.md`](docs/r04-5-review.md)).
 - **Status (10 december 2026 — r03 live):** ronde 03 (fase 1: nieuwe indeling met Vandaag, Turven, Taken, Agenda, Meer; iPad 48 px + tandwiel; MacBook 4 groepen; anytimer-bord omgedraaid met volledige namen) is gecontroleerd, de eenmalige omwisseling van de anytimers is uitgevoerd en alles staat **live op `main`** (review: [`docs/r03-5-review.md`](docs/r03-5-review.md)). Volgende daarna: ronde 05 (meldingenlijst, agenda-schakelaars, meldingentests).
 - **Status (7 december 2026):** ronde 02 (fixes, voorraad aan/uit, agenda voor iedereen, e-mailveld, fiscus Lars, Anytimers met "Op mij"/"Van mij", Bak-tijden, ook op de iPad; fixronde 1 voor iPhone-pop-ups en scrollen) is gemerged en **live op `main`** (review: [`docs/r02-5-review.md`](docs/r02-5-review.md), handmatig: [`docs/r02-7-handmatig.md`](docs/r02-7-handmatig.md)). Nog te doen: fiscus-mailadres `MAIL_TO` controleren en de stand van het whiteboard invoeren. Livegang-stappen van ronde 01: zie hieronder.
@@ -22,7 +22,7 @@ Regels voor AI's: [`AGENTS.md`](AGENTS.md).
 | r02 | Schermranden iPhone, biertje-icoon, productwissel-bug, voorraad aan/uit, agenda voor iedereen, e-mailveld, fiscus Lars, Anytimers, Bak-tijden (telefoon, iPad, admin) | live op `main` (7 dec 2026); review in `docs/r02-5-review.md` |
 | r03 | Fase 1: nieuwe indeling (Vandaag, Turven, Taken, Agenda, Meer; iPad 48 px + tandwiel; MacBook 4 groepen) en anytimer-bord omgedraaid + eenmalige migratie | live op `main` (10 dec 2026); review in `docs/r03-5-review.md` |
 | r04 | Verjaardagen, samen eten (poll), woonkamer reserveren, boodschappenlijst | live op `main` (10 dec 2026); review in `docs/r04-5-review.md` |
-| r05 | Meldingenlijst, agenda-schakelaars, meldingen testen en bewaartijd (G1–G3, H1, H4 uit r03) | klaar op branch `r05-meldingenlijst-agenda-koppeling`; wacht op controle (`H2`/`H3`) en migratie door Claude Code |
+| r05 | Meldingenlijst, agenda-schakelaars, meldingen testen en bewaartijd (G1–G3, H1, H4 uit r03) | live op `main` (10 dec 2026); review in `docs/r05-5-review.md` |
 
 Rondebestanden staan in [`docs/`](docs/).
 
