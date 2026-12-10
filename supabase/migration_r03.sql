@@ -93,6 +93,8 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.sd_r03_swap_anytimers_once() FROM PUBLIC;
+-- Supabase geeft anon/authenticated apart EXECUTE op nieuwe functies; die ook intrekken
+REVOKE EXECUTE ON FUNCTION public.sd_r03_swap_anytimers_once() FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.sd_r03_swap_anytimers_once() TO service_role;
 
 SELECT public.sd_r03_swap_anytimers_once();
