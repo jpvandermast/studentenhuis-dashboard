@@ -1,5 +1,6 @@
 const nodemailer = require('nodemailer');
 const { configureWebPush, supabaseFetch } = require('./_push-helper');
+const r05Logica = require('../public/js/r05-logica');
 
 function escapeHtml(str) {
   return String(str == null ? '' : str)
@@ -125,8 +126,20 @@ async function sendAgendaNotification({
     return { status: 'skipped_inactive', kanaal: 'none' };
   }
 
+  const pushOptions = r05Logica.getPushOptionsForSoort(soort);
+
   if (dryRun) {
-    return { status: 'dry_run', huisgenootId, naam: hg.naam, soort, dedupKey, titel, bericht };
+    return {
+      status: 'dry_run',
+      huisgenootId,
+      naam: hg.naam,
+      soort,
+      dedupKey,
+      titel,
+      bericht,
+      ttl: pushOptions.TTL,
+      urgency: pushOptions.urgency
+    };
   }
 
   // 1. Probeer push-abonnementen
@@ -149,7 +162,8 @@ async function sendAgendaNotification({
         try {
           await webpush.sendNotification(
             { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-            payload
+            payload,
+            pushOptions
           );
           sentCount++;
         } catch (err) {

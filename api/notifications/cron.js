@@ -69,7 +69,11 @@ module.exports = async function handler(req, res) {
     const statusMap = {};
     (statussen || []).forEach((s) => { statusMap[s.huisgenoot_id] = s; });
     const nameMap = {};
-    (huisgenoten || []).forEach((h) => { nameMap[h.id] = h.naam; });
+    const activeSet = new Set();
+    (huisgenoten || []).forEach((h) => {
+      nameMap[h.id] = h.naam;
+      activeSet.add(h.id);
+    });
 
     const dispatched = [];
 
@@ -77,6 +81,7 @@ module.exports = async function handler(req, res) {
     if (nowParts.weekday === 1 && isAtOrAfter(nowParts, cfg.maandag_uur, 9)) {
       for (const a of weekData.assignments) {
         if (a.taak.is_vrij) continue;
+        if (!activeSet.has(a.huisgenoot_id)) continue;
         const r = await sendPushToHousemate({
           huisgenootId: a.huisgenoot_id,
           soort: 'maandag',
@@ -95,6 +100,7 @@ module.exports = async function handler(req, res) {
     if (nowParts.weekday === 2 && isAtOrAfter(nowParts, cfg.dinsdag_uur, 12)) {
       for (const a of weekData.assignments) {
         if (a.taak.is_vrij) continue;
+        if (!activeSet.has(a.huisgenoot_id)) continue;
         const st = statusMap[a.huisgenoot_id];
         if (st && ['gedaan', 'vrijgesteld', 'gedaan_door_ander'].includes(st.status)) {
           continue;
@@ -114,7 +120,7 @@ module.exports = async function handler(req, res) {
     }
 
     // 3. Vrijdag (weekday === 5): alleen de persoon met vuilnis
-    if (nowParts.weekday === 5 && isAtOrAfter(nowParts, cfg.vrijdag_uur, 9) && weekData.vuilnisId) {
+    if (nowParts.weekday === 5 && isAtOrAfter(nowParts, cfg.vrijdag_uur, 9) && weekData.vuilnisId && activeSet.has(weekData.vuilnisId)) {
       const st = statusMap[weekData.vuilnisId];
       if (!st || st.status !== 'vrijgesteld') {
         const r = await sendPushToHousemate({
