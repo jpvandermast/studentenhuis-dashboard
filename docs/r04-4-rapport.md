@@ -1,11 +1,12 @@
 # Rapport ronde 04: verjaardagen, samen eten, woonkamer en boodschappen
 
-**Branch:** r04-verjaardagen-eten-woonkamer-boodschappen (gepusht, niet gemerged) · **Laatste commit:** wordt bijgewerkt · **Status:** bezig (stap 2 klaar)
+**Branch:** r04-verjaardagen-eten-woonkamer-boodschappen (gepusht, niet gemerged) · **Laatste commit:** wordt bijgewerkt · **Status:** bezig (stap 3 klaar)
 
 ## Voortgangslogboek
 - [x] Stap 0: Branch `r04-verjaardagen-eten-woonkamer-boodschappen`, `docs/r04-3-plan.md` en start van rapport aangemaakt (commit `80c1822`)
 - [x] Stap 1: Database-migratie `supabase/migration_r04.sql` en SQL-tests (`tests/r04-sql-migratie.test.js`) (commit `d9f9269`)
-- [x] Stap 2: Pure logica (`public/js/r04-logica.js`), Vandaag-logica & meldingen + tests (`tests/r04-logica.test.js`, `tests/r04-meldingen.test.js`)
+- [x] Stap 2: Pure logica (`public/js/r04-logica.js`), Vandaag-logica & meldingen + tests (`tests/r04-logica.test.js`, `tests/r04-meldingen.test.js`) (commit `e8d91bb`)
+- [x] Stap 3: API-laag (`public/js/api.js`) en r04 UI-module (`public/js/r04-ui.js`, `index.html`, `sw.js`)
 - [ ] Stap 2: Pure logica (`public/js/r04-logica.js`), Vandaag-logica & meldingen + tests
 - [ ] Stap 3: API-laag & r04 UI-module (`public/js/r04-ui.js`)
 - [ ] Stap 4: Inhaken in Vandaag, Agenda, Meer, iPad, MacBook Admin & CSS
@@ -31,6 +32,9 @@
 - `api/_notify-channel.js` — ondersteunt `eetpoll_id` bij agendameldingslogs
 - `api/notifications/cron.js` — dagelijkse 10:00-verjaardagsmelding (C4, C5, H5) met dedup en `dry_run`
 - `api/notifications/event.js` — `eetpoll_nieuw`-melding bij nieuwe eetpoll (D3, H5)
+- `public/js/api.js` — Realtime-subscriptions en 15 RPC-aanroepen voor r04
+- `public/js/r04-ui.js` — pop-ups (verjaardag & eetpoll), formulieren, agenda-kaarten, mobiele boodschappenlijst en iPad-boodschappenmodal
+- `public/index.html` & `public/sw.js` — scripts opgenomen en service worker cache bijgewerkt (`huize-simba-v8`)
 - `tests/r04-sql-migratie.test.js` — controle op `sd_`-prefix, RLS, `SECURITY DEFINER` + `search_path` en expliciete `REVOKE`/`GRANT`-rechten
 - `tests/r04-logica.test.js` — unit-tests voor verjaardagen, eetpolls, woonkamer en boodschappen
 - `tests/r04-meldingen.test.js` — unit-tests voor verjaardagscron en `eetpoll_nieuw` (`dry_run`)

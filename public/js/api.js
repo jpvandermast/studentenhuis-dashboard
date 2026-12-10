@@ -103,6 +103,10 @@
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_anytimer_correcties' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_bak_soorten' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_bak_tijden' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_eetpolls' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_eetpoll_antwoorden' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_woonkamer_reserveringen' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_boodschappen' }, onChange)
         .subscribe();
     } catch (e) {
       // Realtime is optioneel; periodieke verversing vangt updates op
@@ -952,6 +956,136 @@
       .then(unwrap);
   }
 
+  // --- Ronde 04: Verjaardagen, Samen eten, Woonkamer, Boodschappen ---
+
+  function fetchR04State() {
+    return getClient().rpc('sd_get_r04_state').then(unwrap);
+  }
+
+  function setMijnVerjaardag(dag, maand) {
+    return getClient()
+      .rpc('sd_set_mijn_verjaardag', { p_dag: dag, p_maand: maand })
+      .then(unwrap);
+  }
+
+  function adminSetVerjaardag(huisgenootId, dag, maand) {
+    return getClient()
+      .rpc('sd_admin_set_verjaardag', {
+        p_huisgenoot_id: huisgenootId,
+        p_dag: dag != null ? dag : null,
+        p_maand: maand != null ? maand : null
+      })
+      .then(unwrap);
+  }
+
+  function saveEetpoll(payload) {
+    return getClient()
+      .rpc('sd_save_eetpoll', {
+        p_id: payload.id || null,
+        p_datum: payload.datum,
+        p_wat: payload.wat || null
+      })
+      .then(unwrap);
+  }
+
+  function ipadCreateEetpoll(makerId, datum, wat) {
+    return getClient()
+      .rpc('sd_ipad_create_eetpoll', {
+        p_maker_id: makerId,
+        p_datum: datum,
+        p_wat: wat || null
+      })
+      .then(unwrap);
+  }
+
+  function respondEetpoll(pollId, status) {
+    return getClient()
+      .rpc('sd_respond_eetpoll', { p_poll_id: pollId, p_status: status })
+      .then(unwrap);
+  }
+
+  function deleteEetpoll(pollId) {
+    return getClient()
+      .rpc('sd_delete_eetpoll', { p_poll_id: pollId })
+      .then(unwrap);
+  }
+
+  function saveWoonkamerReservering(payload) {
+    return getClient()
+      .rpc('sd_save_woonkamer_reservering', {
+        p_id: payload.id || null,
+        p_datum: payload.datum,
+        p_start_tijd: payload.start_tijd,
+        p_eind_tijd: payload.eind_tijd,
+        p_omschrijving: payload.omschrijving,
+        p_eind_volgende_dag: typeof payload.eind_volgende_dag === 'boolean' ? payload.eind_volgende_dag : null
+      })
+      .then(unwrap);
+  }
+
+  function ipadCreateWoonkamerReservering(makerId, payload) {
+    return getClient()
+      .rpc('sd_ipad_create_woonkamer_reservering', {
+        p_maker_id: makerId,
+        p_datum: payload.datum,
+        p_start_tijd: payload.start_tijd,
+        p_eind_tijd: payload.eind_tijd,
+        p_omschrijving: payload.omschrijving,
+        p_eind_volgende_dag: typeof payload.eind_volgende_dag === 'boolean' ? payload.eind_volgende_dag : null
+      })
+      .then(unwrap);
+  }
+
+  function deleteWoonkamerReservering(id) {
+    return getClient()
+      .rpc('sd_delete_woonkamer_reservering', { p_id: id })
+      .then(unwrap);
+  }
+
+  function addBoodschap(product, aantal) {
+    return getClient()
+      .rpc('sd_add_boodschap', {
+        p_product: product,
+        p_aantal: aantal != null ? aantal : null
+      })
+      .then(unwrap);
+  }
+
+  function ipadAddBoodschap(makerId, product, aantal) {
+    return getClient()
+      .rpc('sd_ipad_add_boodschap', {
+        p_maker_id: makerId,
+        p_product: product,
+        p_aantal: aantal != null ? aantal : null
+      })
+      .then(unwrap);
+  }
+
+  function updateBoodschap(id, product, aantal) {
+    return getClient()
+      .rpc('sd_update_boodschap', {
+        p_id: id,
+        p_product: product,
+        p_aantal: aantal != null ? aantal : null
+      })
+      .then(unwrap);
+  }
+
+  function toggleBoodschapGekocht(id, gekocht) {
+    return getClient()
+      .rpc('sd_toggle_boodschap_gekocht', {
+        p_id: id,
+        p_gekocht: !!gekocht
+      })
+      .then(unwrap);
+  }
+
+  function deleteBoodschap(id) {
+    return getClient()
+      .rpc('sd_delete_boodschap', { p_id: id })
+      .then(unwrap);
+  }
+
   SD.api = {
     getClient: getClient,
     fetchDashboardState: fetchDashboardState,
@@ -1040,7 +1174,22 @@
     ipadBakUndoTijd: ipadBakUndoTijd,
     adminAddBakSoort: adminAddBakSoort,
     adminSetBakSoortActief: adminSetBakSoortActief,
-    adminReorderBakSoorten: adminReorderBakSoorten
+    adminReorderBakSoorten: adminReorderBakSoorten,
+    fetchR04State: fetchR04State,
+    setMijnVerjaardag: setMijnVerjaardag,
+    adminSetVerjaardag: adminSetVerjaardag,
+    saveEetpoll: saveEetpoll,
+    ipadCreateEetpoll: ipadCreateEetpoll,
+    respondEetpoll: respondEetpoll,
+    deleteEetpoll: deleteEetpoll,
+    saveWoonkamerReservering: saveWoonkamerReservering,
+    ipadCreateWoonkamerReservering: ipadCreateWoonkamerReservering,
+    deleteWoonkamerReservering: deleteWoonkamerReservering,
+    addBoodschap: addBoodschap,
+    ipadAddBoodschap: ipadAddBoodschap,
+    updateBoodschap: updateBoodschap,
+    toggleBoodschapGekocht: toggleBoodschapGekocht,
+    deleteBoodschap: deleteBoodschap
   };
 
   global.SD = SD;
