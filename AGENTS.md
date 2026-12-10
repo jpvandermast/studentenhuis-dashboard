@@ -4,6 +4,7 @@ Gelezen door Antigravity (Gemini) en Claude Code. Werkwijze: Claude chat schrijf
 
 ## Project
 - Dashboard en huisapp voor studentenhuis Huize Simba (turven, huistaken, agenda, meldingen; mobiel, huis-iPad en MacBook-admin).
+- Indeling (r03 Fase 1): Mobiel heeft 5 hoofdtabs (**Vandaag | Turven | Taken | Agenda | Meer**, max. 3 segmenten per onderdeel); Huis-iPad heeft **Turven | Huistaken | Agenda** + tandwiel rechts (`Instellingen`) zonder Vandaag; MacBook-admin heeft 4 zijbalkgroepen (*Algemeen*, *Turven & huis*, *Rooster & agenda*, *Systeem*).
 - Stack: statische HTML/CSS/JS in `public/` (geen build-stap), serverfuncties in `api/` (Node, CommonJS) · Hosting: Vercel · Database: Supabase (gedeeld).
 - Taal: alles in het Nederlands (interface, teksten, commits, documenten).
 - Josse is geen programmeur: leg keuzes kort uit in gewone taal.
@@ -34,5 +35,5 @@ Gelezen door Antigravity (Gemini) en Claude Code. Werkwijze: Claude chat schrijf
 
 ## Vaste afspraken
 - Admin-inlogadres: `huizesimba1@gmail.com`. Mailafzender: de waarde van `GMAIL_USER` (nu `huizesimba2@gmail.com`).
-- Vercel Cron (maandafsluiting) en meldingen aan huisgenoten staan uit tot livegang; zet ze niet zelf aan. Productie niet opnieuw bouwen zonder akkoord van Josse.
-- Geen echte meldingen of mails naar huisgenoten tijdens het testen.
+- Meldingen aan huisgenoten staan op productie **aan** (dagelijkse en wekelijkse planning via `.github/workflows/huistaken-meldingen.yml` naar `/api/notifications/cron`). Raak de live planning niet aan. Vercel Cron voor de maandafsluiting staat nog uit tot livegang van de financiële afronding; zet die niet zelf aan. Productie niet opnieuw bouwen zonder akkoord van Josse.
+- Geen echte meldingen of mails naar huisgenoten tijdens het testen: test meldinglogica uitsluitend met `dry_run` en gesimuleerde datums.

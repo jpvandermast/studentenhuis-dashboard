@@ -463,29 +463,32 @@
       return '<div class="loading-box">Geen huisgenoten gevonden.</div>';
     }
 
+    var hgNameMap = {};
+    matrix.huisgenoten.forEach(function (h) { hgNameMap[h.id] = h.naam; });
+
     var headersHtml = matrix.huisgenoten.map(function (h) {
-      var shortName = String(h.naam || '').slice(0, 3);
-      return '<th title="' + SD.utils.escapeHtml(h.naam) + '">' + SD.utils.escapeHtml(shortName) + '</th>';
+      return '<th scope="col" class="r03-wb-col-th" title="' + SD.utils.escapeHtml(h.naam) + '"><span class="r03-wb-col-label">' + SD.utils.escapeHtml(h.naam) + '</span></th>';
     }).join('');
 
     var rowsHtml = matrix.rows.map(function (r) {
-      var shortRow = String(r.houder.naam || '').slice(0, 3);
       var cells = r.cells.map(function (c) {
         if (c.isSelf) return '<td class="r02-wb-self"></td>';
-        return '<td class="tabular' + (c.aantal > 0 ? ' has-val' : '') + '">' + (c.aantal > 0 ? c.aantal : '·') + '</td>';
+        var hNaam = hgNameMap[c.houder_id] || '';
+        var info = hNaam + ' heeft ' + c.aantal + ' op ' + r.op.naam;
+        return '<td class="tabular' + (c.aantal > 0 ? ' has-val' : '') + '" title="' + SD.utils.escapeHtml(info) + '" aria-label="' + SD.utils.escapeHtml(info) + '">' + (c.aantal > 0 ? c.aantal : '·') + '</td>';
       }).join('');
-      return '<tr><th scope="row" title="' + SD.utils.escapeHtml(r.houder.naam) + '">' + SD.utils.escapeHtml(shortRow) + '</th>' + cells + '</tr>';
+      return '<tr><th scope="row" title="' + SD.utils.escapeHtml(r.op.naam) + '">' + SD.utils.escapeHtml(r.op.naam) + '</th>' + cells + '</tr>';
     }).join('');
 
     return (
       '<section class="section-card r02-wb-card">' +
-        '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
+        '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;">' +
           '<h2 class="section-card-title" style="margin:0;">Huisoverzicht (whiteboard)</h2>' +
-          '<span style="font-size:12px;color:var(--text-muted);">Rij = houder &middot; Kolom = op wie</span>' +
+          '<span style="font-size:12px;color:var(--text-muted);">Kolom = wie heeft &middot; Rij = op wie</span>' +
         '</div>' +
         '<div class="r02-wb-wrap">' +
           '<table class="r02-wb-table">' +
-            '<thead><tr><th>Van \\ Op</th>' + headersHtml + '</tr></thead>' +
+            '<thead><tr><th class="r03-wb-corner" scope="col"><span class="r03-corner-col">Van &rarr;</span><span class="r03-corner-row">Op &darr;</span></th>' + headersHtml + '</tr></thead>' +
             '<tbody>' + rowsHtml + '</tbody>' +
           '</table>' +
         '</div>' +

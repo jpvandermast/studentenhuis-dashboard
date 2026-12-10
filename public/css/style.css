@@ -1531,8 +1531,16 @@ textarea:focus-visible {
   margin-bottom: 14px;
 }
 
+.segmented-bar.segmented-cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.segmented-bar.segmented-cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .segmented-btn {
-  min-height: 40px;
+  min-height: 44px;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -1540,6 +1548,12 @@ textarea:focus-visible {
   font-size: 14px;
   font-weight: 700;
   padding: 8px 10px;
+  touch-action: manipulation;
+  transition: transform 90ms ease-out, background-color 120ms ease-out;
+}
+
+.segmented-btn:active {
+  transform: scale(0.98);
 }
 
 .segmented-btn.is-active {
@@ -1990,21 +2004,34 @@ body.device-ipad .ipad-topbar {
 .ipad-nav {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
 }
 
 .ipad-nav-btn {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  min-height: 40px;
-  padding: 8px 14px;
+  min-height: 48px;
+  padding: 10px 18px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
+}
+
+.ipad-nav-gear {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 10px;
+  justify-content: center;
+  margin-left: 6px;
+}
+
+body.device-ipad .segmented-btn {
+  min-height: 48px;
+  font-size: 15px;
 }
 
 .ipad-nav-btn:hover {
@@ -2289,6 +2316,22 @@ body.device-macbook .macbook-shell {
   color: var(--text-secondary);
 }
 
+.macbook-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 10px;
+}
+
+.macbook-nav-group-title {
+  padding: 6px 12px 3px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
 .macbook-nav-btn {
   display: flex;
   align-items: center;
@@ -2317,10 +2360,11 @@ body.device-macbook .macbook-shell {
 }
 
 .macbook-main {
-  padding: 24px 32px;
+  padding: 24px 24px;
   overflow-y: auto;
-  max-width: 1180px;
+  max-width: 1260px;
   width: 100%;
+  min-width: 0;
 }
 
 .macbook-stat-grid {
@@ -3606,10 +3650,10 @@ body.device-macbook .macbook-shell {
   margin-bottom: 10px;
 }
 
-/* iPad Anytimers (L3): links whiteboard, rechts Mijn anytimers; staand onder elkaar */
+/* iPad Anytimers (A1–A3): links whiteboard met volledige namen, rechts Mijn anytimers; staand onder elkaar */
 .r02-ipad-any-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-columns: minmax(520px, 1.38fr) minmax(300px, 0.95fr);
   gap: 16px;
   align-items: start;
 }
@@ -3639,7 +3683,7 @@ body.device-macbook .macbook-shell {
 .r02-wb-table th,
 .r02-wb-table td {
   border: 1px solid var(--border-subtle);
-  padding: 7px 2px;
+  padding: 4px 2px;
   text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3648,19 +3692,68 @@ body.device-macbook .macbook-shell {
 
 .r02-wb-table thead th {
   background: var(--bg-elevated);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 .r02-wb-table th:first-child {
-  width: 54px;
+  width: 86px;
   text-align: left;
-  padding-left: 6px;
+  padding: 6px;
   font-size: 12px;
   font-weight: 700;
   background: var(--bg-elevated);
   color: var(--text-primary);
+  white-space: nowrap;
+  overflow: visible;
+}
+
+.r03-wb-corner {
+  vertical-align: bottom;
+}
+
+.r03-corner-col {
+  display: block;
+  text-align: right;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text-secondary);
+}
+
+.r03-corner-row {
+  display: block;
+  text-align: left;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text-secondary);
+}
+
+.r03-wb-col-th {
+  vertical-align: bottom;
+  padding: 6px 2px !important;
+  height: 84px;
+  overflow: visible !important;
+  white-space: nowrap;
+}
+
+.r03-wb-col-label {
+  display: inline-block;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.r02-wb-table tbody td {
+  height: 34px;
+  font-size: 13px;
+  padding: 4px 2px;
 }
 
 .r02-wb-table td.has-val {
@@ -3881,6 +3974,7 @@ body.device-macbook .macbook-shell {
 .r02-admin-any-table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: auto;
   font-size: 12px;
 }
 
@@ -3894,8 +3988,21 @@ body.device-macbook .macbook-shell {
 
 .r02-admin-any-table thead th {
   background: var(--bg-elevated);
+  font-size: 12px;
   font-weight: 700;
-  color: var(--text-secondary);
+  padding: 7px 4px;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.r02-admin-any-table th:first-child {
+  width: 86px;
+  min-width: 86px;
+}
+
+.r02-admin-any-table thead th:not(:first-child),
+.r02-admin-any-table tbody td {
+  min-width: 76px;
 }
 
 .r02-admin-any-table tbody th {
@@ -3907,28 +4014,50 @@ body.device-macbook .macbook-shell {
   white-space: nowrap;
 }
 
+.r03-admin-corner {
+  font-size: 11px !important;
+  text-align: left !important;
+  padding: 7px 8px !important;
+  color: var(--text-secondary) !important;
+}
+
 .r02-admin-any-self {
   background: var(--bg-panel);
   opacity: 0.65;
 }
 
 .r02-admin-any-ctrl {
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
+}
+
+.r03-admin-step-pair {
+  display: flex;
+  gap: 4px;
+  justify-content: center;
 }
 
 .r02-mini-step {
-  width: 22px;
-  height: 26px;
+  min-width: 30px;
+  min-height: 30px;
   padding: 0;
   border-radius: 5px;
   border: 1px solid var(--border-strong);
   background: var(--bg-elevated);
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1;
+  touch-action: manipulation;
+}
+
+@media (min-width: 1280px) {
+  .r02-mini-step {
+    min-width: 32px;
+    min-height: 32px;
+  }
 }
 
 .r02-mini-step:hover {
@@ -3936,8 +4065,8 @@ body.device-macbook .macbook-shell {
 }
 
 .r02-mini-num {
-  width: 34px;
-  height: 26px;
+  width: 56px;
+  height: 24px;
   padding: 0 2px;
   text-align: center;
   border-radius: 5px;
@@ -3946,6 +4075,13 @@ body.device-macbook .macbook-shell {
   color: var(--text-primary);
   font-size: 12px;
   font-weight: 700;
+  -moz-appearance: textfield;
+}
+
+.r02-mini-num::-webkit-outer-spin-button,
+.r02-mini-num::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 html[data-theme="light"] .btn-danger {
@@ -3973,4 +4109,317 @@ html:has(body.device-mobiel) {
 
 body.device-mobiel.sd-modal-open {
   overflow: hidden;
+}
+
+/* ============================================================================
+   Ronde 03 — Vandaag-startscherm (B2) & navigatie-feedback (B9)
+   ============================================================================ */
+.phone-nav-btn,
+.ipad-nav-btn,
+.macbook-nav-btn,
+.btn {
+  touch-action: manipulation;
+}
+
+.phone-nav-btn:focus-visible,
+.segmented-btn:focus-visible,
+.ipad-nav-btn:focus-visible,
+.macbook-nav-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.vandaag-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vandaag-card {
+  margin-bottom: 0;
+  padding: 14px 16px;
+}
+
+.vandaag-actions-card {
+  border-color: rgba(217, 107, 39, 0.45);
+}
+
+.vandaag-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.vandaag-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.vandaag-title-cap {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  text-transform: capitalize;
+  color: var(--text-primary);
+}
+
+.vandaag-sub {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.vandaag-turf-stand {
+  text-align: right;
+  line-height: 1.15;
+}
+
+.vandaag-turf-stand strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.vandaag-turf-stand span {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.vandaag-turf-btn {
+  min-height: 48px;
+  font-size: 16px;
+}
+
+.vandaag-undo-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.vandaag-link-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 6px 0 0 0;
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.vandaag-actions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vandaag-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.vandaag-action-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.vandaag-action-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+
+.vandaag-action-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vandaag-action-meta {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.vandaag-action-btns {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vandaag-action-btns .btn {
+  min-height: 38px;
+}
+
+.vandaag-action-extra {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.vandaag-note {
+  margin-bottom: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.vandaag-agenda-title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+
+/* --- Ronde 03 — Meer-scherm (B6) --- */
+.meer-page-title {
+  margin: 0 0 4px 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.meer-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.meer-group-title {
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.meer-card {
+  padding: 0;
+  margin-bottom: 0;
+  overflow: hidden;
+}
+
+.meer-row-btn,
+.meer-row-toggle,
+.meer-row-static,
+.meer-row-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 16px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.meer-card > :last-child,
+.meer-card > .meer-accordion:last-child > .meer-row-summary {
+  border-bottom: none;
+}
+
+.meer-accordion[open] > .meer-row-summary {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.meer-row-static {
+  cursor: default;
+}
+
+.meer-row-btn strong,
+.meer-row-toggle strong,
+.meer-row-static strong,
+.meer-row-summary strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.meer-row-btn span:not(.meer-row-chevron),
+.meer-row-toggle span,
+.meer-row-static span:not(.tag),
+.meer-row-summary span:not(.meer-row-chevron) {
+  display: block;
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.meer-row-summary {
+  list-style: none;
+}
+
+.meer-row-summary::-webkit-details-marker {
+  display: none;
+}
+
+.meer-row-chevron {
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  transition: transform 150ms ease;
+}
+
+.meer-accordion[open] > .meer-row-summary .meer-row-chevron {
+  transform: rotate(90deg);
+}
+
+.meer-accordion-body {
+  padding: 12px 16px 16px 16px;
+  background-color: var(--bg-panel);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.meer-card > .meer-accordion:last-child .meer-accordion-body {
+  border-bottom: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .segmented-btn,
+  .btn,
+  .meer-row-chevron {
+    transition: none;
+  }
 }

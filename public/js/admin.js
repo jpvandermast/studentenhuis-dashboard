@@ -1863,7 +1863,7 @@
       : { huisgenoten: allHgs, rows: [] };
 
     var headerCols = matrix.huisgenoten.map(function (h) {
-      return '<th title="' + SD.utils.escapeHtml(h.naam) + '">' + SD.utils.escapeHtml(String(h.naam || '').slice(0, 4)) + '</th>';
+      return '<th scope="col" title="' + SD.utils.escapeHtml(h.naam) + '"><span class="r03-admin-col-label">' + SD.utils.escapeHtml(h.naam) + '</span></th>';
     }).join('');
 
     var rowsHtml = matrix.rows.map(function (r) {
@@ -1871,17 +1871,22 @@
         if (c.isSelf) {
           return '<td class="r02-admin-any-self"></td>';
         }
+        var houderNaam = hgMap[c.houder_id] ? hgMap[c.houder_id].naam : '?';
+        var opNaam = r.op ? r.op.naam : '?';
+        var pairLabel = houderNaam + ' op ' + opNaam;
         return (
           '<td class="r02-admin-any-cell">' +
             '<div class="r02-admin-any-ctrl">' +
-              '<button type="button" class="r02-mini-step" data-any-step="-1" data-houder="' + SD.utils.escapeHtml(r.houder.id) + '" data-op="' + SD.utils.escapeHtml(c.op_id) + '" data-cur="' + c.aantal + '" aria-label="Minder">−</button>' +
-              '<input type="number" class="r02-mini-num tabular" min="0" max="200" value="' + c.aantal + '" data-any-input="1" data-houder="' + SD.utils.escapeHtml(r.houder.id) + '" data-op="' + SD.utils.escapeHtml(c.op_id) + '" data-cur="' + c.aantal + '">' +
-              '<button type="button" class="r02-mini-step" data-any-step="1" data-houder="' + SD.utils.escapeHtml(r.houder.id) + '" data-op="' + SD.utils.escapeHtml(c.op_id) + '" data-cur="' + c.aantal + '" aria-label="Meer">+</button>' +
+              '<input type="number" class="r02-mini-num tabular" min="0" max="200" value="' + c.aantal + '" data-any-input="1" data-houder="' + SD.utils.escapeHtml(c.houder_id) + '" data-op="' + SD.utils.escapeHtml(r.op.id) + '" data-cur="' + c.aantal + '" aria-label="' + SD.utils.escapeHtml(pairLabel) + '">' +
+              '<div class="r03-admin-step-pair">' +
+                '<button type="button" class="r02-mini-step" data-any-step="-1" data-houder="' + SD.utils.escapeHtml(c.houder_id) + '" data-op="' + SD.utils.escapeHtml(r.op.id) + '" data-cur="' + c.aantal + '" aria-label="Minder (' + SD.utils.escapeHtml(pairLabel) + ')">−</button>' +
+                '<button type="button" class="r02-mini-step" data-any-step="1" data-houder="' + SD.utils.escapeHtml(c.houder_id) + '" data-op="' + SD.utils.escapeHtml(r.op.id) + '" data-cur="' + c.aantal + '" aria-label="Meer (' + SD.utils.escapeHtml(pairLabel) + ')">+</button>' +
+              '</div>' +
             '</div>' +
           '</td>'
         );
       }).join('');
-      return '<tr><th scope="row">' + SD.utils.escapeHtml(r.houder.naam) + '</th>' + cellsHtml + '</tr>';
+      return '<tr><th scope="row">' + SD.utils.escapeHtml(r.op.naam) + '</th>' + cellsHtml + '</tr>';
     }).join('');
 
     var correcties = (st.correcties || []);
@@ -1893,10 +1898,11 @@
           '<div class="admin-item-main">' +
             '<div>' +
               '<div class="admin-item-title">' +
-                SD.utils.escapeHtml(hNaam) + ' &rarr; ' + SD.utils.escapeHtml(oNaam) + ': ' +
-                '<span class="tabular">' + c.oud_aantal + ' &rarr; ' + c.nieuw_aantal + '</span>' +
+                SD.utils.escapeHtml(hNaam) + ' heeft nu <strong class="tabular">' + c.nieuw_aantal + '</strong> ' +
+                (c.nieuw_aantal === 1 ? 'anytimer' : 'anytimers') + ' op ' + SD.utils.escapeHtml(oNaam) +
               '</div>' +
               '<div class="admin-item-meta">' +
+                'was ' + c.oud_aantal + ' · ' +
                 SD.utils.escapeHtml(SD.utils.formatDutchDateTime(c.aangepast_op)) +
                 ' · door ' + SD.utils.escapeHtml(c.aangepast_door_email || 'admin') +
                 (c.notitie ? ' · ' + SD.utils.escapeHtml(c.notitie) : '') +
@@ -1910,14 +1916,14 @@
     var bodyHtml =
       '<div class="admin-card">' +
         '<h3 class="admin-section-title">Whiteboard-stand &amp; aantallen aanpassen</h3>' +
-        '<p class="form-help" style="margin:0 0 12px 0;">Rij = houder, kolom = op wie. Pas met + / − of een getal het aantal beschikbare anytimers aan. Elke aanpassing wordt vastgelegd en is binnen enkele seconden zichtbaar bij de houder.</p>' +
+        '<p class="form-help" style="margin:0 0 12px 0;">Kolom = houder (wie heeft de anytimer), rij = op wie. Pas met + / − of een getal het aantal beschikbare anytimers aan. Elke aanpassing wordt direct zichtbaar bij &ldquo;Van mij&rdquo; van de houder en &ldquo;Op mij&rdquo; van degene op wie hij staat.</p>' +
         '<div class="form-field" style="max-width:380px;margin-bottom:12px;">' +
           '<label class="form-label" for="admin-any-note">Reden / notitie bij aanpassing (optioneel)</label>' +
           '<input class="form-input" id="admin-any-note" type="text" maxlength="60" placeholder="Bijv. Whiteboard overgenomen">' +
         '</div>' +
         '<div class="r02-admin-matrix-scroll">' +
           '<table class="r02-admin-any-table">' +
-            '<thead><tr><th>Houder \\ Op</th>' + headerCols + '</tr></thead>' +
+            '<thead><tr><th class="r03-admin-corner" scope="col">Op &darr; \\ Van &rarr;</th>' + headerCols + '</tr></thead>' +
             '<tbody>' + rowsHtml + '</tbody>' +
           '</table>' +
         '</div>' +

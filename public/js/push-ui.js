@@ -68,7 +68,7 @@
             '<li>Tik onderaan op het <strong>Deel-icoon</strong> (vierkantje met pijl omhoog).</li>' +
             '<li>Kies <strong>Zet op beginscherm</strong> en tik op <strong>Voeg toe</strong>.</li>' +
             '<li>Sluit Safari en open <strong>Huize Simba</strong> vanaf je beginscherm.</li>' +
-            '<li>Ga naar <strong>Instellingen</strong> en tik op <strong>Meldingen aanzetten</strong>.</li>' +
+            '<li>Ga naar <strong>Meer</strong> en tik onder <strong>Pushmeldingen</strong> op <strong>Meldingen aanzetten</strong>.</li>' +
           '</ol>' +
         '</div>' +
         '<div class="admin-card" style="margin-bottom:0;">' +

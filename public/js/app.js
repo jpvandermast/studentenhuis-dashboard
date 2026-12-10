@@ -16,6 +16,7 @@
   var lastRenderedMonthKey = null;
   var TURF_SUBTAB_KEY = 'sd_turf_subtab_v1';
   var phoneTurfSubtab = 'turven';
+  var phoneTakenSubtab = 'mijn';
 
   function loadPhoneTurfSubtab() {
     try {
@@ -251,23 +252,34 @@
       SD.voorraad.renderWidget(state);
     }
 
-    // Mobiele makkelijke turfpagina bijwerken als die actief is
-    if (SD.settings && SD.settings.getDeviceMode() === 'mobiel' && currentPhoneView === 'turven') {
+    // Mobiele Vandaag- of makkelijke turfpagina bijwerken als die actief is
+    if (SD.settings && SD.settings.getDeviceMode() === 'mobiel') {
       var phoneRoot = document.getElementById('phone-huistaken-root');
-      if (phoneRoot) renderMobileTurfView(phoneRoot, state);
+      if (phoneRoot && currentPhoneView === 'vandaag' && SD.vandaag && SD.vandaag.render) {
+        SD.vandaag.render(phoneRoot);
+      } else if (phoneRoot && currentPhoneView === 'turven') {
+        renderMobileTurfView(phoneRoot, state);
+      }
     }
   }
 
   // --- Mobiele makkelijke turfpagina (turven voor jezelf bovenaan, voorraad & jaaroverzicht onderaan, alert-banner alleen bij laag/op) ---
 
   function renderPhoneTurfSubbarHtml(activeTab) {
-    return (
-      '<div class="segmented-bar r02-turf-subbar" role="tablist" aria-label="Onderdeel Turven">' +
-        '<button type="button" class="segmented-btn' + (activeTab === 'turven' ? ' is-active' : '') + '" data-phone-turf-tab="turven" role="tab" aria-selected="' + (activeTab === 'turven' ? 'true' : 'false') + '">Turven</button>' +
-        '<button type="button" class="segmented-btn' + (activeTab === 'baktijden' ? ' is-active' : '') + '" data-phone-turf-tab="baktijden" role="tab" aria-selected="' + (activeTab === 'baktijden' ? 'true' : 'false') + '">Bak-tijden</button>' +
-        '<button type="button" class="segmented-btn' + (activeTab === 'anytimers' ? ' is-active' : '') + '" data-phone-turf-tab="anytimers" role="tab" aria-selected="' + (activeTab === 'anytimers' ? 'true' : 'false') + '">Anytimers</button>' +
-      '</div>'
-    );
+    if (SD.ui && SD.ui.renderSegmentedBar) {
+      return SD.ui.renderSegmentedBar({
+        ariaLabel: 'Onderdeel Turven',
+        extraClass: 'r02-turf-subbar',
+        attrName: 'data-phone-turf-tab',
+        activeId: activeTab,
+        items: [
+          { id: 'turven', label: 'Turven' },
+          { id: 'baktijden', label: 'Bak-tijden' },
+          { id: 'anytimers', label: 'Anytimers' }
+        ]
+      });
+    }
+    return '';
   }
 
   function renderMobileTurfView(container, state) {
@@ -392,7 +404,7 @@
       undoHtml =
         '<div class="undo-bar has-undo" style="margin-bottom:0;">' +
           '<div class="undo-info" style="white-space:normal;">Laatste turf: <strong>' + SD.utils.escapeHtml(latest.huisgenoot_naam) + '</strong> · ' +
-            mQtyPrefix + SD.utils.escapeHtml(latest.product_naam) + ' <span class="undo-timer tabular">· nog ' + SD.utils.formatCountdown(latest.seconden_over) + '</span></div>' +
+            mQtyPrefix + SD.utils.escapeHtml(latest.product_naam) + ' <span class="undo-timer tabular" id="mobile-undo-countdown">· nog ' + SD.utils.formatCountdown(latest.seconden_over) + '</span></div>' +
           '<button type="button" class="btn-undo" data-mobile-undo="1"' + (undoInProgress ? ' disabled' : '') + '>Ongedaan maken</button>' +
         '</div>';
     }
@@ -519,14 +531,13 @@
   }
 
   function bindPhoneTurfSubbar(container) {
-    container.querySelectorAll('[data-phone-turf-tab]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var next = btn.getAttribute('data-phone-turf-tab');
+    if (SD.ui && SD.ui.bindSegmentedBar) {
+      SD.ui.bindSegmentedBar(container, 'data-phone-turf-tab', function (next) {
         if (next === phoneTurfSubtab) return;
         savePhoneTurfSubtab(next);
         renderMobileTurfView(container, SD.offline.getEffectiveState());
       });
-    });
+    }
   }
 
   function updateMobileSelectedProductUI(state) {
@@ -801,7 +812,7 @@
 
   // --- Turven & Ongedaan maken ---
 
-  function handleTurfTap(huisgenootId) {
+  function performTurfTap(huisgenootId, productOverride) {
     var now = Date.now();
     if (lastTapByPerson[huisgenootId] && (now - lastTapByPerson[huisgenootId]) < SD.CONFIG.TAP_DEBOUNCE_MS) {
       return;
@@ -811,7 +822,7 @@
     var state = SD.offline.getEffectiveState();
     if (!state) return;
 
-    var product = ensureSelectedProduct(state);
+    var product = productOverride || ensureSelectedProduct(state);
     if (!product) {
       SD.utils.showToast('Kies eerst een product.', 'error');
       return;
@@ -848,6 +859,7 @@
       SD.offline.enqueuePending(item);
       renderAll();
       triggerTileAnimation(huisgenoot.id, product.naam, isNonDefault);
+      SD.utils.showToast('+1 ' + product.naam + ' opgeslagen (offline wachtrij).', 'info');
       return;
     }
 
@@ -873,6 +885,22 @@
           SD.utils.showToast(err.message || 'Turven mislukt.', 'error');
         }
       });
+  }
+
+  function handleTurfTap(huisgenootId) {
+    performTurfTap(huisgenootId, null);
+  }
+
+  function handleQuickDefaultTurf(huisgenootId) {
+    var state = SD.offline.getEffectiveState();
+    if (!state) return;
+    var def = getDefaultProduct(state.producten || []);
+    if (!def) {
+      SD.utils.showToast('Geen standaardproduct gevonden.', 'error');
+      return;
+    }
+    performTurfTap(huisgenootId, def);
+    SD.utils.showToast('+1 ' + def.naam + ' geturfd!', 'success');
   }
 
   function handleUndo() {
@@ -1103,6 +1131,14 @@
     var state = SD.offline.getEffectiveState();
     if (state) {
       renderUndoBar(state);
+      var latest = state.laatste_turf;
+      if (latest && latest.seconden_over > 0) {
+        var cdStr = SD.utils.formatCountdown(latest.seconden_over);
+        var vCd = document.getElementById('vandaag-undo-countdown');
+        if (vCd) vCd.textContent = '(' + cdStr + ')';
+        var mCd = document.getElementById('mobile-undo-countdown');
+        if (mCd) mCd.textContent = '· nog ' + cdStr;
+      }
     }
   }
 
@@ -1256,9 +1292,36 @@
     });
   }
 
-  var currentPhoneView = 'huistaken';
+  var currentPhoneView = 'vandaag';
   var currentIpadPage = 'turven';
   var ipadTurfSubtab = 'turven';
+  var ipadReturnTimer = null;
+  var IPAD_RETURN_IDLE_MS = 5 * 60 * 1000;
+
+  function resetIpadReturnTimer() {
+    if (ipadReturnTimer) {
+      clearTimeout(ipadReturnTimer);
+      ipadReturnTimer = null;
+    }
+    if (!SD.settings || SD.settings.getDeviceMode() !== 'ipad') return;
+    ipadReturnTimer = setTimeout(function () {
+      ipadReturnTimer = null;
+      if (!SD.settings || SD.settings.getDeviceMode() !== 'ipad') return;
+      var modalRoot = document.getElementById('modal-root');
+      var hasOpenModal = modalRoot && !modalRoot.classList.contains('hidden');
+      if (hasOpenModal) closeModal();
+      if (currentIpadPage !== 'turven' || ipadTurfSubtab !== 'turven') {
+        ipadTurfSubtab = 'turven';
+        setIpadPage('turven');
+      }
+    }, IPAD_RETURN_IDLE_MS);
+  }
+
+  ['pointerdown', 'keydown'].forEach(function (evName) {
+    document.addEventListener(evName, function () {
+      resetIpadReturnTimer();
+    }, { passive: true });
+  });
 
   function setIpadTurfSubtab(tab) {
     var allowed = ['turven', 'baktijden', 'anytimers'];
@@ -1294,34 +1357,76 @@
     }
   }
 
-  function setPhoneView(view) {
-    var allowed = ['huistaken', 'rooster', 'agenda', 'turven', 'instellingen'];
-    if (allowed.indexOf(view) === -1) view = 'huistaken';
+  function setPhoneView(view, options) {
+    var opts = options || {};
+    if (view === 'huistaken') {
+      view = 'taken';
+      if (!opts.subtab) opts.subtab = 'mijn';
+    } else if (view === 'rooster') {
+      view = 'taken';
+      if (!opts.subtab) opts.subtab = 'rooster';
+    } else if (view === 'instellingen') {
+      view = 'meer';
+    }
+
+    var allowed = ['vandaag', 'turven', 'taken', 'agenda', 'meer'];
+    if (allowed.indexOf(view) === -1) view = 'vandaag';
+
+    if (view === 'turven' && opts.subtab) {
+      savePhoneTurfSubtab(opts.subtab);
+    }
+    if (view === 'taken' && opts.subtab) {
+      if (opts.subtab === 'mijn' || opts.subtab === 'rooster' || opts.subtab === 'ruilen') {
+        phoneTakenSubtab = opts.subtab;
+      }
+    }
+    if (view === 'agenda' && opts.subtab && SD.agenda && SD.agenda.setViewStyle) {
+      SD.agenda.setViewStyle(opts.subtab);
+    }
+
     currentPhoneView = view;
     document.body.classList.remove(
-      'phone-view-huistaken', 'phone-view-rooster', 'phone-view-agenda',
-      'phone-view-turven', 'phone-view-instellingen'
+      'phone-view-vandaag', 'phone-view-turven', 'phone-view-taken',
+      'phone-view-agenda', 'phone-view-meer',
+      'phone-view-huistaken', 'phone-view-rooster', 'phone-view-instellingen'
     );
     document.body.classList.add('phone-view-' + view);
 
-    var navBtns = document.querySelectorAll('.phone-nav-btn');
-    for (var i = 0; i < navBtns.length; i++) {
-      navBtns[i].classList.toggle('is-active', navBtns[i].getAttribute('data-phone-nav') === view);
+    var phoneNav = document.getElementById('phone-bottom-nav');
+    if (SD.ui && SD.ui.updatePhoneBottomNav) {
+      SD.ui.updatePhoneBottomNav(phoneNav, view);
+    } else if (phoneNav) {
+      var navBtns = phoneNav.querySelectorAll('.phone-nav-btn');
+      for (var i = 0; i < navBtns.length; i++) {
+        navBtns[i].classList.toggle('is-active', navBtns[i].getAttribute('data-phone-nav') === view);
+      }
     }
 
+    try { window.scrollTo(0, 0); } catch (e) {}
+
     var phoneRoot = document.getElementById('phone-huistaken-root');
-    if (view === 'turven') {
+    if (view === 'vandaag') {
+      if (SD.vandaag && SD.vandaag.render) {
+        SD.vandaag.render(phoneRoot);
+      }
+    } else if (view === 'turven') {
       renderMobileTurfView(phoneRoot, SD.offline.getEffectiveState());
+    } else if (view === 'taken') {
+      if (SD.huistaken && SD.huistaken.renderTakenPage) {
+        SD.huistaken.renderTakenPage(phoneRoot, phoneTakenSubtab, function (nextSub) {
+          phoneTakenSubtab = nextSub;
+        });
+      } else if (SD.huistaken && SD.huistaken.renderPhoneView) {
+        SD.huistaken.renderPhoneView(phoneTakenSubtab === 'rooster' ? 'rooster' : 'huistaken');
+      }
     } else if (view === 'agenda') {
       if (SD.agenda && SD.agenda.renderAgendaPage) {
         SD.agenda.renderAgendaPage(phoneRoot, { mode: 'mobiel' });
       }
-    } else if (view === 'instellingen') {
+    } else if (view === 'meer') {
       if (SD.settings && SD.settings.renderSettingsPage) {
         SD.settings.renderSettingsPage(phoneRoot, SD.huistaken ? SD.huistaken.getState() : null);
       }
-    } else if (SD.huistaken && SD.huistaken.renderPhoneView) {
-      SD.huistaken.renderPhoneView(view);
     }
   }
 
@@ -1336,8 +1441,12 @@
 
     var navBtns = document.querySelectorAll('.ipad-nav-btn');
     for (var i = 0; i < navBtns.length; i++) {
-      navBtns[i].classList.toggle('is-active', navBtns[i].getAttribute('data-ipad-page') === page);
+      var isAct = navBtns[i].getAttribute('data-ipad-page') === page;
+      navBtns[i].classList.toggle('is-active', isAct);
+      if (isAct) navBtns[i].setAttribute('aria-current', 'page');
+      else navBtns[i].removeAttribute('aria-current');
     }
+    resetIpadReturnTimer();
 
     var ipadRoot = document.getElementById('ipad-page-root');
     if (page === 'turven') {
@@ -1411,6 +1520,16 @@
     return currentIpadPage;
   }
 
+  function getPhoneTakenSubtab() {
+    return phoneTakenSubtab;
+  }
+
+  function setPhoneTakenSubtab(subtab) {
+    if (subtab === 'mijn' || subtab === 'rooster' || subtab === 'ruilen') {
+      phoneTakenSubtab = subtab;
+    }
+  }
+
   SD.app = {
     refreshState: refreshState,
     renderAll: renderAll,
@@ -1418,11 +1537,15 @@
     closeModal: closeModal,
     setPhoneView: setPhoneView,
     getPhoneView: getPhoneView,
+    getPhoneTakenSubtab: getPhoneTakenSubtab,
+    setPhoneTakenSubtab: setPhoneTakenSubtab,
     setIpadPage: setIpadPage,
     getIpadPage: getIpadPage,
     syncActiveDeviceView: syncActiveDeviceView,
     onDeviceModeChanged: onDeviceModeChanged,
     onAuthChanged: onAuthChanged,
+    handleQuickDefaultTurf: handleQuickDefaultTurf,
+    handleUndo: handleUndo,
     isOnline: function () { return isOnline; },
     setOnline: function (val) { isOnline = !!val; renderConnectionStatus(); },
     flushOfflineQueue: flushOfflineQueue

@@ -267,14 +267,18 @@
     var todayStr = ensureInitDate();
     var openPrikkersCount = ((state && state.prikkers) || []).filter(function (p) { return p.status === 'open'; }).length;
 
-    var segHtml =
-      '<div class="segmented-bar" style="margin-bottom:12px;">' +
-        '<button type="button" class="segmented-btn' + (viewStyle === 'maand' ? ' is-active' : '') + '" data-agenda-view="maand">Maand</button>' +
-        '<button type="button" class="segmented-btn' + (viewStyle === 'lijst' ? ' is-active' : '') + '" data-agenda-view="lijst">Lijst</button>' +
-        '<button type="button" class="segmented-btn' + (viewStyle === 'prikker' ? ' is-active' : '') + '" data-agenda-view="prikker">Datumprikker' +
-          (openPrikkersCount > 0 ? ' <span class="r01-nav-count">' + openPrikkersCount + '</span>' : '') +
-        '</button>' +
-      '</div>';
+    var segHtml = (SD.ui && SD.ui.renderSegmentedBar)
+      ? SD.ui.renderSegmentedBar({
+          ariaLabel: 'Agendaweergave',
+          attrName: 'data-agenda-view',
+          activeId: viewStyle,
+          items: [
+            { id: 'maand', label: 'Maand' },
+            { id: 'lijst', label: 'Lijst' },
+            { id: 'prikker', label: 'Datumprikker', count: openPrikkersCount }
+          ]
+        })
+      : '';
 
     if (viewStyle === 'prikker') {
       container.innerHTML =
@@ -420,12 +424,12 @@
   }
 
   function bindAgendaEvents(container, options) {
-    container.querySelectorAll('[data-agenda-view]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        viewStyle = btn.getAttribute('data-agenda-view');
+    if (SD.ui && SD.ui.bindSegmentedBar) {
+      SD.ui.bindSegmentedBar(container, 'data-agenda-view', function (next) {
+        viewStyle = next;
         renderAgendaPage(container, options);
       });
-    });
+    }
 
     var prevBtn = container.querySelector('#agenda-prev-month');
     if (prevBtn) {

@@ -104,7 +104,8 @@
     });
   }
 
-  // Eis L3 & M1: matrix voor iPad-whiteboard & MacBook-admin (rijen = houder, kolommen = op wie)
+  // Eis A1 (r03): matrix voor iPad-whiteboard & MacBook-admin
+  // Kolommen = houder (wie de anytimer heeft), rijen = op wie die gebruikt mag worden
   function berekenHuisMatrix(anytimers, huisgenoten) {
     var list = (Array.isArray(huisgenoten) ? huisgenoten : []).slice().sort(function (a, b) {
       if ((a.volgorde || 0) !== (b.volgorde || 0)) return (a.volgorde || 0) - (b.volgorde || 0);
@@ -118,19 +119,20 @@
       counts[key] = (counts[key] || 0) + 1;
     });
 
-    var rows = list.map(function (houder) {
-      var cells = list.map(function (op) {
-        if (houder.id === op.id) {
-          return { op_id: op.id, isSelf: true, aantal: null };
+    var rows = list.map(function (op) {
+      var cells = list.map(function (houder) {
+        if (op.id === houder.id) {
+          return { houder_id: houder.id, op_id: op.id, isSelf: true, aantal: null };
         }
         return {
+          houder_id: houder.id,
           op_id: op.id,
           isSelf: false,
           aantal: counts[houder.id + '|' + op.id] || 0
         };
       });
       return {
-        houder: houder,
+        op: op,
         cells: cells
       };
     });
@@ -138,6 +140,71 @@
     return {
       huisgenoten: list,
       rows: rows
+    };
+  }
+
+  // Eis A4 & A5: eenmalige zelf-beschermde omwisseling (bron === 'admin' + correctielog)
+  function simuleerEenmaligeOmwisseling(state) {
+    var src = state || {};
+    var inst = Object.assign({}, src.instellingen || {});
+    var anytimers = (Array.isArray(src.anytimers) ? src.anytimers : []).map(function (a) {
+      return Object.assign({}, a);
+    });
+    var correcties = (Array.isArray(src.correcties) ? src.correcties : []).map(function (c) {
+      return Object.assign({}, c);
+    });
+
+    if (inst.r03_anytimers_richting_omgewisseld) {
+      return {
+        state: {
+          instellingen: inst,
+          anytimers: anytimers,
+          correcties: correcties
+        },
+        resultaat: {
+          uitgevoerd: false,
+          reden: 'already_swapped',
+          anytimers_omgewisseld: 0,
+          correcties_omgewisseld: 0
+        }
+      };
+    }
+
+    var anyCount = 0;
+    for (var i = 0; i < anytimers.length; i++) {
+      if (anytimers[i].bron === 'admin') {
+        var oldHouder = anytimers[i].houder_id;
+        anytimers[i].houder_id = anytimers[i].op_id;
+        anytimers[i].op_id = oldHouder;
+        anyCount++;
+      }
+    }
+
+    var corrCount = 0;
+    for (var j = 0; j < correcties.length; j++) {
+      var oldCorrHouder = correcties[j].houder_id;
+      correcties[j].houder_id = correcties[j].op_id;
+      correcties[j].op_id = oldCorrHouder;
+      corrCount++;
+    }
+
+    inst.r03_anytimers_richting_omgewisseld = {
+      uitgevoerd: true,
+      anytimers_omgewisseld: anyCount,
+      correcties_omgewisseld: corrCount
+    };
+
+    return {
+      state: {
+        instellingen: inst,
+        anytimers: anytimers,
+        correcties: correcties
+      },
+      resultaat: {
+        uitgevoerd: true,
+        anytimers_omgewisseld: anyCount,
+        correcties_omgewisseld: corrCount
+      }
     };
   }
 
@@ -199,6 +266,7 @@
     berekenMijnAnytimers: berekenMijnAnytimers,
     berekenOpMij: berekenOpMij,
     berekenHuisMatrix: berekenHuisMatrix,
+    simuleerEenmaligeOmwisseling: simuleerEenmaligeOmwisseling,
     valideerAnytimerActie: valideerAnytimerActie
   };
 });
