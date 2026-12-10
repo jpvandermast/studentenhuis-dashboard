@@ -5,7 +5,7 @@
 ## Voortgangslogboek
 - [x] Stap 0: Branch `r03-navigatie-en-functies` aangemaakt, `docs/r03-3-plan.md` en `docs/r03-4-rapport.md` opgezet
 - [x] Stap 1: SQL eenmalige omwisseling, omgedraaide matrix-logica en tests (A1, A4, A5, A6, A8, Z2)
-- [ ] Stap 2: Anytimers UI op Huis-iPad en MacBook Admin (A1, A2, A3, A6, A7)
+- [x] Stap 2: Anytimers UI op Huis-iPad en MacBook Admin (A1, A2, A3, A6, A7)
 - [ ] Stap 3: Herbruikbare navigatiecomponenten, 5 mobiele tabs en Vandaag-startscherm (B1, B2-basis, B4, B9)
 - [ ] Stap 4: Taken, Agenda-segmentbalk, Meer, Huis-iPad (48 px + tandwiel) en MacBook (4 groepen) (B3, B6-basis, B8, B9, B10, B12)
 - [ ] Stap 5: Browsercontrole op 390×844, 1024×768, 1194×834 en 1440×900 (donker & licht) + screenshots (A2, A3, B1–B12, Z3)
@@ -14,8 +14,11 @@
 ## Per eis
 | Eis | Status | Waar in de code | Hoe getest | Opmerking |
 |---|---|---|---|---|
-| A1 | deels | `public/js/anytimers-logica.js` | `npm test` (Stap 1) | Matrix-logica omgedraaid (kolom = houder, rij = op); UI volgt in Stap 2 |
+| A1 | gedaan | `public/js/anytimers-logica.js`, `public/js/anytimers.js`, `public/js/admin.js` | `npm test` + browser volgt (Stap 5) | Kolom = houder, rij = op wie; hoeklabel en uitleg op iPad en MacBook bijgewerkt |
+| A2 | gedaan (code; browser volgt) | `public/js/anytimers.js`, `public/js/admin.js`, `public/css/style.css` | browser (Stap 5) | `slice(0, 3)` / `slice(0, 4)` verwijderd; volledige namen verticaal op iPad en horizontaal (≤1120 px verticaal) op MacBook |
+| A3 | gedaan (code; browser volgt) | `public/css/style.css` | browser (Stap 5) | 11×11 bord past zonder horizontale scroll; admin `−`/`+` knoppen 30–34 px hoog onder getal |
 | A4–A6 | gedaan | `supabase/migration_r03.sql`, `public/js/anytimers-logica.js` | `tests/r03-anytimers-omwisseling.test.js` | Zelf-beschermde eenmalige omwisseling voor `bron = 'admin'` + correctielog; 25-rijen testdataset geverifieerd |
+| A7 | gedaan (code; browser volgt) | `public/js/admin.js` | browser (Stap 5) | `data-houder`/`data-op` op nieuwe kolommen/rijen; correctielog toont `"X heeft nu N anytimers op Y"` |
 | A8 | gedaan | `tests/r02-anytimers.test.js` | `npm test` (48/48 groen) | Alleen de richting-assertions van `berekenHuisMatrix` aangepast (zie onder) |
 | B1–B4, B6, B8–B10, B12 | bezig | — | — | Wordt in Stap 3 en 4 gebouwd |
 | B5, B7, B11, B13–B16, C1–C5, D1–D6, E1–E5, F1–F5, H5 | open (Fase 2) | — | — | In `docs/r03-3-plan.md` gepland voor ronde `r04` |

@@ -3606,10 +3606,10 @@ body.device-macbook .macbook-shell {
   margin-bottom: 10px;
 }
 
-/* iPad Anytimers (L3): links whiteboard, rechts Mijn anytimers; staand onder elkaar */
+/* iPad Anytimers (A1–A3): links whiteboard met volledige namen, rechts Mijn anytimers; staand onder elkaar */
 .r02-ipad-any-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-columns: minmax(520px, 1.38fr) minmax(300px, 0.95fr);
   gap: 16px;
   align-items: start;
 }
@@ -3639,7 +3639,7 @@ body.device-macbook .macbook-shell {
 .r02-wb-table th,
 .r02-wb-table td {
   border: 1px solid var(--border-subtle);
-  padding: 7px 2px;
+  padding: 4px 2px;
   text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3648,19 +3648,68 @@ body.device-macbook .macbook-shell {
 
 .r02-wb-table thead th {
   background: var(--bg-elevated);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 .r02-wb-table th:first-child {
-  width: 54px;
+  width: 86px;
   text-align: left;
-  padding-left: 6px;
+  padding: 6px;
   font-size: 12px;
   font-weight: 700;
   background: var(--bg-elevated);
   color: var(--text-primary);
+  white-space: nowrap;
+  overflow: visible;
+}
+
+.r03-wb-corner {
+  vertical-align: bottom;
+}
+
+.r03-corner-col {
+  display: block;
+  text-align: right;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text-secondary);
+}
+
+.r03-corner-row {
+  display: block;
+  text-align: left;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text-secondary);
+}
+
+.r03-wb-col-th {
+  vertical-align: bottom;
+  padding: 6px 2px !important;
+  height: 84px;
+  overflow: visible !important;
+  white-space: nowrap;
+}
+
+.r03-wb-col-label {
+  display: inline-block;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.r02-wb-table tbody td {
+  height: 34px;
+  font-size: 13px;
+  padding: 4px 2px;
 }
 
 .r02-wb-table td.has-val {
@@ -3881,21 +3930,29 @@ body.device-macbook .macbook-shell {
 .r02-admin-any-table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
   font-size: 12px;
 }
 
 .r02-admin-any-table th,
 .r02-admin-any-table td {
   border: 1px solid var(--border-subtle);
-  padding: 5px 4px;
+  padding: 5px 3px;
   text-align: center;
   vertical-align: middle;
 }
 
 .r02-admin-any-table thead th {
   background: var(--bg-elevated);
+  font-size: 12px;
   font-weight: 700;
-  color: var(--text-secondary);
+  padding: 7px 3px;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.r02-admin-any-table th:first-child {
+  width: 88px;
 }
 
 .r02-admin-any-table tbody th {
@@ -3907,28 +3964,63 @@ body.device-macbook .macbook-shell {
   white-space: nowrap;
 }
 
+.r03-admin-corner {
+  font-size: 11px !important;
+  text-align: left !important;
+  padding: 7px 8px !important;
+  color: var(--text-secondary) !important;
+}
+
+@media (max-width: 1120px) {
+  .r02-admin-any-table thead th:not(:first-child) {
+    height: 82px;
+    vertical-align: bottom;
+    padding: 6px 2px;
+  }
+  .r03-admin-col-label {
+    display: inline-block;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+  }
+}
+
 .r02-admin-any-self {
   background: var(--bg-panel);
   opacity: 0.65;
 }
 
 .r02-admin-any-ctrl {
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
+}
+
+.r03-admin-step-pair {
+  display: flex;
+  gap: 4px;
+  justify-content: center;
 }
 
 .r02-mini-step {
-  width: 22px;
-  height: 26px;
+  min-width: 30px;
+  min-height: 30px;
   padding: 0;
   border-radius: 5px;
   border: 1px solid var(--border-strong);
   background: var(--bg-elevated);
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1;
+  touch-action: manipulation;
+}
+
+@media (min-width: 1280px) {
+  .r02-mini-step {
+    min-width: 34px;
+    min-height: 32px;
+  }
 }
 
 .r02-mini-step:hover {
@@ -3936,8 +4028,8 @@ body.device-macbook .macbook-shell {
 }
 
 .r02-mini-num {
-  width: 34px;
-  height: 26px;
+  width: 52px;
+  height: 24px;
   padding: 0 2px;
   text-align: center;
   border-radius: 5px;
@@ -3946,6 +4038,13 @@ body.device-macbook .macbook-shell {
   color: var(--text-primary);
   font-size: 12px;
   font-weight: 700;
+  -moz-appearance: textfield;
+}
+
+.r02-mini-num::-webkit-outer-spin-button,
+.r02-mini-num::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 html[data-theme="light"] .btn-danger {
