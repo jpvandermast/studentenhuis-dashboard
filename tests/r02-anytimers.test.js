@@ -63,7 +63,7 @@ test('I2/I3/I4/I5/I6: validatieregels anytimers (niet op jezelf, alleen houder o
   assert.equal(anyLogic.valideerAnytimerActie('afronden', { actorId: 'h2', anytimer: ingezette }).ok, false);
 });
 
-test('L3/M1: huis-matrix heeft diagonaal null en telt alleen beschikbare anytimers', () => {
+test('L3/M1 (omgedraaid in r03 A1/A8): huis-matrix heeft diagonaal null, kolom=houder, rij=op', () => {
   const hgs = [
     { id: 'h1', naam: 'Jesse', volgorde: 1 },
     { id: 'h2', naam: 'Lars', volgorde: 2 }
@@ -74,10 +74,13 @@ test('L3/M1: huis-matrix heeft diagonaal null en telt alleen beschikbare anytime
     { id: 'a3', houder_id: 'h1', op_id: 'h2', status: 'afgerond' }
   ];
   const matrix = anyLogic.berekenHuisMatrix(anytimers, hgs);
+  assert.equal(matrix.rows[0].op.id, 'h1');
   assert.equal(matrix.rows[0].cells[0].isSelf, true);
   assert.equal(matrix.rows[0].cells[0].aantal, null);
-  assert.equal(matrix.rows[0].cells[1].aantal, 1);
-  assert.equal(matrix.rows[1].cells[0].aantal, 0);
+  assert.equal(matrix.rows[0].cells[1].aantal, 0);
+  assert.equal(matrix.rows[1].op.id, 'h2');
+  assert.equal(matrix.rows[1].cells[0].houder_id, 'h1');
+  assert.equal(matrix.rows[1].cells[0].aantal, 1);
 });
 
 test('F4: berekenOpMij telt per houder alleen beschikbare anytimers op mij', () => {

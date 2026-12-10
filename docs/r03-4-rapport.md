@@ -4,7 +4,7 @@
 
 ## Voortgangslogboek
 - [x] Stap 0: Branch `r03-navigatie-en-functies` aangemaakt, `docs/r03-3-plan.md` en `docs/r03-4-rapport.md` opgezet
-- [ ] Stap 1: SQL eenmalige omwisseling, omgedraaide matrix-logica en tests (A1, A4, A5, A6, A8, Z2)
+- [x] Stap 1: SQL eenmalige omwisseling, omgedraaide matrix-logica en tests (A1, A4, A5, A6, A8, Z2)
 - [ ] Stap 2: Anytimers UI op Huis-iPad en MacBook Admin (A1, A2, A3, A6, A7)
 - [ ] Stap 3: Herbruikbare navigatiecomponenten, 5 mobiele tabs en Vandaag-startscherm (B1, B2-basis, B4, B9)
 - [ ] Stap 4: Taken, Agenda-segmentbalk, Meer, Huis-iPad (48 px + tandwiel) en MacBook (4 groepen) (B3, B6-basis, B8, B9, B10, B12)
@@ -14,7 +14,9 @@
 ## Per eis
 | Eis | Status | Waar in de code | Hoe getest | Opmerking |
 |---|---|---|---|---|
-| A1–A8 | bezig | — | — | Wordt in Stap 1 en 2 gebouwd |
+| A1 | deels | `public/js/anytimers-logica.js` | `npm test` (Stap 1) | Matrix-logica omgedraaid (kolom = houder, rij = op); UI volgt in Stap 2 |
+| A4–A6 | gedaan | `supabase/migration_r03.sql`, `public/js/anytimers-logica.js` | `tests/r03-anytimers-omwisseling.test.js` | Zelf-beschermde eenmalige omwisseling voor `bron = 'admin'` + correctielog; 25-rijen testdataset geverifieerd |
+| A8 | gedaan | `tests/r02-anytimers.test.js` | `npm test` (48/48 groen) | Alleen de richting-assertions van `berekenHuisMatrix` aangepast (zie onder) |
 | B1–B4, B6, B8–B10, B12 | bezig | — | — | Wordt in Stap 3 en 4 gebouwd |
 | B5, B7, B11, B13–B16, C1–C5, D1–D6, E1–E5, F1–F5, H5 | open (Fase 2) | — | — | In `docs/r03-3-plan.md` gepland voor ronde `r04` |
 | G1–G3, H1–H4 | open (Fase 3) | — | — | In `docs/r03-3-plan.md` gepland voor ronde `r05` |
@@ -24,14 +26,14 @@
 *(Wordt bijgewerkt na afronding van Stap 4.)*
 
 ## Aangepaste tests (Eis A8)
-*(Nog geen.)*
+- `tests/r02-anytimers.test.js` (test `'L3/M1 (omgedraaid in r03 A1/A8): ...'`): alleen de verwachtingen op `berekenHuisMatrix` aangepast zodat `rows[i].op` de "op wie"-rij is en `cells[j].houder_id` de "houder"-kolom (vóór r03 was dit omgekeerd). Geen tests verwijderd.
 
 ## Keuzes die ik maakte
 - **Uitvoering in rondes (Fase 1):** Deze ronde levert alle eisen uit onderdeel A (anytimer-bord omdraaien + eenmalige data-omwisseling) en de volledige nieuwe navigatiestructuur (onderdeel B-basis). Verjaardagen, Samen eten, Woonkamer reserveren, Boodschappen (Fase 2) en Meldingenlijst/Agenda-filters/Cron-test (Fase 3) staan uitgewerkt in `docs/r03-3-plan.md` voor de vervolgrondes.
 
 ## Testresultaten
 - Build: geen build-stap (statische `public/` + CommonJS `api/`)
-- Tests: *(volgt na Stap 1)*
+- Tests: 48 van 48 groen (`npm test`) — na Stap 1
 - Browsercontrole: *(volgt na Stap 5)*
 - Screenshots: `docs/screenshots/r03/` *(volgt na Stap 5)*
 
@@ -40,7 +42,7 @@
 - `docs/r03-4-rapport.md` — rapportage van voortgang en testresultaten
 
 ## Data en migraties
-- *(Volgt na Stap 1.)*
+- `supabase/migration_r03.sql` — maakt zelf-beschermde functie `sd_r03_swap_anytimers_once()` en wisselt eenmalig `houder_id`/`op_id` om op `sd_anytimers` (`WHERE bron = 'admin'`) en `sd_anytimer_correcties` — **nog niet uitgevoerd op de echte database**
 
 ## Wat niet lukte
 - *(Nog niets.)*
