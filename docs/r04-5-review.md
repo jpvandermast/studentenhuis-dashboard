@@ -65,4 +65,4 @@ Antigravity heeft deze ronde goed gebouwd: alle 31 eisen werken. Ik heb de nieuw
 Ja, het rapport klopte met wat ik vond. Het enige gat (één ontbrekende screenshot) meldde Antigravity zelf.
 
 ### Live zetten
-Zie het hoofdstuk hieronder (wordt aangevuld na de merge).
+Migratie uitgevoerd vóór de merge. Gemerged in commit 2df163f (`--no-ff`), Vercel-productiedeploy `dpl_85fmNi5Q8DgPVVghCuG6cwHucXbj` READY, live op https://studentenhuis-dashboard.vercel.app. Rooktest: pagina en nieuwe scripts 200, service worker v8, 0 console-fouten, boodschappenkaart laadt uit de echte database, `/api/notifications/cron` zonder geheim geeft 401. Geen handmatige stappen nodig. Ronde 05 (fase 3) klaargezet in `docs/r05-1-eisen.md` en `docs/r05-2-opdracht-antigravity.md`.
