@@ -58,7 +58,7 @@ Doe de stappen in deze volgorde. Een stap tegelijk.
 ## Stap 6: Vercel Cron (maandafsluiting) weer aanzetten
 - **Waarom:** de maandafsluiting op de 1e van de maand gebeurt dan weer automatisch.
 - **Waarom de AI dit niet zelf deed:** de afspraak is dat dit pas aangaat als jij stap 1–5 klaar hebt; dat moment bepaal jij.
-- **Wat doen:** zeg in Claude Code: *"Zet de Vercel Cron van studentenhuis-dashboard weer aan."* Of zelf: vercel.com → project **studentenhuis-dashboard** → **Settings** → **Cron Jobs** → **Enable Cron Jobs**.
+- **Wat doen:** zeg in Claude Code: *"Zet de maandafsluiting van studentenhuis-dashboard aan."* (Bijgewerkt 10 dec 2026: Vercel Cron staat sinds ronde 05 aan voor de meldingen; de maandafsluiting is daarom uit `vercel.json` gehaald en moet daar weer in, met schema `0 1 1 * *`. De knop in Vercel aanzetten is niet meer genoeg.)
 - **Gelukt als:** de cron "aan" staat. De eerstvolgende run is 1 januari 02:00; kijk die ochtend of het maandoverzicht van december binnen is.
 
 ## Stap 7: Opruimen

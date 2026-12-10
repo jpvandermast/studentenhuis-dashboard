@@ -37,5 +37,6 @@ Gelezen door Antigravity (Gemini) en Claude Code. Werkwijze: Claude chat schrijf
 
 ## Vaste afspraken
 - Admin-inlogadres: `huizesimba1@gmail.com`. Mailafzender: de waarde van `GMAIL_USER` (nu `huizesimba2@gmail.com`).
-- Meldingen aan huisgenoten staan op productie **aan** (dagelijkse en wekelijkse planning via `.github/workflows/huistaken-meldingen.yml` naar `/api/notifications/cron`). Raak de live planning niet aan. Vercel Cron voor de maandafsluiting staat nog uit tot livegang van de financiële afronding; zet die niet zelf aan. Productie niet opnieuw bouwen zonder akkoord van Josse.
+- Meldingen aan huisgenoten staan op productie **aan**. Planning (10 dec 2026, akkoord Josse): Vercel Cron in `vercel.json` (`0 9 * * *` = 10:00 verjaardagen, `0 16 * * *` = 17:00 huistaken ma/di/vr + datumprikker sluit morgen; in zomertijd een uur later) met `.github/workflows/huistaken-meldingen.yml` als reserve. Dubbele runs zijn veilig door de `dedup_key`. De 7-dagenherinnering voor huisactiviteiten is op verzoek van Josse vervallen. Raak de live planning niet aan zonder akkoord.
+- De maandafsluiting (`/api/monthly-close`) staat bewust **niet** in `vercel.json` tot livegang van de financiële afronding (stap 6 van `docs/r01-7-handmatig.md`); zet die niet zelf terug. Productie niet opnieuw bouwen zonder akkoord van Josse.
 - Geen echte meldingen of mails naar huisgenoten tijdens het testen: test meldinglogica uitsluitend met `dry_run` en gesimuleerde datums.

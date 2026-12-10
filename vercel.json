@@ -2,8 +2,12 @@
   "outputDirectory": "public",
   "crons": [
     {
-      "path": "/api/monthly-close",
-      "schedule": "0 1 1 * *"
+      "path": "/api/notifications/cron",
+      "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/notifications/cron",
+      "schedule": "0 16 * * *"
     }
   ],
   "rewrites": [

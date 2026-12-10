@@ -42,3 +42,12 @@ Ja, het rapport klopt met de code. Het enige wat het rapport niet kon zien: dat 
 
 ### Live zetten
 Migratie `migration_r05.sql` uitgevoerd vóór de merge. Gemerged in `08b2abf` (`--no-ff`), Vercel-productiedeploy geslaagd, rooktest op https://studentenhuis-dashboard.vercel.app (pagina, nieuwe scripts, service worker v9, agenda-link) in orde.
+
+## Aanpassing na controle — 10 december 2026 (op verzoek van Josse)
+- **Vercel Cron toegevoegd** in `vercel.json`: `0 9 * * *` (10:00 in de winter, 11:00 in de zomer) en `0 16 * * *` (17:00 in de winter, 18:00 in de zomer). Beide roepen `/api/notifications/cron` aan. Vercel stuurt daarbij `CRON_SECRET` mee; die staat in Vercel.
+- **GitHub-planning gelijkgezet** als reserve: dagelijks 10:00 en 17:00 (NL). De oude runs om 09:00 en 12:00 stuurden niets, omdat in Beheer 17:00 staat.
+- **Huisactiviteit-herinnering (7 dagen, eis D5 uit r01) vervallen** op verzoek van Josse. Weggehaald uit `api/notifications/cron.js`.
+- **"Datumprikker sluit morgen" van 10:00 naar 17:00** (`PRIKKER_UUR` in `cron.js`). Verjaardagen blijven om 10:00.
+- **Maandafsluiting uit `vercel.json` gehaald.** Vercel Cron staat voor het hele project uit (sinds r01). Zonder deze stap zou de maandafsluiting meegaan zodra Josse de crons aanzet. `docs/r01-7-handmatig.md` stap 6 is bijgewerkt.
+- Tests: nieuw `tests/r05-meldingstijden.test.js`. Die test faalt op de oude code en slaagt op de nieuwe; totaal 87/87.
+- Nog door Josse: Vercel Cron aanzetten in het dashboard (`r05-7-handmatig.md` stap 2). De Vercel-CLI-sessie op deze Mac is verlopen, en de Vercel-koppeling kan deze instelling niet aanpassen.

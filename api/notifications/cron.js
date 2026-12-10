@@ -15,6 +15,9 @@ function isAtOrAfter(nowParts, targetHHMM, fallbackHour) {
   return nowParts.hour > t.hour || (nowParts.hour === t.hour && nowParts.minute >= t.minute);
 }
 
+// Tijdstip (Amsterdam) waarop de herinnering 'datumprikker sluit morgen' verstuurd wordt.
+const PRIKKER_UUR = '17:00';
+
 module.exports = async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') {
     res.setHeader('Allow', 'GET, POST');
@@ -137,63 +140,11 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    // 4. Dagelijks vanaf 10:00 Amsterdam: 7-dagenherinnering activiteiten (D5) & 1-dag-voor-deadline datumprikker (E7)
-    const nowDateObj = simulatedDate ? new Date(simulatedDate) : new Date();
-    if (nowParts.hour >= 10) {
-      const activeIds = (huisgenoten || []).map((h) => h.id);
-      const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    // 4. Dagelijkse meldingen (Josse, 10 dec 2026): de 7-dagenherinnering voor huisactiviteiten is vervallen.
+    const activeIds = (huisgenoten || []).map((h) => h.id);
 
-      // 4a. Huisactiviteiten (D5)
-      const [activiteiten, actGenodigden, actAanwezigheid] = await Promise.all([
-        supabaseFetch(`/rest/v1/sd_activiteiten?datum=gte.${encodeURIComponent(nowParts.dateStr)}&select=*`).catch(() => []),
-        supabaseFetch('/rest/v1/sd_activiteit_genodigden?select=*').catch(() => []),
-        supabaseFetch('/rest/v1/sd_activiteit_aanwezigheid?select=*').catch(() => [])
-      ]);
-
-      const genByAct = {};
-      (actGenodigden || []).forEach((g) => {
-        if (!genByAct[g.activiteit_id]) genByAct[g.activiteit_id] = [];
-        genByAct[g.activiteit_id].push(g);
-      });
-      const ansByAct = {};
-      (actAanwezigheid || []).forEach((a) => {
-        if (!ansByAct[a.activiteit_id]) ansByAct[a.activiteit_id] = new Set();
-        ansByAct[a.activiteit_id].add(a.huisgenoot_id);
-      });
-
-      for (const act of (activiteiten || [])) {
-        if (r01Logic.isActivityStarted(act, nowDateObj)) continue;
-        const explicitGen = genByAct[act.id] || [];
-        const invitedEntries = explicitGen.length > 0
-          ? explicitGen.map((g) => ({ huisgenoot_id: g.huisgenoot_id, uitgenodigd_op: g.uitgenodigd_op || act.uitgenodigd_op || act.created_at }))
-          : activeIds.map((id) => ({ huisgenoot_id: id, uitgenodigd_op: act.uitgenodigd_op || act.created_at }));
-        const answeredSet = ansByAct[act.id] || new Set();
-
-        for (const inv of invitedEntries) {
-          if (!activeIds.includes(inv.huisgenoot_id)) continue;
-          if (answeredSet.has(inv.huisgenoot_id)) continue;
-
-          const baseRef = act.datum_gewijzigd_op || inv.uitgenodigd_op || act.created_at;
-          const baseMs = baseRef ? new Date(baseRef).getTime() : NaN;
-          if (isNaN(baseMs) || (nowDateObj.getTime() - baseMs) < sevenDaysMs) continue;
-
-          const refKey = String(act.datum_gewijzigd_op || act.uitgenodigd_op || act.created_at || act.datum);
-          const dateLabel = engine.formatShortDutchDate(act.datum);
-          const r = await sendAgendaNotification({
-            huisgenootId: inv.huisgenoot_id,
-            soort: 'activiteit_herinnering_7d',
-            activiteitId: act.id,
-            dedupKey: `act_7d:${act.id}:${refKey}:${inv.huisgenoot_id}`,
-            titel: `Herinnering: ${act.titel}`,
-            bericht: `Je hebt nog niet doorgegeven of je bij ${act.titel} op ${dateLabel} bent. Laat het even weten in de app!`,
-            url: '/',
-            dryRun
-          });
-          dispatched.push({ soort: 'activiteit_herinnering_7d', naam: nameMap[inv.huisgenoot_id], activiteit: act.titel, ...r });
-        }
-      }
-
-      // 4b. Datumprikkers met deadline (E7: 1 dag vóór deadline)
+    // 4a. Datumprikkers met deadline (E7: 1 dag vóór deadline), vanaf 17:00 Amsterdam
+    if (isAtOrAfter(nowParts, PRIKKER_UUR, 17)) {
       const [prikkers, prikkerGen, prikkerAntw] = await Promise.all([
         supabaseFetch('/rest/v1/sd_datumprikkers?status=eq.open&deadline=not.is.null&select=*').catch(() => []),
         supabaseFetch('/rest/v1/sd_datumprikker_genodigden?select=*').catch(() => []),
@@ -237,8 +188,10 @@ module.exports = async function handler(req, res) {
           dispatched.push({ soort: 'prikker_herinnering_deadline', naam: nameMap[hgId], prikker: pr.titel, ...r });
         }
       }
+    }
 
-      // 4c. Verjaardagen (r04 C4, C5, H5): om 10:00 Amsterdam naar alle actieve huisgenoten behalve de jarige
+    // 4b. Verjaardagen (r04 C4, C5, H5), vanaf 10:00 Amsterdam
+    if (nowParts.hour >= 10) {
       const jarigen = r04Logica.getBirthdaysOnDate(huisgenoten || [], nowParts.dateStr);
       for (const jarige of jarigen) {
         for (const ontvanger of (huisgenoten || [])) {
