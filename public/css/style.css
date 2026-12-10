@@ -1531,8 +1531,16 @@ textarea:focus-visible {
   margin-bottom: 14px;
 }
 
+.segmented-bar.segmented-cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.segmented-bar.segmented-cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .segmented-btn {
-  min-height: 40px;
+  min-height: 44px;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -1540,6 +1548,12 @@ textarea:focus-visible {
   font-size: 14px;
   font-weight: 700;
   padding: 8px 10px;
+  touch-action: manipulation;
+  transition: transform 90ms ease-out, background-color 120ms ease-out;
+}
+
+.segmented-btn:active {
+  transform: scale(0.98);
 }
 
 .segmented-btn.is-active {
@@ -4072,4 +4086,204 @@ html:has(body.device-mobiel) {
 
 body.device-mobiel.sd-modal-open {
   overflow: hidden;
+}
+
+/* ============================================================================
+   Ronde 03 — Vandaag-startscherm (B2) & navigatie-feedback (B9)
+   ============================================================================ */
+.phone-nav-btn,
+.ipad-nav-btn,
+.macbook-nav-btn,
+.btn {
+  touch-action: manipulation;
+}
+
+.phone-nav-btn:focus-visible,
+.segmented-btn:focus-visible,
+.ipad-nav-btn:focus-visible,
+.macbook-nav-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.vandaag-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vandaag-card {
+  margin-bottom: 0;
+  padding: 14px 16px;
+}
+
+.vandaag-actions-card {
+  border-color: rgba(217, 107, 39, 0.45);
+}
+
+.vandaag-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.vandaag-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.vandaag-title-cap {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  text-transform: capitalize;
+  color: var(--text-primary);
+}
+
+.vandaag-sub {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.vandaag-turf-stand {
+  text-align: right;
+  line-height: 1.15;
+}
+
+.vandaag-turf-stand strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.vandaag-turf-stand span {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.vandaag-turf-btn {
+  min-height: 48px;
+  font-size: 16px;
+}
+
+.vandaag-undo-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.vandaag-link-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 6px 0 0 0;
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.vandaag-actions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vandaag-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.vandaag-action-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.vandaag-action-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+
+.vandaag-action-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vandaag-action-meta {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.vandaag-action-btns {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vandaag-action-btns .btn {
+  min-height: 38px;
+}
+
+.vandaag-action-extra {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.vandaag-note {
+  margin-bottom: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.vandaag-agenda-title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .segmented-btn,
+  .btn {
+    transition: none;
+  }
 }
