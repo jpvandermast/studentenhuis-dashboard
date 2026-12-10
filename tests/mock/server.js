@@ -5,10 +5,11 @@
  * Starten: node tests/mock/server.js (standaard poort 4173, of MOCK_PORT=xxxx)
  *
  * Rollen via queryparameter:
- * - ?mock_role=huisgenoot        (Josse, mobiel, verjaardag ingevuld)
- * - ?mock_role=huisgenoot_nieuw  (Eline, mobiel, zonder verjaardag -> C1-popup)
- * - ?mock_role=ipad              (gedeelde huis-iPad, geen persoonlijke login)
- * - ?mock_role=admin             (admin op MacBook-beheerweergave)
+ * - ?mock_role=huisgenoot          (Josse, mobiel, verjaardag ingevuld)
+ * - ?mock_role=huisgenoot_nieuw    (Eline, mobiel, zonder verjaardag -> C1-popup)
+ * - ?mock_role=huisgenoot_inactief (Inactieve huisgenoot, mobiel -> geen belletje/meldingen)
+ * - ?mock_role=ipad                (gedeelde huis-iPad, geen persoonlijke login)
+ * - ?mock_role=admin               (admin op MacBook-beheerweergave)
  * Thema via queryparameter: ?theme=dark | ?theme=light
  * Reset seed-data via POST /__mock/reset
  */
@@ -17,6 +18,8 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const engine = require('../../public/js/rooster-engine');
+const { buildIcsCalendar } = require('../../api/agenda/[token].js');
 
 const PORT = parseInt(process.env.MOCK_PORT || '4173', 10);
 const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public');
@@ -73,7 +76,8 @@ function createInitialDb() {
     { id: 'hg-jesse', naam: 'Jesse', kleur: '#C98A3A', volgorde: 8, actief: true, verjaardag_dag: 7, verjaardag_maand: 1 },
     { id: 'hg-bastiaan', naam: 'Bastiaan', kleur: '#B5633F', volgorde: 9, actief: true, verjaardag_dag: 25, verjaardag_maand: 6 },
     { id: 'hg-sophie', naam: 'Sophie', kleur: '#6B8E7A', volgorde: 10, actief: true, verjaardag_dag: 19, verjaardag_maand: 8 },
-    { id: 'hg-dagmar', naam: 'Dagmar', kleur: '#A67C52', volgorde: 11, actief: true, verjaardag_dag: 30, verjaardag_maand: 10 }
+    { id: 'hg-dagmar', naam: 'Dagmar', kleur: '#A67C52', volgorde: 11, actief: true, verjaardag_dag: 30, verjaardag_maand: 10 },
+    { id: 'hg-inactief', naam: 'Inactief', kleur: '#8C8277', volgorde: 99, actief: false, verjaardag_dag: null, verjaardag_maand: null }
   ];
 
   // Zet 1 jarige vandaag zodat Maand & Lijst direct een verjaardag tonen op vandaag
@@ -163,6 +167,126 @@ function createInitialDb() {
     { id: 'shop-old', product: 'Oud item (>24u)', aantal: 1, toegevoegd_door_id: 'hg-lars', bron: 'telefoon', gekocht_op: thirtyHoursAgoIso, gekocht_door_id: 'hg-lars', created_at: thirtyHoursAgoIso }
   ];
 
+  const meldingen = [
+    {
+      bron: 'taak',
+      id: 'mel-1',
+      huisgenoot_id: 'hg-josse',
+      soort: 'maandag',
+      titel: 'Huistaak vandaag: woonkamer',
+      bericht: 'Hoi Josse, vandaag heb je woonkamer. Open de app voor de beschrijving en om af te vinken.',
+      status: 'no_subscription',
+      week_maandag: currentMonday,
+      activiteit_id: null,
+      prikker_id: null,
+      eetpoll_id: null,
+      gelezen_op: null,
+      created_at: new Date(Date.now() - 8 * 60 * 1000).toISOString()
+    },
+    {
+      bron: 'agenda',
+      id: 'mel-2',
+      huisgenoot_id: 'hg-josse',
+      soort: 'eetpoll_nieuw',
+      titel: 'Samen eten op morgen',
+      bericht: 'Aimee vraagt wie er mee-eet (Pasta pesto). Geef je antwoord door in de app.',
+      status: 'sent',
+      week_maandag: null,
+      activiteit_id: null,
+      prikker_id: null,
+      eetpoll_id: 'poll-1',
+      gelezen_op: null,
+      created_at: new Date(Date.now() - 45 * 60 * 1000).toISOString()
+    },
+    {
+      bron: 'agenda',
+      id: 'mel-3',
+      huisgenoot_id: 'hg-josse',
+      soort: 'verjaardag',
+      titel: 'Vandaag is Aimee jarig',
+      bericht: 'Vandaag is Aimee jarig! Feliciteer Aimee.',
+      status: 'no_channel',
+      week_maandag: null,
+      activiteit_id: null,
+      prikker_id: null,
+      eetpoll_id: null,
+      gelezen_op: null,
+      created_at: new Date(Date.now() - 2 * 3600 * 1000).toISOString()
+    },
+    {
+      bron: 'agenda',
+      id: 'mel-4',
+      huisgenoot_id: 'hg-josse',
+      soort: 'activiteit_nieuw',
+      titel: 'Nieuwe huisactiviteit: Huisavond',
+      bericht: 'Nieuwe huisactiviteit: Huisavond. Ben je erbij?',
+      status: 'sent',
+      week_maandag: null,
+      activiteit_id: 'act-1',
+      prikker_id: null,
+      eetpoll_id: null,
+      gelezen_op: twoHoursAgoIso,
+      created_at: new Date(Date.now() - 18 * 3600 * 1000).toISOString()
+    },
+    {
+      bron: 'agenda',
+      id: 'mel-5',
+      huisgenoot_id: 'hg-josse',
+      soort: 'prikker_nieuw',
+      titel: 'Nieuwe datumprikker: Kerstdiner',
+      bericht: 'Aimee heeft een datumprikker gemaakt: Kerstdiner. Geef je beschikbaarheid door.',
+      status: 'sent',
+      week_maandag: null,
+      activiteit_id: null,
+      prikker_id: 'pr-1',
+      eetpoll_id: null,
+      gelezen_op: twoHoursAgoIso,
+      created_at: thirtyHoursAgoIso
+    },
+    {
+      bron: 'taak',
+      id: 'mel-6',
+      huisgenoot_id: 'hg-josse',
+      soort: 'ruilverzoek',
+      titel: 'Ruilverzoek van Lars',
+      bericht: 'Lars wil huistaken met je ruilen. Open de app om goed te keuren of af te wijzen.',
+      status: 'sent',
+      week_maandag: currentMonday,
+      activiteit_id: null,
+      prikker_id: null,
+      eetpoll_id: null,
+      gelezen_op: twoHoursAgoIso,
+      created_at: new Date(Date.now() - 48 * 3600 * 1000).toISOString()
+    },
+    {
+      bron: 'taak',
+      id: 'mel-lars-1',
+      huisgenoot_id: 'hg-lars',
+      soort: 'maandag',
+      titel: 'Huistaak vandaag: WC',
+      bericht: 'Alleen voor Lars zichtbaar.',
+      status: 'sent',
+      week_maandag: currentMonday,
+      activiteit_id: null,
+      prikker_id: null,
+      eetpoll_id: null,
+      gelezen_op: null,
+      created_at: nowIso
+    }
+  ];
+
+  const agendaTokens = {
+    'hg-josse': '0123456789abcdef0123456789abcdef'
+  };
+  const agendaVoorkeuren = {
+    'hg-josse': {
+      huisactiviteiten: true,
+      samen_eten_woonkamer: false,
+      verjaardagen: false,
+      huistaak: true
+    }
+  };
+
   return {
     today,
     currentMonday,
@@ -174,6 +298,9 @@ function createInitialDb() {
     eetpolls,
     woonkamerReserveringen,
     boodschappen,
+    meldingen,
+    agendaTokens,
+    agendaVoorkeuren,
     turven: [
       { id: 't-1', huisgenoot_id: 'hg-josse', product_id: 'prod-bier', aantal: 6, prijs_centen: 75, bron: 'tablet', created_at: nowIso, ongedaan_op: null }
     ],
@@ -213,8 +340,10 @@ function buildUserSession(role) {
       }
     };
   }
-  if (role === 'huisgenoot' || role === 'huisgenoot_nieuw') {
-    const hgId = role === 'huisgenoot_nieuw' ? 'hg-eline' : 'hg-josse';
+  if (role === 'huisgenoot' || role === 'huisgenoot_nieuw' || role === 'huisgenoot_inactief') {
+    const hgId = role === 'huisgenoot_nieuw'
+      ? 'hg-eline'
+      : (role === 'huisgenoot_inactief' ? 'hg-inactief' : 'hg-josse');
     const acc = db.accounts.find((a) => a.huisgenoot_id === hgId);
     const token = makeToken(hgId);
     return {
@@ -301,7 +430,7 @@ function buildHuistakenState(auth) {
     is_admin: auth.isAdmin,
     config: {
       start_maandag: '2026-11-16',
-      huisgenoot_volgorde: db.huisgenoten.map((h) => h.id),
+      huisgenoot_volgorde: db.huisgenoten.filter((h) => h.actief).map((h) => h.id),
       maandag_uur: '09:00',
       dinsdag_uur: '12:00',
       vrijdag_uur: '09:00',
@@ -352,9 +481,71 @@ async function handleRpc(name, body, auth, res) {
     return sendJson(res, 200, { linked: true, huisgenoot_id: hg.id, huisgenoot_naam: hg.naam, email: auth.email });
   }
   if (name === 'sd_admin_get_accounts_status') return sendJson(res, 200, db.accounts);
-  if (name === 'sd_get_anytimers_state') return sendJson(res, 200, { huisgenoten: db.huisgenoten, anytimers: [], correcties: [] });
-  if (name === 'sd_get_bak_state') return sendJson(res, 200, { huisgenoten: db.huisgenoten, soorten: [], tijden: [] });
-  if (name === 'sd_get_or_create_agenda_token') return sendJson(res, 200, { token: 'mock-ics-token' });
+  if (name === 'sd_get_anytimers_state') return sendJson(res, 200, { huisgenoten: db.huisgenoten.filter((h) => h.actief), anytimers: [], correcties: [] });
+  if (name === 'sd_get_bak_state') return sendJson(res, 200, { huisgenoten: db.huisgenoten.filter((h) => h.actief), soorten: [], tijden: [] });
+
+  if (name === 'sd_get_mijn_meldingen') {
+    const hg = db.huisgenoten.find((h) => h.id === auth.huisgenootId);
+    if (!hg || !hg.actief) {
+      return sendJson(res, 200, { actief: false, mijn_huisgenoot_id: auth.huisgenootId, items: [], ongelezen_aantal: 0 });
+    }
+    const items = db.meldingen
+      .filter((m) => m.huisgenoot_id === hg.id)
+      .slice()
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+      .slice(0, 30);
+    const unread = items.filter((m) => !m.gelezen_op).length;
+    return sendJson(res, 200, { actief: true, mijn_huisgenoot_id: hg.id, items, ongelezen_aantal: unread });
+  }
+
+  if (name === 'sd_mark_melding_gelezen') {
+    const hg = db.huisgenoten.find((h) => h.id === auth.huisgenootId && h.actief);
+    if (!hg) return sendJson(res, 403, { message: 'Alleen actieve huisgenoten kunnen meldingen lezen.' });
+    const found = db.meldingen.find((m) => m.id === body.p_id && m.bron === body.p_bron && m.huisgenoot_id === hg.id);
+    if (found && !found.gelezen_op) found.gelezen_op = new Date().toISOString();
+    return sendJson(res, 200, { ok: true, bron: body.p_bron, id: body.p_id });
+  }
+
+  if (name === 'sd_mark_alle_meldingen_gelezen') {
+    const hg = db.huisgenoten.find((h) => h.id === auth.huisgenootId && h.actief);
+    if (!hg) return sendJson(res, 403, { message: 'Alleen actieve huisgenoten kunnen meldingen lezen.' });
+    const nowIso = new Date().toISOString();
+    db.meldingen.forEach((m) => {
+      if (m.huisgenoot_id === hg.id && !m.gelezen_op) m.gelezen_op = nowIso;
+    });
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (name === 'sd_get_or_create_agenda_token') {
+    if (!auth.huisgenootId) return sendJson(res, 401, { message: 'Niet ingelogd als huisgenoot.' });
+    if (body.p_regenerate || !db.agendaTokens[auth.huisgenootId]) {
+      db.agendaTokens[auth.huisgenootId] = crypto.randomBytes(20).toString('hex');
+    }
+    if (!db.agendaVoorkeuren[auth.huisgenootId]) {
+      db.agendaVoorkeuren[auth.huisgenootId] = {
+        huisactiviteiten: true,
+        samen_eten_woonkamer: false,
+        verjaardagen: false,
+        huistaak: true
+      };
+    }
+    return sendJson(res, 200, {
+      token: db.agendaTokens[auth.huisgenootId],
+      voorkeuren: db.agendaVoorkeuren[auth.huisgenootId]
+    });
+  }
+
+  if (name === 'sd_set_agenda_voorkeuren') {
+    if (!auth.huisgenootId) return sendJson(res, 401, { message: 'Niet ingelogd als huisgenoot.' });
+    const prefs = {
+      huisactiviteiten: body.p_huisactiviteiten !== false,
+      samen_eten_woonkamer: !!body.p_samen_eten_woonkamer,
+      verjaardagen: !!body.p_verjaardagen,
+      huistaak: body.p_huistaak !== false
+    };
+    db.agendaVoorkeuren[auth.huisgenootId] = prefs;
+    return sendJson(res, 200, { ok: true, voorkeuren: prefs });
+  }
 
   if (name === 'sd_add_turf') {
     const hg = db.huisgenoten.find((h) => h.id === body.p_huisgenoot_id);
@@ -583,6 +774,45 @@ const server = http.createServer(async (req, res) => {
 
   if (pathname === '/api/push-config') {
     return sendJson(res, 200, { configured: false, publicKey: '' });
+  }
+
+  if (pathname.startsWith('/api/agenda/') && req.method === 'GET') {
+    let rawToken = pathname.replace('/api/agenda/', '').trim();
+    if (rawToken.toLowerCase().endsWith('.ics')) rawToken = rawToken.slice(0, -4);
+    const hgEntry = Object.entries(db.agendaTokens).find(([, tok]) => tok === rawToken);
+    if (!hgEntry) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('Ongeldige agendaroute.');
+    }
+    const hgId = hgEntry[0];
+    const activeHgs = db.huisgenoten.filter((h) => h.actief);
+    const nowParts = engine.getAmsterdamDateParts();
+    const currentMonday = engine.getTaskWeekMonday(nowParts.dateStr);
+    const actStart = engine.addDays(nowParts.dateStr, -30);
+    const actEnd = engine.addDays(nowParts.dateStr, 365);
+    const ics = buildIcsCalendar({
+      huisgenootId: hgId,
+      prefs: db.agendaVoorkeuren[hgId] || null,
+      currentMonday,
+      actStart,
+      actEnd,
+      cfg: { id: 1, start_maandag: '2026-11-16', huisgenoot_volgorde: activeHgs.map((h) => h.id) },
+      taken: db.taken,
+      vasteRuilen: [],
+      weekRuilen: [],
+      overdrachten: [],
+      activiteiten: db.activiteiten,
+      genodigden: [],
+      huisgenoten: activeHgs,
+      eetpolls: db.eetpolls,
+      eetpollAntwoorden: [],
+      woonkamerReserveringen: db.woonkamerReserveringen
+    });
+    res.writeHead(200, {
+      'Content-Type': 'text/calendar; charset=utf-8',
+      'Cache-Control': 'no-cache, max-age=60'
+    });
+    return res.end(ics);
   }
 
   if (pathname === '/api/notifications/event' && req.method === 'POST') {

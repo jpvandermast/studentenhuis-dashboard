@@ -1,13 +1,13 @@
 # Rapport ronde 05: meldingenlijst, agenda-koppeling en meldingen testen
 
-**Branch:** r05-meldingenlijst-agenda-koppeling (in bewerking) · **Laatste commit:** wordt bijgewerkt · **Status:** bezig bij stap 3
+**Branch:** r05-meldingenlijst-agenda-koppeling (in bewerking) · **Laatste commit:** wordt bijgewerkt · **Status:** bezig bij stap 4
 
 ## Voortgangslogboek
 - [x] Stap 0: Branch `r05-meldingenlijst-agenda-koppeling`, `docs/r05-3-plan.md` en start van rapport aangemaakt (`ad6b66c`)
 - [x] Stap 1: Database-migratie (`supabase/migration_r05.sql`) en SQL-tests (`tests/r05-sql-migratie.test.js`) — 73/73 tests groen (`89fef76`)
 - [x] Stap 2: Pure logica (`public/js/r05-logica.js`), ICS-filter, Push-TTL, H1/H4-tests — 81/81 tests groen (`d053eea`)
-- [x] Stap 3: Frontend UI (belletje, meldingenlijst, agenda-schakelaars) & integratietests — 85/85 tests groen
-- [ ] Stap 4: Mock-server uitbreiden & browsercontrole + screenshots (`docs/screenshots/r05/`)
+- [x] Stap 3: Frontend UI (belletje, meldingenlijst, agenda-schakelaars) & integratietests — 85/85 tests groen (`e942796`)
+- [x] Stap 4: Mock-server uitgebreid (`tests/mock/server.js`) & browsercontrole op 390×844, 1024×768 en 1194×834 (donker & licht) + 14 screenshots (`docs/screenshots/r05/`)
 - [ ] Stap 5: Documentatie (`README.md`, `AGENTS.md`), H1/H4-uitleg, eindrapport & eindcontrole
 
 ## Per eis
