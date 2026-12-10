@@ -1,6 +1,6 @@
 # Handmatige stappen ronde 05: meldingenlijst, agenda-koppeling en meldingen testen
 
-*Wat Claude Code al gedaan heeft: migratie uitgevoerd, ronde 05 gemerged en live, GitHub-planning gecontroleerd en één testmelding naar alleen Josse gestuurd (server zegt: verstuurd naar 1 toestel).*
+*Wat Claude Code al gedaan heeft: migratie uitgevoerd, ronde 05 gemerged en live, één testmelding naar alleen Josse gestuurd (server zegt: verstuurd naar 1 toestel), en op jouw verzoek de meldingstijden aangepast: geen herinnering meer voor huisactiviteiten, datumprikker om 17:00, Vercel Cron toegevoegd en de GitHub-planning gelijkgezet.*
 
 ## Stap 1: Testmelding en meldingenlijst op je telefoon
 - **Waarom:** controleren dat de testmelding (H3) echt op je telefoon binnenkwam en dat het belletje werkt.
@@ -11,14 +11,14 @@
   3. Tik rechtsboven op het belletje.
 - **Gelukt als:** je een lijst met je laatste meldingen ziet, met bovenaan de testmelding, en een tik op een huistaakmelding je naar Taken brengt.
 
-## Stap 2: Kies wat er met de te late huistaakmeldingen moet gebeuren
-- **Waarom:** in Beheer staan de huistaakmeldingen op 17:00, maar GitHub draait de planning om 09:00 en 12:00. Op die tijden stuurt de app nog niets. Meldingen komen alleen doordat GitHub uren te laat start: maandag 7 december om 21:32, dinsdag 8 december om 21:14.
-- **Waarom de AI dit niet kon:** in de eisen staat dat de live planning niet zonder jouw akkoord aangepast mag worden.
-- **Wat doen:** kies één van deze opties en zeg het tegen Claude Code:
-  1. **Vercel Cron erbij (advies):** Vercel roept de meldingen zelf aan om 17:00 (huistaken op maandag, dinsdag en vrijdag) en om 10:00 (verjaardagen, activiteiten en datumprikkers). Vercel kan tot een uur later zijn. GitHub blijft als reserve draaien. Dubbele meldingen kunnen niet: de app onthoudt wat al verstuurd is. Claude Code kan dit helemaal zelf doen.
-  2. **Laten zoals het is:** meldingen blijven vaak laat op de avond komen.
-- Vertel er meteen bij of de tijden zo goed zijn: maandag 17:00 "Huistaak vandaag", dinsdag 17:00 herinnering, vrijdag 17:00 vuilnis (H1).
-- **Gelukt als:** je keuze aan Claude Code is doorgegeven.
+## Stap 2: Vercel Cron aanzetten
+- **Waarom:** de meldingen gaan dan op tijd: om 10:00 verjaardagen, om 17:00 de huistaken (maandag, dinsdag, vrijdag) en "datumprikker sluit morgen". GitHub start de runs vaak uren te laat; GitHub blijft als reserve draaien.
+- **Waarom de AI dit niet kon:** Vercel Cron staat voor het hele project uit (sinds ronde 01, voor de maandafsluiting). Aanzetten kan alleen in het Vercel-dashboard, en Claude Code is daar niet ingelogd.
+- **Is dit veilig voor de maandafsluiting?** Ja. Die heeft Claude Code uit de planning gehaald, dus die gaat niet mee aan.
+- **Wat doen:**
+  1. Ga naar vercel.com → project **studentenhuis-dashboard** → **Settings** → **Cron Jobs**.
+  2. Klik op **Enable Cron Jobs**.
+- **Gelukt als:** je daar twee taken ziet, allebei naar `/api/notifications/cron`: `0 9 * * *` en `0 16 * * *`. En geen `/api/monthly-close`.
 
 ## Daarna
 Klaar: ronde 05 is de laatste fase van het plan uit ronde 03.
