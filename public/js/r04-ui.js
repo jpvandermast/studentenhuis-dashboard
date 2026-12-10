@@ -569,7 +569,9 @@
       if (mode === 'ipad' && ipadMaker) touchIpadIdleTimer();
     }
     startEl.addEventListener('change', syncAutoNextDay);
+    startEl.addEventListener('input', syncAutoNextDay);
     eindEl.addEventListener('change', syncAutoNextDay);
+    eindEl.addEventListener('input', syncAutoNextDay);
 
     function persistReservation(validPayload) {
       var btn = document.getElementById('r04-wk-submit');

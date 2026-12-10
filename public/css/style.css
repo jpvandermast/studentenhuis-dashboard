@@ -4558,6 +4558,23 @@ body.device-mobiel.sd-modal-open {
   color: var(--text-primary);
 }
 
+.vandaag-action-row.is-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.vandaag-action-btns.is-three {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  width: 100%;
+}
+
+.vandaag-action-btns.is-three .btn {
+  min-height: 44px;
+}
+
 .vandaag-shop-form {
   display: flex;
   gap: 8px;
@@ -4587,6 +4604,12 @@ body.device-mobiel.sd-modal-open {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+.r04-subview-header .btn,
+.r04-subview-header .tag {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .r04-subview-title {
@@ -4629,6 +4652,7 @@ body.device-mobiel.sd-modal-open {
 .r04-shop-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   padding: 10px 12px;
   background-color: var(--bg-elevated);
@@ -4647,7 +4671,7 @@ body.device-mobiel.sd-modal-open {
 }
 
 .r04-shop-main {
-  flex: 1 1 auto;
+  flex: 1 1 160px;
   min-width: 0;
 }
 
@@ -4655,7 +4679,7 @@ body.device-mobiel.sd-modal-open {
   font-size: 15px;
   font-weight: 700;
   color: var(--text-primary);
-  word-break: break-word;
+  overflow-wrap: break-word;
 }
 
 .r04-shop-title.is-strikethrough {
@@ -4676,6 +4700,7 @@ body.device-mobiel.sd-modal-open {
 .r04-shop-actions {
   display: flex;
   gap: 6px;
+  margin-left: auto;
   flex-shrink: 0;
 }
 

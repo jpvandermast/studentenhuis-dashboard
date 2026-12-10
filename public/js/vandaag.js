@@ -55,13 +55,13 @@
       actions.eetpolls.slice(0, 3 - itemsHtml.length).forEach(function (poll) {
         var makerNaam = hgMap[poll.maker_id] || 'Huisgenoot';
         itemsHtml.push(
-          '<div class="vandaag-action-row" data-vandaag-poll-row="' + SD.utils.escapeHtml(poll.id) + '">' +
+          '<div class="vandaag-action-row is-stacked" data-vandaag-poll-row="' + SD.utils.escapeHtml(poll.id) + '">' +
             '<div class="vandaag-action-info">' +
               '<div class="vandaag-action-kicker">Samen eten · ' + SD.utils.escapeHtml(formatShortDate(poll.datum)) + '</div>' +
               '<div class="vandaag-action-title">' + SD.utils.escapeHtml(poll.wat || 'Eet je mee?') + '</div>' +
               '<div class="vandaag-action-meta">Door ' + SD.utils.escapeHtml(makerNaam) + '</div>' +
             '</div>' +
-            '<div class="vandaag-action-btns">' +
+            '<div class="vandaag-action-btns is-three">' +
               '<button type="button" class="btn btn-sm btn-primary" data-vandaag-poll="' + SD.utils.escapeHtml(poll.id) + '" data-poll-status="ja">Ja</button>' +
               '<button type="button" class="btn btn-sm" data-vandaag-poll="' + SD.utils.escapeHtml(poll.id) + '" data-poll-status="misschien">Misschien</button>' +
               '<button type="button" class="btn btn-sm" data-vandaag-poll="' + SD.utils.escapeHtml(poll.id) + '" data-poll-status="nee">Nee</button>' +

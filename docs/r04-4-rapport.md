@@ -1,13 +1,14 @@
 # Rapport ronde 04: verjaardagen, samen eten, woonkamer en boodschappen
 
-**Branch:** r04-verjaardagen-eten-woonkamer-boodschappen (gepusht, niet gemerged) · **Laatste commit:** wordt bijgewerkt · **Status:** bezig (stap 4 klaar)
+**Branch:** r04-verjaardagen-eten-woonkamer-boodschappen (gepusht, niet gemerged) · **Laatste commit:** wordt bijgewerkt · **Status:** bezig (stap 5 klaar)
 
 ## Voortgangslogboek
 - [x] Stap 0: Branch `r04-verjaardagen-eten-woonkamer-boodschappen`, `docs/r04-3-plan.md` en start van rapport aangemaakt (commit `80c1822`)
 - [x] Stap 1: Database-migratie `supabase/migration_r04.sql` en SQL-tests (`tests/r04-sql-migratie.test.js`) (commit `d9f9269`)
 - [x] Stap 2: Pure logica (`public/js/r04-logica.js`), Vandaag-logica & meldingen + tests (`tests/r04-logica.test.js`, `tests/r04-meldingen.test.js`) (commit `e8d91bb`)
 - [x] Stap 3: API-laag (`public/js/api.js`) en r04 UI-module (`public/js/r04-ui.js`, `index.html`, `sw.js`) (commit `317335e`)
-- [x] Stap 4: Inhaken in Vandaag, Agenda, Meer, iPad, MacBook Admin & CSS + integratietests (`tests/r04-ui-integratie.test.js`)
+- [x] Stap 4: Inhaken in Vandaag, Agenda, Meer, iPad, MacBook Admin & CSS + integratietests (`tests/r04-ui-integratie.test.js`) (commit `5213fb4`)
+- [x] Stap 5: Lokale mock-server (`tests/mock/server.js`) en volledige browsercontrole + screenshots (`docs/screenshots/r04/`)
 - [ ] Stap 2: Pure logica (`public/js/r04-logica.js`), Vandaag-logica & meldingen + tests
 - [ ] Stap 3: API-laag & r04 UI-module (`public/js/r04-ui.js`)
 - [ ] Stap 4: Inhaken in Vandaag, Agenda, Meer, iPad, MacBook Admin & CSS
@@ -22,7 +23,8 @@
 
 ## Testresultaten
 - Tests: 70 van 70 groen (`npm test`) na Stap 4 (`dry_run` + gesimuleerde datums).
-- Syntax: `node --check` groen op alle `public/js/*.js` en `api/**/*.js` bestanden.
+- Browsercontrole: 390×844 (mobiel: pop-ups, Vandaag, Boodschappen, Agenda, Meer), 1024×768 en 1194×834 (iPad & MacBook Admin), donker & licht thema; console-errors: 0; horizontale scroll: nee (`scrollWidth <= clientWidth` op alle schermen).
+- Screenshots: `docs/screenshots/r04/` (29 screenshots van alle nieuwe/gewijzigde schermen in donker en licht).
 
 ## Gewijzigde en nieuwe bestanden
 - `docs/r04-3-plan.md` — uitvoeringsplan voor ronde 04
@@ -42,6 +44,8 @@
 - `public/js/app.js` & `public/index.html` — iPad-knop Boodschappen, mobiele boodschappenroute zonder 6e tab, startup pop-ups & realtime refresh
 - `public/js/admin.js` & `public/js/macbook.js` — admin beheer voor verjaardagen, eetpolls/woonkamer verwijderen en Boodschappenlijst
 - `public/css/style.css` — vormgeving voor r04-onderdelen in donker en licht thema
+- `tests/mock/server.js` — lokale mock-server (0 externe dependencies, WebSocket + RPC's + rollen via `?mock_role=...`)
+- `docs/screenshots/r04/*.png` — 29 screenshots van alle schermen in 390×844, 1024×768 en 1194×834 (donker + licht)
 - `tests/r04-ui-integratie.test.js` — integratietests voor alle nieuwe UI-koppelingen
 - `tests/r04-sql-migratie.test.js` — controle op `sd_`-prefix, RLS, `SECURITY DEFINER` + `search_path` en expliciete `REVOKE`/`GRANT`-rechten
 - `tests/r04-logica.test.js` — unit-tests voor verjaardagen, eetpolls, woonkamer en boodschappen
