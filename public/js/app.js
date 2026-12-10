@@ -1204,6 +1204,19 @@
       });
     }
 
+    // Mobiele bovenbalk: meldingenbelletje
+    var phoneBellBtn = document.getElementById('phone-bell-btn');
+    if (phoneBellBtn) {
+      phoneBellBtn.addEventListener('click', function () {
+        if (phoneMeldingenOpen) {
+          phoneMeldingenOpen = false;
+          setPhoneView(currentPhoneView);
+        } else {
+          openPhoneMeldingen(currentPhoneView);
+        }
+      });
+    }
+
     // Mobiele onderbalk (5 tabs)
     var phoneNav = document.getElementById('phone-bottom-nav');
     if (phoneNav) {
@@ -1278,6 +1291,9 @@
             if (SD.r04.checkStartupPopups) SD.r04.checkStartupPopups();
           }).catch(function () {});
         }
+        if (SD.r05 && SD.r05.loadMeldingen) {
+          SD.r05.loadMeldingen(true);
+        }
       });
     }
     refreshState(false);
@@ -1309,12 +1325,16 @@
             if (SD.r04.checkStartupPopups) SD.r04.checkStartupPopups();
           }).catch(function () {});
         }
+        if (SD.r05 && SD.r05.loadMeldingen) {
+          SD.r05.loadMeldingen(true);
+        }
       }
     });
   }
 
   var currentPhoneView = 'vandaag';
   var phoneBoodschappenOpen = false;
+  var phoneMeldingenOpen = false;
   var currentIpadPage = 'turven';
   var ipadTurfSubtab = 'turven';
   var ipadReturnTimer = null;
@@ -1393,6 +1413,8 @@
 
     if (SD.r04 && SD.r04.clearIpadState) SD.r04.clearIpadState();
     phoneBoodschappenOpen = false;
+    phoneMeldingenOpen = false;
+    if (SD.r05 && SD.r05.updateBellBadge) SD.r05.updateBellBadge();
     var allowed = ['vandaag', 'turven', 'taken', 'agenda', 'meer'];
     if (allowed.indexOf(view) === -1) view = 'vandaag';
 
@@ -1457,6 +1479,8 @@
   function openPhoneBoodschappen(returnView) {
     var targetReturn = (returnView === 'meer' || returnView === 'vandaag') ? returnView : 'vandaag';
     phoneBoodschappenOpen = true;
+    phoneMeldingenOpen = false;
+    if (SD.r05 && SD.r05.updateBellBadge) SD.r05.updateBellBadge();
     try { window.scrollTo(0, 0); } catch (e) {}
     var phoneRoot = document.getElementById('phone-huistaken-root');
     if (phoneRoot && SD.r04 && SD.r04.renderMobileBoodschappenView) {
@@ -1469,6 +1493,27 @@
 
   function isPhoneBoodschappenOpen() {
     return !!phoneBoodschappenOpen;
+  }
+
+  function openPhoneMeldingen(returnView) {
+    var allowed = ['vandaag', 'turven', 'taken', 'agenda', 'meer'];
+    var targetReturn = allowed.indexOf(returnView) !== -1 ? returnView : currentPhoneView;
+    phoneMeldingenOpen = true;
+    phoneBoodschappenOpen = false;
+    if (SD.r05 && SD.r05.updateBellBadge) SD.r05.updateBellBadge();
+    try { window.scrollTo(0, 0); } catch (e) {}
+    var phoneRoot = document.getElementById('phone-huistaken-root');
+    if (phoneRoot && SD.r05 && SD.r05.renderMobileMeldingenView) {
+      SD.r05.renderMobileMeldingenView(phoneRoot, function () {
+        phoneMeldingenOpen = false;
+        if (SD.r05 && SD.r05.updateBellBadge) SD.r05.updateBellBadge();
+        setPhoneView(targetReturn);
+      });
+    }
+  }
+
+  function isPhoneMeldingenOpen() {
+    return !!phoneMeldingenOpen;
   }
 
   function setIpadPage(page) {
@@ -1532,11 +1577,13 @@
     } else {
       setPhoneView(currentPhoneView);
     }
+    if (SD.r05 && SD.r05.updateBellBadge) SD.r05.updateBellBadge();
   }
 
   function onDeviceModeChanged(mode) {
     if (SD.settings) SD.settings.showOrHideLoginGate();
     if (mode === 'ipad') currentIpadPage = 'turven';
+    if (SD.r05 && SD.r05.loadMeldingen) SD.r05.loadMeldingen(true);
     syncActiveDeviceView();
   }
 
@@ -1552,6 +1599,9 @@
       SD.r04.loadState(true).then(function () {
         if (SD.r04.checkStartupPopups) SD.r04.checkStartupPopups();
       }).catch(function () {});
+    }
+    if (SD.r05 && SD.r05.loadMeldingen) {
+      SD.r05.loadMeldingen(true);
     }
     if (SD.admin && SD.admin.verifyExistingSession) {
       SD.admin.verifyExistingSession();
@@ -1585,6 +1635,8 @@
     getPhoneView: getPhoneView,
     openPhoneBoodschappen: openPhoneBoodschappen,
     isPhoneBoodschappenOpen: isPhoneBoodschappenOpen,
+    openPhoneMeldingen: openPhoneMeldingen,
+    isPhoneMeldingenOpen: isPhoneMeldingenOpen,
     getPhoneTakenSubtab: getPhoneTakenSubtab,
     setPhoneTakenSubtab: setPhoneTakenSubtab,
     setIpadPage: setIpadPage,
