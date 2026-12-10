@@ -21,23 +21,25 @@ async function hasAgendaDedupLog(dedupKey) {
   }
 }
 
-async function insertAgendaLog({ dedupKey, soort, activiteitId, prikkerId, huisgenootId, kanaal, titel, bericht, status, fout }) {
+async function insertAgendaLog({ dedupKey, soort, activiteitId, prikkerId, eetpollId, huisgenootId, kanaal, titel, bericht, status, fout }) {
   try {
+    const row = {
+      dedup_key: dedupKey || null,
+      soort,
+      activiteit_id: activiteitId || null,
+      prikker_id: prikkerId || null,
+      huisgenoot_id: huisgenootId || null,
+      kanaal: kanaal || 'none',
+      titel,
+      bericht,
+      status,
+      fout: fout || null
+    };
+    if (eetpollId) row.eetpoll_id = eetpollId;
     await supabaseFetch('/rest/v1/sd_agenda_melding_logs', {
       method: 'POST',
       headers: { Prefer: 'return=minimal' },
-      body: JSON.stringify({
-        dedup_key: dedupKey || null,
-        soort,
-        activiteit_id: activiteitId || null,
-        prikker_id: prikkerId || null,
-        huisgenoot_id: huisgenootId || null,
-        kanaal: kanaal || 'none',
-        titel,
-        bericht,
-        status,
-        fout: fout || null
-      })
+      body: JSON.stringify(row)
     });
   } catch (err) {
     // 409 conflict op dedup_key = al gelogd
@@ -96,6 +98,7 @@ async function sendAgendaNotification({
   soort,
   activiteitId,
   prikkerId,
+  eetpollId,
   dedupKey,
   titel,
   bericht,
@@ -160,7 +163,7 @@ async function sendAgendaNotification({
       }
       if (sentCount > 0) {
         await insertAgendaLog({
-          dedupKey, soort, activiteitId, prikkerId, huisgenootId,
+          dedupKey, soort, activiteitId, prikkerId, eetpollId, huisgenootId,
           kanaal: 'push', titel, bericht, status: 'sent', fout: null
         });
         return { status: 'sent', kanaal: 'push', sent: sentCount };
@@ -184,13 +187,13 @@ async function sendAgendaNotification({
     try {
       const mailRes = await sendFallbackEmail({ toEmail: email, titel, bericht });
       await insertAgendaLog({
-        dedupKey, soort, activiteitId, prikkerId, huisgenootId,
+        dedupKey, soort, activiteitId, prikkerId, eetpollId, huisgenootId,
         kanaal: 'email', titel, bericht, status: mailRes.status, fout: mailRes.error
       });
       return { status: mailRes.status, kanaal: 'email', error: mailRes.error };
     } catch (err) {
       await insertAgendaLog({
-        dedupKey, soort, activiteitId, prikkerId, huisgenootId,
+        dedupKey, soort, activiteitId, prikkerId, eetpollId, huisgenootId,
         kanaal: 'email', titel, bericht, status: 'failed', fout: err.message || String(err)
       });
       return { status: 'failed', kanaal: 'email', error: err.message || String(err) };
@@ -199,7 +202,7 @@ async function sendAgendaNotification({
 
   // 3. Geen push en geen e-mail -> alleen pop-up in app (geen fout)
   await insertAgendaLog({
-    dedupKey, soort, activiteitId, prikkerId, huisgenootId,
+    dedupKey, soort, activiteitId, prikkerId, eetpollId, huisgenootId,
     kanaal: 'none', titel, bericht, status: 'no_channel', fout: 'Geen push-abonnement en geen e-mailadres.'
   });
   return { status: 'no_channel', kanaal: 'none' };
