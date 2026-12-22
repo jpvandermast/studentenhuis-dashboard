@@ -1,0 +1,21 @@
+name: Maandafsluiting (reserve)
+
+# Reserve naast Vercel Cron (vercel.json, 01:00 UTC op de 1e). Een maand sluit maar een keer af:
+# is Vercel al geweest, dan antwoordt de app "was al afgesloten" en gaat er niets dubbel uit.
+# Bewust alleen op planning: elke aanroep met CRON_SECRET sluit echt een maand af en verstuurt mails.
+on:
+  schedule:
+    # De 1e van de maand om 07:00 UTC (08:00 in wintertijd, 09:00 in zomertijd)
+    - cron: '0 7 1 * *'
+
+permissions: {}
+
+jobs:
+  maandafsluiting:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Roep de maandafsluiting aan
+        run: |
+          curl --fail --silent --show-error --max-time 300 \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "https://studentenhuis-dashboard.vercel.app/api/monthly-close"
