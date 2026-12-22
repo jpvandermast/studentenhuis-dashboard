@@ -133,10 +133,12 @@ test('meldingstijden: geen activiteitherinnering, verjaardag vanaf 10:00, datump
   }
 });
 
-test('vercel.json: alleen de twee meldingen-crons, maandafsluiting staat er niet in', () => {
+// Eis veranderd op 23 dec 2026 (akkoord Josse): de maandafsluiting staat nu aan.
+test('vercel.json: precies de twee meldingen-crons en de maandafsluiting', () => {
   const cfg = require('../vercel.json');
   assert.deepEqual(cfg.crons, [
     { path: '/api/notifications/cron', schedule: '0 9 * * *' },
-    { path: '/api/notifications/cron', schedule: '0 16 * * *' }
+    { path: '/api/notifications/cron', schedule: '0 16 * * *' },
+    { path: '/api/monthly-close', schedule: '0 1 1 * *' }
   ]);
 });
