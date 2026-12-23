@@ -366,8 +366,8 @@ function createInitialDb() {
       gekozen_optie_id: null,
       genodigden: huisgenoten.filter((h) => h.actief).map((h) => h.id),
       opties: [
-        { id: 'opt-1', datum: amsterdamDateStr(5), tijd: '19:00' },
-        { id: 'opt-2', datum: amsterdamDateStr(7), tijd: '19:00' }
+        { id: 'opt-1', datum: amsterdamDateStr(5), hele_dag: false, start_tijd: '19:00', eind_tijd: null, volgorde: 1 },
+        { id: 'opt-2', datum: amsterdamDateStr(7), hele_dag: true, start_tijd: null, eind_tijd: null, volgorde: 2 }
       ],
       antwoorden: [
         { optie_id: 'opt-1', huisgenoot_id: 'hg-aimee', status: 'ja' },
@@ -380,22 +380,35 @@ function createInitialDb() {
   const maandoverzichten = [
     {
       id: 'mo-2026-11',
-      maand_sleutel: '2026-11',
-      maand_naam: 'november 2026',
       jaar: 2026,
       maand: 11,
-      totaal_aantal: 142,
-      totaal_centen: 13490,
+      maand_sleutel: '2026-11',
+      periode_start: '2026-10-31T23:00:00.000Z',
+      periode_eind: '2026-11-30T23:00:00.000Z',
+      totaal_aantal: 82,
+      totaal_centen: 7790,
+      product_totalen: [],
+      wbw_tekst: 'OVERZICHT VOOR WIE BETAALT WAT — NOVEMBER 2026',
+      groepsapp_tekst: 'Hoi allemaal! De turflijst van november 2026 is afgesloten:',
+      afgesloten_op: thirtyHoursAgoIso,
       mail_status: 'sent',
       sheet_status: 'synced',
-      regels: [
-        { huisgenoot_id: 'hg-josse', huisgenoot_naam: 'Josse', totaal_aantal: 22, totaal_centen: 2090 },
-        { huisgenoot_id: 'hg-lars', huisgenoot_naam: 'Lars', totaal_aantal: 28, totaal_centen: 2660 },
-        { huisgenoot_id: 'hg-sophie', huisgenoot_naam: 'Sophie', totaal_aantal: 18, totaal_centen: 1710 },
-        { huisgenoot_id: 'hg-aimee', huisgenoot_naam: 'Aimee', totaal_aantal: 14, totaal_centen: 1330 }
-      ],
-      created_at: thirtyHoursAgoIso
+      activiteiten_overzicht: []
     }
+  ];
+
+  const maandoverzichtRegels = [
+    ['hg-josse', 'Josse', 22, 2090],
+    ['hg-lars', 'Lars', 28, 2660],
+    ['hg-sophie', 'Sophie', 18, 1710],
+    ['hg-aimee', 'Aimee', 14, 1330]
+  ].map(([huisgenoot_id, huisgenoot_naam, totaal_aantal, totaal_centen], i) => ({
+    id: 'mr-' + i, maandoverzicht_id: 'mo-2026-11', huisgenoot_id, huisgenoot_naam, totaal_aantal, totaal_centen, per_product: [], activiteiten_detail: []
+  }));
+
+  const voorraadMutaties = [
+    { id: 'vm-1', product_id: 'prod-bier', aantal_delta: 24, nieuwe_voorraad: 48, bron: 'tablet', notitie: 'Krat erbij', created_at: twoHoursAgoIso },
+    { id: 'vm-2', product_id: 'prod-fris', aantal_delta: -3, nieuwe_voorraad: 24, bron: 'admin', notitie: 'Geteld', created_at: thirtyHoursAgoIso }
   ];
 
   const maandafsluitingLogs = [
@@ -414,6 +427,9 @@ function createInitialDb() {
     accounts,
     producten,
     maandoverzichten,
+    maandoverzichtRegels,
+    voorraadBijhouden: false,
+    voorraadMutaties,
     maandafsluitingLogs,
     persoonlijkeMailLogs,
     taken: takenWithId,
@@ -435,8 +451,10 @@ function createInitialDb() {
     prikkers,
     statussen: [],
     turven: [
-      { id: 't-1', huisgenoot_id: 'hg-josse', product_id: 'prod-bier', aantal: 6, prijs_centen: 75, bron: 'telefoon', created_at: nowIso, ongedaan_op: null },
-      { id: 't-2', huisgenoot_id: 'hg-josse', product_id: 'prod-fris', aantal: 1, prijs_centen: 100, bron: 'telefoon', created_at: twoHoursAgoIso, ongedaan_op: null },
+      { id: 't-ongedaan', huisgenoot_id: 'hg-sophie', product_id: 'prod-bier', aantal: 2, prijs_centen: 75, bron: 'tablet', created_at: twoHoursAgoIso, ongedaan_op: nowIso },
+      { id: 't-activiteit', huisgenoot_id: null, activiteit_id: 'act-1', geturfd_door_id: 'hg-aimee', product_id: 'prod-bier', aantal: 4, prijs_centen: 75, bron: 'tablet', created_at: twoHoursAgoIso, ongedaan_op: null },
+      { id: 't-1', huisgenoot_id: 'hg-josse', product_id: 'prod-bier', aantal: 6, prijs_centen: 75, bron: 'tablet', created_at: nowIso, ongedaan_op: null },
+      { id: 't-2', huisgenoot_id: 'hg-josse', product_id: 'prod-fris', aantal: 1, prijs_centen: 100, bron: 'tablet', created_at: twoHoursAgoIso, ongedaan_op: null },
       { id: 't-3', huisgenoot_id: 'hg-eline', product_id: 'prod-bier', aantal: 12, prijs_centen: 75, bron: 'tablet', created_at: twoHoursAgoIso, ongedaan_op: null },
       { id: 't-4', huisgenoot_id: 'hg-laurens', product_id: 'prod-bier', aantal: 15, prijs_centen: 75, bron: 'tablet', created_at: twoHoursAgoIso, ongedaan_op: null },
       { id: 't-5', huisgenoot_id: 'hg-lars', product_id: 'prod-bier', aantal: 9, prijs_centen: 75, bron: 'tablet', created_at: twoHoursAgoIso, ongedaan_op: null }
@@ -571,7 +589,7 @@ function buildDashboardState() {
   }
   return {
     server_now: new Date().toISOString(),
-    voorraad_bijhouden: false,
+    voorraad_bijhouden: db.voorraadBijhouden,
     huidige_maand: { jaar: 2026, maand: 12, maand_sleutel: '2026-12', maand_naam: 'december' },
     huisgenoten: activeHgs,
     producten: activeProds,
@@ -596,7 +614,8 @@ function buildHuistakenState(auth) {
       maandag_uur: '09:00',
       dinsdag_uur: '12:00',
       vrijdag_uur: '09:00',
-      meldingen_gepauzeerd: false
+      meldingen_gepauzeerd: false,
+      pauze_tot: null
     },
     taken: db.taken,
     huisgenoten: db.huisgenoten.filter((h) => h.actief),
@@ -630,7 +649,7 @@ async function handleRpc(name, body, auth, res) {
   if (name === 'sd_get_dashboard_state') return sendJson(res, 200, buildDashboardState());
   if (name === 'sd_get_huistaken_state') return sendJson(res, 200, buildHuistakenState(auth));
   if (name === 'sd_get_r04_state') return sendJson(res, 200, buildR04State(auth));
-  if (name === 'sd_voorraad_is_actief') return sendJson(res, 200, false);
+  if (name === 'sd_voorraad_is_actief') return sendJson(res, 200, db.voorraadBijhouden);
   if (name === 'sd_is_admin') return sendJson(res, 200, auth.isAdmin);
   if (name === 'sd_get_login_roster') {
     return sendJson(res, 200, db.huisgenoten.filter((h) => h.actief).map((h) => ({
@@ -696,7 +715,7 @@ async function handleRpc(name, body, auth, res) {
       product_id: prod.id,
       aantal: 1,
       prijs_centen: prod.prijs_centen,
-      bron: body.p_bron || 'tablet',
+      bron: body.p_bron === 'offline' ? 'offline' : 'tablet',
       created_at: createdAt,
       ongedaan_op: null
     };
@@ -766,7 +785,7 @@ async function handleRpc(name, body, auth, res) {
       product_id: prod.id,
       aantal: qty,
       prijs_centen: prod.prijs_centen,
-      bron: body.p_bron || 'tablet',
+      bron: body.p_bron === 'offline' ? 'offline' : 'tablet',
       created_at: createdAt,
       ongedaan_op: null
     };
@@ -844,6 +863,30 @@ async function handleRpc(name, body, auth, res) {
     db.anytimers.push(item);
     return sendJson(res, 200, item);
   }
+  if (name === 'sd_admin_set_voorraad_bijhouden') {
+    if (!auth.isAdmin) return sendJson(res, 403, { message: 'Geen admin-rechten.' });
+    db.voorraadBijhouden = !!body.p_actief;
+    return sendJson(res, 200, db.voorraadBijhouden);
+  }
+  if (name === 'sd_admin_set_voorraad') {
+    if (!auth.isAdmin) return sendJson(res, 403, { message: 'Geen admin-rechten.' });
+    const prod = db.producten.find((p) => p.id === body.p_product_id);
+    if (!prod) return sendJson(res, 400, { message: 'Product niet gevonden.' });
+    const delta = body.p_nieuwe_voorraad - prod.voorraad;
+    prod.voorraad = body.p_nieuwe_voorraad;
+    db.voorraadMutaties.push({
+      id: 'vm-' + crypto.randomUUID().slice(0, 8), product_id: prod.id, aantal_delta: delta,
+      nieuwe_voorraad: prod.voorraad, bron: 'admin', notitie: body.p_notitie || null, created_at: new Date().toISOString()
+    });
+    return sendJson(res, 200, { product_id: prod.id, product_naam: prod.naam, nieuwe_voorraad: prod.voorraad });
+  }
+  if (name === 'sd_admin_undo_turf') {
+    if (!auth.isAdmin) return sendJson(res, 403, { message: 'Geen admin-rechten.' });
+    const turf = db.turven.find((t) => t.id === body.p_turf_id && !t.ongedaan_op);
+    if (!turf) return sendJson(res, 400, { message: 'Turf niet gevonden of al ongedaan gemaakt.' });
+    turf.ongedaan_op = new Date().toISOString();
+    return sendJson(res, 200, { undone_id: turf.id });
+  }
   if (name === 'sd_admin_set_anytimer_aantal') {
     if (!auth.isAdmin) return sendJson(res, 403, { message: 'Alleen de admin mag dit.' });
     const hId = body.p_houder_id;
@@ -882,7 +925,7 @@ async function handleRpc(name, body, auth, res) {
       oud_aantal: oud,
       nieuw_aantal: nieuw,
       notitie: body.p_notitie || null,
-      created_at: new Date().toISOString()
+      aangepast_op: new Date().toISOString()
     });
     return sendJson(res, 200, { ok: true, oud_aantal: oud, nieuw_aantal: nieuw });
   }
@@ -1269,33 +1312,83 @@ async function handleRpc(name, body, auth, res) {
   return sendJson(res, 200, { ok: true });
 }
 
+// Kolommen zoals in de echte database (nagekeken op 23 december 2026). De mock geeft
+// alleen deze velden terug en weigert onbekende kolommen, net als Supabase.
+const TABELLEN = {
+  sd_producten: { rijen: () => db.producten, kolommen: 'id naam prijs_centen voorraad lage_voorraad_drempel standaard_verpakking is_standaard volgorde actief created_at updated_at' },
+  sd_huisgenoten: { rijen: () => db.huisgenoten, kolommen: 'id naam kleur volgorde actief created_at updated_at verjaardag_dag verjaardag_maand' },
+  sd_activiteiten: { rijen: () => db.activiteiten, kolommen: 'id titel datum hele_dag start_tijd eind_tijd locatie omschrijving created_at updated_at voor_iedereen uitgenodigd_op datum_gewijzigd_op gemaakt_door_id prikker_id bron' },
+  sd_turven: {
+    rijen: () => db.turven,
+    kolommen: 'id huisgenoot_id product_id aantal prijs_centen client_id voorraad_afgetrokken bron notitie created_at ongedaan_op activiteit_id geturfd_door_id',
+    // Twee koppelingen naar sd_huisgenoten: zonder "!sleutel" weigert Supabase de query.
+    koppelingen: { 'sd_huisgenoten!sd_turven_huisgenoot_id_fkey': 'huisgenoot_id', 'sd_huisgenoten!sd_turven_geturfd_door_id_fkey': 'geturfd_door_id', sd_producten: 'product_id', sd_activiteiten: 'activiteit_id' }
+  },
+  sd_voorraad_mutaties: { rijen: () => db.voorraadMutaties, kolommen: 'id product_id aantal_delta nieuwe_voorraad bron notitie created_at', koppelingen: { sd_producten: 'product_id' } },
+  sd_maandoverzichten: {
+    rijen: () => db.maandoverzichten,
+    kolommen: 'id jaar maand maand_sleutel periode_start periode_eind totaal_aantal totaal_centen product_totalen wbw_tekst groepsapp_tekst afgesloten_op mail_status mail_fout mail_verstuurd_op sheet_status sheet_fout sheet_gesynct_op activiteiten_overzicht',
+    lijsten: { sd_maandoverzicht_regels: 'maandoverzicht_id' }
+  },
+  sd_maandoverzicht_regels: { rijen: () => db.maandoverzichtRegels, kolommen: 'id maandoverzicht_id huisgenoot_id huisgenoot_naam totaal_aantal totaal_centen per_product activiteiten_detail' },
+  sd_maandafsluiting_logs: { rijen: () => db.maandafsluitingLogs, kolommen: 'id maand_sleutel actie status details created_at' },
+  sd_persoonlijke_mail_logs: { rijen: () => db.persoonlijkeMailLogs, kolommen: 'id maand_sleutel huisgenoot_id huisgenoot_naam email status fout created_at' },
+  // Agendameldingen staan in een andere tabel (sd_agenda_melding_logs).
+  sd_melding_logs: {
+    rijen: () => db.meldingen.filter((m) => m.bron === 'taak'),
+    kolommen: 'id dedup_key soort week_maandag huisgenoot_id titel bericht status fout created_at gelezen_op',
+    koppelingen: { sd_huisgenoten: 'huisgenoot_id' }
+  }
+};
+
+function kiesVelden(tabel, rij, select) {
+  const def = TABELLEN[tabel];
+  const kolommen = def.kolommen.split(' ');
+  const uit = {};
+  (select.match(/[^,(]+(\([^)]*\))?/g) || []).map((d) => d.trim()).forEach((deel) => {
+    const embed = deel.match(/^([^(]+)\((.*)\)$/);
+    if (!embed) {
+      if (deel !== '*' && !kolommen.includes(deel)) throw new Error(`column ${tabel}.${deel} does not exist`);
+      (deel === '*' ? kolommen : [deel]).forEach((k) => { uit[k] = rij[k] === undefined ? null : rij[k]; });
+      return;
+    }
+    const doel = embed[1].split('!')[0];
+    const viaId = def.koppelingen && def.koppelingen[embed[1]];
+    const viaLijst = def.lijsten && def.lijsten[embed[1]];
+    if (viaId) {
+      const ander = TABELLEN[doel].rijen().find((x) => x.id === rij[viaId]);
+      uit[doel] = ander ? kiesVelden(doel, ander, embed[2]) : null;
+    } else if (viaLijst) {
+      uit[doel] = TABELLEN[doel].rijen().filter((x) => x[viaLijst] === rij.id).map((x) => kiesVelden(doel, x, embed[2]));
+    } else {
+      throw new Error(`Could not find a relationship between '${tabel}' and '${embed[1]}'`);
+    }
+  });
+  return uit;
+}
+
+function leesTabel(tabel, query) {
+  const volgorde = (query.get('order') || '').split(',').filter(Boolean).map((o) => o.split('.'));
+  const rijen = TABELLEN[tabel].rijen().slice().sort((a, b) => {
+    for (const [kolom, richting] of volgorde) {
+      if (a[kolom] === b[kolom]) continue;
+      return (a[kolom] > b[kolom] ? 1 : -1) * (richting === 'desc' ? -1 : 1);
+    }
+    return 0;
+  });
+  const limiet = query.get('limit') === null ? rijen.length : Number(query.get('limit'));
+  return rijen.slice(0, limiet).map((r) => kiesVelden(tabel, r, query.get('select') || '*'));
+}
+
 function handleTableRest(req, pathname, query, body, res) {
   const table = pathname.replace('/rest/v1/', '').split('/')[0];
   if (req.method === 'GET') {
-    if (table === 'sd_producten') return sendJson(res, 200, db.producten);
-    if (table === 'sd_huisgenoten') return sendJson(res, 200, db.huisgenoten);
-    if (table === 'sd_turven') {
-      const hMap = Object.fromEntries(db.huisgenoten.map((h) => [h.id, h]));
-      const pMap = Object.fromEntries(db.producten.map((p) => [p.id, p]));
-      return sendJson(res, 200, (db.turven || []).slice().reverse().map((t) => Object.assign({}, t, {
-        sd_huisgenoten: hMap[t.huisgenoot_id] ? { naam: hMap[t.huisgenoot_id].naam } : null,
-        sd_producten: pMap[t.product_id] ? { naam: pMap[t.product_id].naam } : null,
-        huisgenoot_naam: hMap[t.huisgenoot_id] ? hMap[t.huisgenoot_id].naam : '?',
-        product_naam: pMap[t.product_id] ? pMap[t.product_id].naam : 'Bier'
-      })));
+    if (!TABELLEN[table]) return sendJson(res, 404, { message: `Could not find the table 'public.${table}'` });
+    try {
+      return sendJson(res, 200, leesTabel(table, query));
+    } catch (err) {
+      return sendJson(res, 400, { message: err.message });
     }
-    if (table === 'sd_voorraad_mutaties') return sendJson(res, 200, []);
-    if (table === 'sd_maandoverzichten') return sendJson(res, 200, db.maandoverzichten || []);
-    if (table === 'sd_maandafsluiting_logs') return sendJson(res, 200, db.maandafsluitingLogs || []);
-    if (table === 'sd_melding_logs') {
-      const hMap = Object.fromEntries(db.huisgenoten.map((h) => [h.id, h]));
-      return sendJson(res, 200, (db.meldingen || []).map((m) => Object.assign({}, m, {
-        sd_huisgenoten: hMap[m.huisgenoot_id] ? { naam: hMap[m.huisgenoot_id].naam } : null,
-        huisgenoot_naam: hMap[m.huisgenoot_id] ? hMap[m.huisgenoot_id].naam : ''
-      })));
-    }
-    if (table === 'sd_persoonlijke_mail_logs') return sendJson(res, 200, db.persoonlijkeMailLogs || []);
-    return sendJson(res, 200, []);
   }
   if (req.method === 'PATCH' && table === 'sd_huisgenoten') {
     const id = String(query.get('id') || '').replace(/^eq\./, '');
