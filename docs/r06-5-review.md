@@ -199,4 +199,7 @@ Beheer zocht namen op een plek waar de database ze niet neerzet. De testserver g
 - Browser op de mock-server: alle 12 onderdelen geopend, 0 console-fouten. Ingelogd op de echte gegevens is niet getest.
 
 ### Opgevallen, niet aangepast
-In Beheer staan nog technische woorden uit de database, zoals `sent`, `cron_close` en `admin_correctie`.
+In de logboeken van Beheer staan nog technische woorden uit de database, zoals `sent` en `cron_close`.
+
+### Aanvulling: kolom "Waar"
+De kolom "Waar" is weg bij Turven en "Laatst geturfd": de database bewaart elke gewone turf als `tablet`, dus die zei niets. Alleen `admin_correctie` ("Correctie") en `offline` ("Offline") krijgen een label, net als in het oude beheer. Geen databasewijziging. Tests 106/106, browser 0 console-fouten.

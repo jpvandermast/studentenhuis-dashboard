@@ -456,7 +456,8 @@ function createInitialDb() {
       { id: 't-1', huisgenoot_id: 'hg-josse', product_id: 'prod-bier', aantal: 6, prijs_centen: 75, bron: 'tablet', created_at: nowIso, ongedaan_op: null },
       { id: 't-2', huisgenoot_id: 'hg-josse', product_id: 'prod-fris', aantal: 1, prijs_centen: 100, bron: 'tablet', created_at: twoHoursAgoIso, ongedaan_op: null },
       { id: 't-3', huisgenoot_id: 'hg-eline', product_id: 'prod-bier', aantal: 12, prijs_centen: 75, bron: 'tablet', created_at: twoHoursAgoIso, ongedaan_op: null },
-      { id: 't-4', huisgenoot_id: 'hg-laurens', product_id: 'prod-bier', aantal: 15, prijs_centen: 75, bron: 'tablet', created_at: twoHoursAgoIso, ongedaan_op: null },
+      { id: 't-4', huisgenoot_id: 'hg-laurens', product_id: 'prod-bier', aantal: 15, prijs_centen: 75, bron: 'offline', created_at: twoHoursAgoIso, ongedaan_op: null },
+      { id: 't-correctie', huisgenoot_id: 'hg-lars', product_id: 'prod-bier', aantal: -1, prijs_centen: 75, bron: 'admin_correctie', notitie: 'Dubbel geturfd', created_at: twoHoursAgoIso, ongedaan_op: null },
       { id: 't-5', huisgenoot_id: 'hg-lars', product_id: 'prod-bier', aantal: 9, prijs_centen: 75, bron: 'tablet', created_at: twoHoursAgoIso, ongedaan_op: null }
     ],
     notificationEvents: []

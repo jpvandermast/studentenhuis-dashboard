@@ -62,7 +62,10 @@
 
   function turfWatHtml(t) {
     var wat = esc(naamUit(t.sd_producten, 'Drankje')) + (t.aantal !== 1 ? ' × ' + t.aantal : '');
-    return t.ongedaan_op ? '<s class="ds-sub">' + wat + '</s> <span class="ds-small">Ongedaan</span>' : wat;
+    // De database bewaart elke gewone turf als 'tablet', dus alleen de uitzonderingen zeggen iets.
+    var label = { admin_correctie: 'Correctie', offline: 'Offline' }[t.bron];
+    return (t.ongedaan_op ? '<s class="ds-sub">' + wat + '</s> <span class="ds-small">Ongedaan</span>' : wat) +
+      (label ? ' <span class="open">' + label + '</span>' : '');
   }
 
   function maandTitel(m) {
@@ -223,8 +226,8 @@
       '</div>' +
       '<div class="m2">' +
         '<section><h2 class="ds-section">Laatst geturfd</h2>' +
-          tableHtml(['Wie', 'Wat', 'Wanneer', 'Waar'], (cache.recentTurven || []).slice(0, 6).map(function (t) {
-            return '<tr><td>' + turfWieHtml(t, hMap) + '</td><td>' + turfWatHtml(t) + '</td><td>' + esc(SD.utils.formatDutchDateTime(t.created_at)) + '</td><td>' + esc(t.bron || '') + '</td></tr>';
+          tableHtml(['Wie', 'Wat', 'Wanneer'], (cache.recentTurven || []).slice(0, 6).map(function (t) {
+            return '<tr><td>' + turfWieHtml(t, hMap) + '</td><td>' + turfWatHtml(t) + '</td><td>' + esc(SD.utils.formatDutchDateTime(t.created_at)) + '</td></tr>';
           }).join(''), 'Nog geen turven') +
         '</section>' +
         '<section><h2 class="ds-section">Komt eraan</h2><div class="ds-list">' +
@@ -483,7 +486,6 @@
         '<td>' + turfWieHtml(t, hMap) + '</td>' +
         '<td>' + turfWatHtml(t) + '</td>' +
         '<td>' + esc(SD.utils.formatDutchDateTime(t.created_at)) + '</td>' +
-        '<td>' + esc(t.bron || '') + '</td>' +
         '<td style="text-align:right">' + (t.ongedaan_op ? '' : '<button type="button" class="ds-icon-btn" data-mb-turf-del="' + esc(t.id) + '" aria-label="Turf weghalen">' + ic('trash') + '</button>') + '</td>' +
       '</tr>';
     }).join('');
@@ -501,7 +503,7 @@
     }
 
     main.innerHTML = header('Turven', '<button type="button" class="ds-btn main" id="mb-corr-btn">Correctie maken</button>', 'Laatste ' + (cache.recentTurven || []).length + ' turven') +
-      tableHtml(['Wie', 'Wat', 'Wanneer', 'Waar', ''], rows, 'Nog geen turven') +
+      tableHtml(['Wie', 'Wat', 'Wanneer', ''], rows, 'Nog geen turven') +
       voorraadHtml;
 
     main.querySelector('#mb-corr-btn').addEventListener('click', openCorrectiePanel);

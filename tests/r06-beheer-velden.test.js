@@ -78,7 +78,11 @@ test('Beheer toont namen, aantallen en ongedaan gemaakte turven uit de echte que
     assert.match(rij(html, 'Sophie'), /<s [^>]*>Bier × 2<\/s>.*Ongedaan/, sectie + ': ongedaan');
     assert.doesNotMatch(html, /Drankje|>\?</, sectie);
     assert.doesNotMatch(html, /undefined|NaN/, sectie);
+    assert.match(rij(html, 'Laurens'), /Bier × 15 <span class="open">Offline</, sectie);
+    assert.doesNotMatch(html, /Waar<|tablet/, sectie + ': geen kolom Waar');
   }
+  assert.match(rij(main.innerHTML, 'Bier × -1'), /Lars.*<span class="open">Correctie</);
+  assert.doesNotMatch(rij(main.innerHTML, 'Eline'), /class="open"/, 'gewone turf heeft geen label');
   assert.doesNotMatch(main.innerHTML, /data-mb-turf-del="t-ongedaan"/, 'ongedaan turf is niet nog eens weg te halen');
   assert.match(rij(main.innerHTML, 'Krat erbij'), /Bier<\/td><td class="num">\+24</);
   assert.match(rij(main.innerHTML, '-3<'), /Fris/);
