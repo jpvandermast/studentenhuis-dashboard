@@ -546,14 +546,11 @@
 
     var ht = SD.huistaken && SD.huistaken.getState ? SD.huistaken.getState() : null;
     var r04 = SD.r04 && SD.r04.getState ? SD.r04.getState() : null;
-    if (!ht && SD.huistaken && SD.huistaken.loadState && navigator.onLine !== false) {
-      SD.huistaken.loadState(null);
-    }
     if (!r04 && SD.r04 && SD.r04.loadState && navigator.onLine !== false) {
-      SD.r04.loadState(false);
+      SD.r04.loadState(false).catch(function () {});
     }
     if (!ht) {
-      container.innerHTML = SD.dsUi.renderSkeleton('Agenda', 'list');
+      SD.huistaken.showLoadingOrError(container, 'Agenda');
       return;
     }
 
@@ -613,13 +610,13 @@
       });
 
       container.querySelector('#ag-ipad-add').addEventListener('click', function () {
-        openAddMenu('ipad', function () { renderAgendaPage(container, o); });
+        openAddMenu('ipad', function () { if (SD.app && SD.app.renderAll) SD.app.renderAll(); });
       });
       container.querySelectorAll('[data-ag-ev]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var key = btn.getAttribute('data-ag-ev');
           var found = allEvents.find(function (e) { return (e.kind + ':' + e.id) === key; });
-          if (found) openEventDetail(found, true, function () { renderAgendaPage(container, o); });
+          if (found) openEventDetail(found, true, function () { if (SD.app && SD.app.renderAll) SD.app.renderAll(); });
         });
       });
       container.querySelectorAll('[data-ag-pr]').forEach(function (btn) {
@@ -691,7 +688,7 @@
     });
 
     container.querySelector('#ag-add-btn').addEventListener('click', function () {
-      openAddMenu('mobiel', function () { renderAgendaPage(container, { mode: 'mobiel' }); });
+      openAddMenu('mobiel', function () { if (SD.app && SD.app.renderAll) SD.app.renderAll(); });
     });
 
     var moreBtn = container.querySelector('#ag-more-month');
@@ -729,7 +726,7 @@
       btn.addEventListener('click', function () {
         var key = btn.getAttribute('data-ag-ev');
         var found = allEvents.find(function (e) { return (e.kind + ':' + e.id) === key; });
-        if (found) openEventDetail(found, false, function () { renderAgendaPage(container, o); });
+        if (found) openEventDetail(found, false, function () { if (SD.app && SD.app.renderAll) SD.app.renderAll(); });
       });
     });
   }

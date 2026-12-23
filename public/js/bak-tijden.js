@@ -543,7 +543,7 @@
       btn.addEventListener('click', function () {
         var id = btn.getAttribute('data-bt-del-own');
         var row = (cachedState.tijden || []).find(function (t) { return t.id === id; });
-        if (row) deleteTimeWithUndo(row, function () { render(container, o); });
+        if (row) deleteTimeWithUndo(row, function () { if (SD.app && SD.app.renderAll) SD.app.renderAll(); });
       });
     });
 

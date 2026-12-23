@@ -1219,7 +1219,7 @@
       SD.dsUi.showToast(msg, {
         onUndo: function () {
           arr.splice(idx, 0, removed);
-          renderAgenda(main);
+          render();
         },
         onCommit: function () {
           var p;
@@ -1231,7 +1231,7 @@
         },
         onRollback: function () {
           arr.splice(idx, 0, removed);
-          renderAgenda(main);
+          render();
         }
       });
     }

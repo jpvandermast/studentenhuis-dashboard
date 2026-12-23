@@ -17,6 +17,7 @@
   var ruilAanpassingen = [];
   var r06RpcAvailable = true;
   var loadingPromise = null;
+  var loadError = false;
   var weekOffset = 0; // 0..12
   var activeSubtab = 'mijn'; // 'mijn' | 'rooster' | 'ruilen'
   var lastRenderCtx = null;
@@ -116,6 +117,7 @@
     loadingPromise = SD.api.fetchHuistakenState(weekMonday || null)
       .then(function (data) {
         loadingPromise = null;
+        loadError = false;
         huistakenState = data;
         return loadRuilAanpassingen().then(function () {
           if (SD.app && SD.app.renderAll) SD.app.renderAll();
@@ -124,9 +126,26 @@
       })
       .catch(function (err) {
         loadingPromise = null;
+        loadError = true;
         throw err;
       });
     return loadingPromise;
+  }
+
+  // Laadvlak of 'Laden lukt niet' voor Taken en Agenda. Tekent via renderAll, zodat een
+  // laat mislukt verzoek nooit over een ander scherm heen valt (Z1).
+  function showLoadingOrError(container, title) {
+    var redraw = function () { if (SD.app && SD.app.renderAll) SD.app.renderAll(); };
+    if (loadError) {
+      container.innerHTML = SD.dsUi.renderErrorState(title, 'Er is niets kwijt.', 'ht-retry');
+      container.querySelector('#ht-retry').addEventListener('click', function () {
+        loadError = false;
+        redraw();
+      });
+      return;
+    }
+    container.innerHTML = SD.dsUi.renderSkeleton(title, 'list');
+    loadState(null).catch(redraw);
   }
 
   function getStatusRow(st, weekMonday, hgId) {
@@ -220,6 +239,24 @@
     if (give.length) parts.push('jij geeft ' + give.join(' en '));
     if (get.length) parts.push('jij krijgt ' + get.join(' en '));
     return cap(parts.join(', ') || 'Ruil');
+  }
+
+  // Wat er verandert als de ander akkoord geeft (D6): zonder dit geeft iemand blind akkoord
+  function lcFirst(s) { return s.charAt(0).toLowerCase() + s.slice(1); }
+
+  function summarizeAanpassing(ra, myId) {
+    var st = huistakenState || {};
+    if (ra.actie === 'wijzigen') {
+      var items = (ra.nieuwe_items || []).map(function (it) {
+        var t = (st.taken || []).find(function (x) { return x.id === it.taak_id; });
+        return Object.assign({}, it, { taak_naam: it.taak_naam || (t ? t.naam : 'taak') });
+      });
+      return 'Nieuwe ruil: ' + lcFirst(summarizeSwapForUser({ items: items }, myId));
+    }
+    var swap = getApprovedUpcomingSwaps(st, myId).find(function (s) {
+      return s.bron_type === ra.bron_type && s.bron_id === ra.bron_id;
+    });
+    return swap ? 'Vervalt: ' + lcFirst(summarizeSwapForUser(swap, myId)) : 'Akkoord nodig';
   }
 
   function openTaskDescriptionModal(taak, weekMonday, opts) {
@@ -831,12 +868,7 @@
     lastRenderCtx = { container: container, mode: 'ipad' };
     var st = huistakenState;
     if (!st || !st.config) {
-      container.innerHTML = SD.dsUi.renderSkeleton('Taken', 'list');
-      loadState(null).catch(function () {
-        container.innerHTML = SD.dsUi.renderErrorState('Taken', 'Er is niets kwijt.', 'ht-ipad-retry');
-        var r = container.querySelector('#ht-ipad-retry');
-        if (r) r.addEventListener('click', function () { loadState(null); });
-      });
+      showLoadingOrError(container, 'Taken');
       return;
     }
     var mon = getMondayByOffset(st, weekOffset);
@@ -894,12 +926,7 @@
 
     var st = huistakenState;
     if (!st || !st.config) {
-      container.innerHTML = SD.dsUi.renderSkeleton('Taken', 'list');
-      loadState(null).catch(function () {
-        container.innerHTML = SD.dsUi.renderErrorState('Taken', 'Er is niets kwijt.', 'ht-retry');
-        var r = container.querySelector('#ht-retry');
-        if (r) r.addEventListener('click', function () { loadState(null); });
-      });
+      showLoadingOrError(container, 'Taken');
       return;
     }
 
@@ -1048,7 +1075,7 @@
               var lbl = ra.actie === 'wijzigen' ? 'wil ruil wijzigen' : 'wil ruil terugdraaien';
               return '<div class="vraag">' +
                 '<div class="kop">' + tile('arrows-left-right', 'a') +
-                  '<div class="grow"><div class="ds-item lijn">' + esc((from ? from.naam : 'Huisgenoot') + ' ' + lbl) + '</div><div class="ds-sub">Akkoord nodig</div></div>' +
+                  '<div class="grow"><div class="ds-item lijn">' + esc((from ? from.naam : 'Huisgenoot') + ' ' + lbl) + '</div><div class="ds-sub">' + esc(summarizeAanpassing(ra, myId)) + '</div></div>' +
                 '</div>' +
                 '<div class="ds-choice" data-v="" role="group">' +
                   '<i></i>' +
@@ -1223,6 +1250,8 @@
     computeWeek: computeWeek,
     getApprovedUpcomingSwaps: getApprovedUpcomingSwaps,
     summarizeSwapForUser: summarizeSwapForUser,
+    summarizeAanpassing: summarizeAanpassing,
+    showLoadingOrError: showLoadingOrError,
     renderTakenPage: renderTakenPage,
     renderIpadHuistakenPage: renderIpadHuistakenPage,
     openTaskDescriptionModal: openTaskDescriptionModal,

@@ -900,7 +900,7 @@
     if (syncBtn) syncBtn.addEventListener('click', openAgendaSyncPanel);
     var bdayBtn = container.querySelector('#st-bday');
     if (bdayBtn) bdayBtn.addEventListener('click', function () {
-      SD.r04.openMijnVerjaardagModal(function () { renderSettingsPage(container); });
+      SD.r04.openMijnVerjaardagModal(function () { if (SD.app && SD.app.renderAll) SD.app.renderAll(); });
     });
     var pwBtn = container.querySelector('#st-pw');
     if (pwBtn) pwBtn.addEventListener('click', openPasswordPanel);

@@ -147,7 +147,7 @@
         icon: 'arrows-left-right',
         cat: 'a',
         title: (from ? from.naam : 'Huisgenoot') + ' ' + what,
-        sub: 'Akkoord nodig om aan te passen',
+        sub: SD.huistaken && SD.huistaken.summarizeAanpassing ? SD.huistaken.summarizeAanpassing(ra, myId) : 'Akkoord nodig om aan te passen',
         people: [],
         choices: [['yes', 'Akkoord'], ['no', 'Nee']],
         val: ''
@@ -381,10 +381,10 @@
     }
 
     if (!htState && SD.huistaken && SD.huistaken.loadState && navigator.onLine !== false) {
-      SD.huistaken.loadState(null);
+      SD.huistaken.loadState(null).catch(function () {});
     }
     if (!r04State && SD.r04 && SD.r04.loadState && navigator.onLine !== false) {
-      SD.r04.loadState(false);
+      SD.r04.loadState(false).catch(function () {});
     }
 
     var unread = (SD.r05 && SD.r05.getUnreadCount) ? SD.r05.getUnreadCount() : 0;
@@ -560,7 +560,7 @@
         }
 
         Promise.resolve(p)
-          .then(function () { render(container); })
+          .then(function () { if (SD.app && SD.app.renderAll) SD.app.renderAll(); })
           .catch(function (err) {
             group.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
             SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true });
@@ -605,7 +605,7 @@
             SD.dsUi.showToast(check.product + ' staat op de lijst');
             return SD.r04 && SD.r04.loadState ? SD.r04.loadState(true) : null;
           })
-          .then(function () { render(container); })
+          .then(function () { if (SD.app && SD.app.renderAll) SD.app.renderAll(); })
           .catch(function (err) {
             SD.dsUi.showToast((err && err.message) || 'Toevoegen mislukt.', { isError: true });
           });
@@ -622,7 +622,6 @@
     if (!myId || !htState || !r04State) return;
     if (!forceCheck && popupCheckedForUser === myId) return;
     if (SD.dsUi && SD.dsUi.isPanelOpen()) return;
-    if (activePopupQueue && activePopupQueue.length > 0 && activePopupIndex < activePopupQueue.length) return;
 
     var seen = SD.r06Logica.readSeenPopupIds(myId);
     var queue = SD.r06Logica.getStartupPopupQueue({

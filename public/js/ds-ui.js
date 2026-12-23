@@ -279,6 +279,10 @@
     return deferredId;
   }
 
+  function hasPendingActions() {
+    return !!(deferredQueue && deferredQueue.pendingCount() > 0);
+  }
+
   function flushDeferredActions() {
     if (deferredQueue && deferredQueue.pendingCount() > 0) {
       hideToastUndoIfActive(null);
@@ -636,6 +640,7 @@
     isPanelOpen: isPanelOpen,
     showToast: showToast,
     flushDeferredActions: flushDeferredActions,
+    hasPendingActions: hasPendingActions,
     confirmIrreversible: confirmIrreversible,
     renderCalendarGridHtml: renderCalendarGridHtml,
     mountCalendar: mountCalendar,

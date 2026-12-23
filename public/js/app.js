@@ -16,6 +16,7 @@
   var isOnline = navigator.onLine !== false;
   var loadError = false;
   var realtimeDebounce = null;
+  var pendingRefreshTimer = null;
   var currentPhoneView = 'vandaag';
   var phoneTurfSubtab = 'turven';
   var phoneTakenSubtab = 'mijn';
@@ -676,10 +677,21 @@
   }
 
   function refreshAllModules() {
-    refreshState(false);
-    if (SD.huistaken && SD.huistaken.loadState) SD.huistaken.loadState(null).catch(function () {});
-    if (SD.r04 && SD.r04.loadState) SD.r04.loadState(false).catch(function () {});
-    if (SD.r05 && SD.r05.loadMeldingen) SD.r05.loadMeldingen(false).catch(function () {});
+    var quiet = function () {};
+    var jobs = [refreshState(false)];
+    // Zolang "Ongedaan maken" nog kan, staat een verwijderd item nog op de server: wacht met ophalen,
+    // anders springt het even terug in beeld
+    if (SD.dsUi && SD.dsUi.hasPendingActions && SD.dsUi.hasPendingActions()) {
+      clearTimeout(pendingRefreshTimer);
+      pendingRefreshTimer = setTimeout(refreshAllModules, 1500);
+      return Promise.all(jobs);
+    }
+    if (SD.huistaken && SD.huistaken.loadState) jobs.push(SD.huistaken.loadState(null).catch(quiet));
+    if (SD.r04 && SD.r04.loadState) jobs.push(SD.r04.loadState(false).catch(quiet));
+    if (SD.anytimers && SD.anytimers.getState && SD.anytimers.getState()) jobs.push(SD.anytimers.loadState(true).catch(quiet));
+    if (SD.bakTijden && SD.bakTijden.getState && SD.bakTijden.getState()) jobs.push(SD.bakTijden.loadState(true).catch(quiet));
+    if (SD.r05 && SD.r05.loadMeldingen) jobs.push(SD.r05.loadMeldingen(false).catch(quiet));
+    return Promise.all(jobs);
   }
 
   function bindGlobalEvents() {
@@ -711,15 +723,15 @@
 
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible' && navigator.onLine !== false) {
+        var ready = Promise.resolve();
         if (SD.offline && SD.offline.getPendingTotalCount() > 0) {
           isOnline = true;
-          flushOfflineQueue().finally(refreshAllModules);
-        } else {
-          refreshAllModules();
+          ready = flushOfflineQueue();
         }
-        if (SD.vandaag && typeof SD.vandaag.checkNewPopups === 'function') {
-          SD.vandaag.checkNewPopups();
-        }
+        // Pas na het ophalen kijken of er nieuwe vragen zijn
+        ready.then(refreshAllModules, refreshAllModules).then(function () {
+          if (SD.vandaag && typeof SD.vandaag.checkNewPopups === 'function') SD.vandaag.checkNewPopups();
+        });
       }
     });
 

@@ -335,7 +335,7 @@
       btn.addEventListener('click', function () {
         var id = btn.getAttribute('data-pr-open');
         var found = prikkers.find(function (p) { return p.id === id; });
-        if (found) openPrikkerDetail(found, htState, { mode: o.mode, onChanged: function () { render(container, htState, o); } });
+        if (found) openPrikkerDetail(found, htState, { mode: o.mode, onChanged: function () { if (SD.app && SD.app.renderAll) SD.app.renderAll(); } });
       });
     });
   }
