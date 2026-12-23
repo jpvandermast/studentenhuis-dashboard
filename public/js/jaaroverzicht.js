@@ -46,10 +46,10 @@
 
     var hgColorMap = {};
     var dash = SD.offline ? SD.offline.getEffectiveState() : null;
-    ((dash && dash.huisgenoten) || []).forEach(function (h) { hgColorMap[h.id] = h.kleur; });
+    ((dash && dash.huisgenoten) || []).forEach(function (h) { hgColorMap[h.naam] = h.kleur; });
 
     var rows = (active.regels || []).map(function (reg) {
-      var col = hgColorMap[reg.huisgenoot_id] || '#888';
+      var col = hgColorMap[reg.huisgenoot_naam] || '#888';
       return (
         '<div class="ds-row">' +
           SD.dsIcons.person(reg.huisgenoot_naam, col) +

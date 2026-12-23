@@ -62,7 +62,7 @@
             '<div class="kop">' +
               '<div class="grow">' +
                 '<div class="ds-item">' + esc(shortDate(opt.datum)) + (bestOpt && bestOpt.id === opt.id ? ' <span class="klaar">Past het best</span>' : '') + '</div>' +
-                '<div class="ds-sub">' + esc(opt.tijd || 'De hele dag') + '</div>' +
+                '<div class="ds-sub">' + esc((!opt.hele_dag && opt.start_tijd) || 'De hele dag') + '</div>' +
               '</div>' +
               (yes.length ? '<span class="avs">' + yes.slice(0, 5).map(function (h) { return person(h.naam, h.kleur); }).join('') + '</span>' : '') +
             '</div>' +

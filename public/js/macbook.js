@@ -48,6 +48,36 @@
   function shortDate(iso) { return SD.dsUi.formatShortDate(String(iso || '').slice(0, 10)); }
   function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
 
+  // Namen staan in de gekoppelde tabel (sd_producten.naam), niet in de rij zelf.
+  function naamUit(gekoppeld, anders) { return (gekoppeld && gekoppeld.naam) || anders; }
+
+  function turfWieHtml(t, hMap) {
+    if (!t.huisgenoot_id && t.activiteit_id) {
+      var titel = t.sd_activiteiten && t.sd_activiteiten.titel;
+      return '<span class="mp">' + tile('confetti', 'b') + esc(titel || 'Huisactiviteit') + '</span>';
+    }
+    var hg = hMap[t.huisgenoot_id];
+    return mp(naamUit(t.sd_huisgenoten, hg ? hg.naam : '?'), hg ? hg.kleur : '#888');
+  }
+
+  function turfWatHtml(t) {
+    var wat = esc(naamUit(t.sd_producten, 'Drankje')) + (t.aantal !== 1 ? ' × ' + t.aantal : '');
+    return t.ongedaan_op ? '<s class="ds-sub">' + wat + '</s> <span class="ds-small">Ongedaan</span>' : wat;
+  }
+
+  function maandTitel(m) {
+    var naam = SD.dsUi.DUTCH_MONTHS_LONG[m.maand - 1];
+    return naam ? cap(naam) + ' ' + m.jaar : m.maand_sleutel;
+  }
+
+  function maandRegels(m) {
+    var hMap = hgMap();
+    var plek = function (r) { return hMap[r.huisgenoot_id] ? hMap[r.huisgenoot_id].volgorde : 999; };
+    return (m.sd_maandoverzicht_regels || []).slice().sort(function (a, b) {
+      return plek(a) - plek(b) || a.huisgenoot_naam.localeCompare(b.huisgenoot_naam);
+    });
+  }
+
   function header(title, buttonsHtml, sub) {
     return '<header class="ds-top"><div><h1 class="ds-title">' + esc(title) + '</h1>' + (sub ? '<p class="ds-sub">' + esc(sub) + '</p>' : '') + '</div><span class="sp"></span>' + (buttonsHtml || '') + '</header>';
   }
@@ -194,8 +224,7 @@
       '<div class="m2">' +
         '<section><h2 class="ds-section">Laatst geturfd</h2>' +
           tableHtml(['Wie', 'Wat', 'Wanneer', 'Waar'], (cache.recentTurven || []).slice(0, 6).map(function (t) {
-            var hg = hMap[t.huisgenoot_id] || { naam: t.huisgenoot_naam || '?', kleur: '#888' };
-            return '<tr><td>' + mp(hg.naam, hg.kleur) + '</td><td>' + esc(t.product_naam || 'Drankje') + '</td><td>' + esc(SD.utils.formatDutchDateTime(t.created_at)) + '</td><td>' + esc(t.bron || '') + '</td></tr>';
+            return '<tr><td>' + turfWieHtml(t, hMap) + '</td><td>' + turfWatHtml(t) + '</td><td>' + esc(SD.utils.formatDutchDateTime(t.created_at)) + '</td><td>' + esc(t.bron || '') + '</td></tr>';
           }).join(''), 'Nog geen turven') +
         '</section>' +
         '<section><h2 class="ds-section">Komt eraan</h2><div class="ds-list">' +
@@ -450,13 +479,12 @@
     var voorraadActief = SD.productKeuze.isVoorraadActief(dash);
     var hMap = hgMap();
     var rows = (cache.recentTurven || []).map(function (t) {
-      var hg = hMap[t.huisgenoot_id] || { naam: t.huisgenoot_naam || '?', kleur: '#888' };
       return '<tr>' +
-        '<td>' + mp(hg.naam, hg.kleur) + '</td>' +
-        '<td>' + esc(t.product_naam || 'Drankje') + (t.aantal !== 1 ? ' × ' + t.aantal : '') + '</td>' +
+        '<td>' + turfWieHtml(t, hMap) + '</td>' +
+        '<td>' + turfWatHtml(t) + '</td>' +
         '<td>' + esc(SD.utils.formatDutchDateTime(t.created_at)) + '</td>' +
         '<td>' + esc(t.bron || '') + '</td>' +
-        '<td style="text-align:right"><button type="button" class="ds-icon-btn" data-mb-turf-del="' + esc(t.id) + '" aria-label="Turf weghalen">' + ic('trash') + '</button></td>' +
+        '<td style="text-align:right">' + (t.ongedaan_op ? '' : '<button type="button" class="ds-icon-btn" data-mb-turf-del="' + esc(t.id) + '" aria-label="Turf weghalen">' + ic('trash') + '</button>') + '</td>' +
       '</tr>';
     }).join('');
 
@@ -468,7 +496,7 @@
         }).join('')) +
         '<h2 class="ds-section">Laatste voorraadwijzigingen</h2>' +
         tableHtml(['Product', 'Aantal', 'Wanneer', 'Notitie'], (cache.voorraadMutaties || []).slice(0, 10).map(function (m) {
-          return '<tr><td>' + esc(m.product_naam || '') + '</td><td class="num">' + (m.aantal > 0 ? '+' : '') + m.aantal + '</td><td>' + esc(SD.utils.formatDutchDateTime(m.created_at)) + '</td><td>' + esc(m.notitie || '') + '</td></tr>';
+          return '<tr><td>' + esc(naamUit(m.sd_producten, 'Drankje')) + '</td><td class="num">' + (m.aantal_delta > 0 ? '+' : '') + m.aantal_delta + '</td><td>' + esc(SD.utils.formatDutchDateTime(m.created_at)) + '</td><td>' + esc(m.notitie || '') + '</td></tr>';
         }).join(''), 'Geen wijzigingen');
     }
 
@@ -480,14 +508,14 @@
     main.querySelectorAll('[data-mb-turf-del]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var id = btn.getAttribute('data-mb-turf-del');
-        var idx = cache.recentTurven.findIndex(function (t) { return t.id === id; });
-        if (idx === -1) return;
-        var removed = cache.recentTurven.splice(idx, 1)[0];
+        var turf = cache.recentTurven.find(function (t) { return t.id === id; });
+        if (!turf) return;
+        turf.ongedaan_op = new Date().toISOString();
         renderTurven(main);
         SD.dsUi.showToast('Turf weggehaald', {
-          onUndo: function () { cache.recentTurven.splice(idx, 0, removed); renderTurven(main); },
+          onUndo: function () { turf.ongedaan_op = null; renderTurven(main); },
           onCommit: function () { return SD.api.adminUndoTurf(id); },
-          onRollback: function () { cache.recentTurven.splice(idx, 0, removed); renderTurven(main); }
+          onRollback: function () { turf.ongedaan_op = null; renderTurven(main); }
         });
       });
     });
@@ -641,7 +669,7 @@
   function renderMaandAfsluiten(main) {
     var rows = (cache.maanden || []).map(function (m) {
       return '<tr>' +
-        '<td><button type="button" class="ds-open" data-mnd-open="' + esc(m.maand_sleutel) + '">' + esc(cap(m.maand_naam || m.maand_sleutel)) + '</button></td>' +
+        '<td><button type="button" class="ds-open" data-mnd-open="' + esc(m.maand_sleutel) + '">' + esc(maandTitel(m)) + '</button></td>' +
         '<td class="num">' + esc(eur(m.totaal_centen)) + '</td>' +
         '<td>' + (m.mail_status === 'sent' ? '<span class="klaar">Verstuurd</span>' : '<span class="open">Open</span>') + '</td>' +
         '<td>' + (m.sheet_status === 'synced' || m.sheet_status === 'sent' ? '<span class="klaar">Klaar</span>' : '<span class="open">Open</span>') + '</td>' +
@@ -682,15 +710,15 @@
       btn.addEventListener('click', function () {
         var m = cache.maanden.find(function (x) { return x.maand_sleutel === btn.getAttribute('data-mnd-open'); });
         if (!m) return;
-        var regels = Array.isArray(m.regels) ? m.regels : [];
+        var regels = maandRegels(m);
         var parts = String(m.maand_sleutel || '').split('-');
         var yr = m.jaar || parseInt(parts[0], 10);
         var mo = m.maand || parseInt(parts[1], 10);
-        var wbwText = cap(m.maand_naam || m.maand_sleutel) + '\n' +
+        var wbwText = maandTitel(m) + '\n' +
           regels.map(function (r) { return r.huisgenoot_naam + ': ' + eur(r.totaal_centen); }).join('\n') +
           '\nTotaal: ' + eur(m.totaal_centen);
         SD.dsUi.openPanel({
-          title: cap(m.maand_naam || m.maand_sleutel),
+          title: maandTitel(m),
           html: '<p class="ds-sub">Voor Wie Betaalt Wat</p>' +
             '<div>' + regels.map(function (r) {
               var matchedHg = !r.huisgenoot_id && r.huisgenoot_naam
@@ -1323,7 +1351,7 @@
     var cfg = (ht && ht.config) || { maandag_uur: '17:00', dinsdag_uur: '17:00', vrijdag_uur: '17:00', meldingen_gepauzeerd: false };
     var logs = (cache.meldingLogs || []).slice(0, 20);
     var rows = logs.map(function (l) {
-      var wie = l.huisgenoot_naam || (l.sd_huisgenoten && l.sd_huisgenoten.naam) || '';
+      var wie = naamUit(l.sd_huisgenoten, '');
       return '<tr><td>' + esc(l.titel || l.soort || '') + '</td><td>' + esc(wie) + '</td><td>' + esc(SD.utils.formatDutchDateTime(l.created_at)) + '</td>' +
         '<td>' + (l.status === 'sent' ? '<span class="klaar">Verstuurd</span>' : '<span class="open">' + esc(l.status || '') + '</span>') + '</td></tr>';
     }).join('');

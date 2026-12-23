@@ -277,7 +277,7 @@
   function adminFetchRecentTurven(limit) {
     return getClient()
       .from('sd_turven')
-      .select('id, aantal, prijs_centen, bron, notitie, created_at, ongedaan_op, sd_huisgenoten!sd_turven_huisgenoot_id_fkey(naam), sd_producten(naam)')
+      .select('id, huisgenoot_id, activiteit_id, aantal, prijs_centen, bron, notitie, created_at, ongedaan_op, sd_huisgenoten!sd_turven_huisgenoot_id_fkey(naam), sd_producten(naam), sd_activiteiten(titel)')
       .order('created_at', { ascending: false })
       .limit(limit || 25)
       .then(unwrap);
@@ -295,7 +295,7 @@
   function adminFetchMaandoverzichten() {
     return getClient()
       .from('sd_maandoverzichten')
-      .select('*')
+      .select('*, sd_maandoverzicht_regels(huisgenoot_id, huisgenoot_naam, totaal_aantal, totaal_centen)')
       .order('jaar', { ascending: false })
       .order('maand', { ascending: false })
       .limit(24)
