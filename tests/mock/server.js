@@ -389,10 +389,10 @@ function createInitialDb() {
       mail_status: 'sent',
       sheet_status: 'synced',
       regels: [
-        { huisgenoot_naam: 'Josse', totaal_aantal: 22, totaal_centen: 2090 },
-        { huisgenoot_naam: 'Lars', totaal_aantal: 28, totaal_centen: 2660 },
-        { huisgenoot_naam: 'Sophie', totaal_aantal: 18, totaal_centen: 1710 },
-        { huisgenoot_naam: 'Aimee', totaal_aantal: 14, totaal_centen: 1330 }
+        { huisgenoot_id: 'hg-josse', huisgenoot_naam: 'Josse', totaal_aantal: 22, totaal_centen: 2090 },
+        { huisgenoot_id: 'hg-lars', huisgenoot_naam: 'Lars', totaal_aantal: 28, totaal_centen: 2660 },
+        { huisgenoot_id: 'hg-sophie', huisgenoot_naam: 'Sophie', totaal_aantal: 18, totaal_centen: 1710 },
+        { huisgenoot_id: 'hg-aimee', huisgenoot_naam: 'Aimee', totaal_aantal: 14, totaal_centen: 1330 }
       ],
       created_at: thirtyHoursAgoIso
     }
@@ -844,6 +844,49 @@ async function handleRpc(name, body, auth, res) {
     db.anytimers.push(item);
     return sendJson(res, 200, item);
   }
+  if (name === 'sd_admin_set_anytimer_aantal') {
+    if (!auth.isAdmin) return sendJson(res, 403, { message: 'Alleen de admin mag dit.' });
+    const hId = body.p_houder_id;
+    const opId = body.p_op_id;
+    const nieuw = Math.max(0, Number(body.p_nieuw_aantal) || 0);
+    const active = (db.anytimers || []).filter((a) => a.houder_id === hId && a.op_id === opId && a.status === 'beschikbaar');
+    const oud = active.length;
+    if (nieuw > oud) {
+      for (let i = 0; i < nieuw - oud; i++) {
+        db.anytimers.push({
+          id: 'any-adm-' + Date.now() + '-' + i,
+          houder_id: hId,
+          op_id: opId,
+          status: 'beschikbaar',
+          reden: body.p_notitie || null,
+          bron: 'admin',
+          aangemaakt_op: new Date().toISOString(),
+          ingezet_op: null
+        });
+      }
+    } else if (nieuw < oud) {
+      let toRemove = oud - nieuw;
+      db.anytimers = db.anytimers.filter((a) => {
+        if (toRemove > 0 && a.houder_id === hId && a.op_id === opId && a.status === 'beschikbaar') {
+          toRemove--;
+          return false;
+        }
+        return true;
+      });
+    }
+    if (!db.anytimerCorrecties) db.anytimerCorrecties = [];
+    db.anytimerCorrecties.unshift({
+      id: 'ac-' + Date.now(),
+      houder_id: hId,
+      op_id: opId,
+      oud_aantal: oud,
+      nieuw_aantal: nieuw,
+      notitie: body.p_notitie || null,
+      created_at: new Date().toISOString()
+    });
+    return sendJson(res, 200, { ok: true, oud_aantal: oud, nieuw_aantal: nieuw });
+  }
+
   if (name === 'sd_bak_add_tijd' || name === 'sd_ipad_bak_add_tijd') {
     const item = {
       id: 'bt-' + Date.now(),

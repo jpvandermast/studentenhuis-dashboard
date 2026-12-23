@@ -406,7 +406,9 @@
     var isIpad = o.mode === 'ipad';
     var existing = o.existing || null;
     var actor = o.actor || null;
-    if (isIpad && !actor) {
+    var auth = SD.settings ? SD.settings.getAuthState() : {};
+    var needsActor = !existing && (isIpad || (o.mode === 'macbook' && !auth.huisgenootId));
+    if (needsActor && !actor) {
       openWieBenJeModal(function (p) {
         openEetpollFormFlow(Object.assign({}, o, { actor: p }));
       });
@@ -479,8 +481,8 @@
         btn.disabled = true;
         var req;
         try {
-          req = isIpad
-            ? SD.api.ipadCreateEetpoll(curActor.id, check.datum, check.wat)
+          req = (isIpad || (needsActor && actor))
+            ? SD.api.ipadCreateEetpoll((isIpad ? curActor : actor).id, check.datum, check.wat)
             : SD.api.saveEetpoll({ id: existing ? existing.id : null, datum: check.datum, wat: check.wat });
         } catch (syncErr) {
           req = Promise.reject(syncErr);
@@ -520,7 +522,9 @@
     var isIpad = o.mode === 'ipad';
     var existing = o.existing || null;
     var actor = o.actor || null;
-    if (isIpad && !actor) {
+    var auth = SD.settings ? SD.settings.getAuthState() : {};
+    var needsActor = !existing && (isIpad || (o.mode === 'macbook' && !auth.huisgenootId));
+    if (needsActor && !actor) {
       openWieBenJeModal(function (p) {
         openWoonkamerFormFlow(Object.assign({}, o, { actor: p }));
       });
@@ -644,8 +648,8 @@
         };
         var req;
         try {
-          req = isIpad
-            ? SD.api.ipadCreateWoonkamerReservering(curActor.id, wkPayload)
+          req = (isIpad || (needsActor && actor))
+            ? SD.api.ipadCreateWoonkamerReservering((isIpad ? curActor : actor).id, wkPayload)
             : SD.api.saveWoonkamerReservering(wkPayload);
         } catch (syncErr) {
           req = Promise.reject(syncErr);

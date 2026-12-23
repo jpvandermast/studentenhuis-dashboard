@@ -693,7 +693,10 @@
           title: cap(m.maand_naam || m.maand_sleutel),
           html: '<p class="ds-sub">Voor Wie Betaalt Wat</p>' +
             '<div>' + regels.map(function (r) {
-              var hgId = r.huisgenoot_id || '';
+              var matchedHg = !r.huisgenoot_id && r.huisgenoot_naam
+                ? (cache.huisgenoten || []).find(function (h) { return h.naam === r.huisgenoot_naam; })
+                : null;
+              var hgId = r.huisgenoot_id || (matchedHg ? matchedHg.id : '');
               return '<div class="ds-row smal"><span class="grow">' + esc(r.huisgenoot_naam) + '</span><b class="num">' + esc(eur(r.totaal_centen)) + '</b>' +
                 (hgId ? '<button type="button" class="ds-btn calm" data-ma-rs-one="' + esc(hgId) + '" data-ma-rs-naam="' + esc(r.huisgenoot_naam || '') + '">Mail opnieuw</button>' : '') +
               '</div>';
@@ -1283,8 +1286,15 @@
           SD.dsUi.openPanel({
             title: ev.titel,
             html: '<div class="feit">' + person(maker.naam, maker.kleur, 'kl') + '<span>' + esc(maker.naam + ', ' + shortDate(ev.datum) + (ev.van ? ' om ' + ev.van : '')) + '</span></div>' +
-              '<button type="button" class="ds-btn danger wide knop" id="mae-del">Verwijderen</button>',
+              '<div class="half knop">' +
+                '<button type="button" class="ds-btn calm" id="mae-edit">Wijzigen</button>' +
+                '<button type="button" class="ds-btn danger" style="min-height:46px" id="mae-del">Verwijderen</button>' +
+              '</div>',
             onRender: function (body) {
+              body.querySelector('#mae-edit').addEventListener('click', function () {
+                if (kind === 'eten') SD.r04.openEetpollFormFlow({ mode: 'macbook', existing: ev.raw, onSaved: refreshAll });
+                else SD.r04.openWoonkamerFormFlow({ mode: 'macbook', existing: ev.raw, onSaved: refreshAll });
+              });
               body.querySelector('#mae-del').addEventListener('click', function () {
                 SD.dsUi.closePanel();
                 removeAgendaItemWithUndo(kind, id);
