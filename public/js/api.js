@@ -4,6 +4,20 @@
   var SD = global.SD || {};
   var client = null;
   var realtimeChannel = null;
+  var useKeepalive = false;
+
+  function keepaliveFetch(input, init) {
+    if (useKeepalive) {
+      var opts = init ? Object.assign({}, init) : {};
+      opts.keepalive = true;
+      return fetch(input, opts);
+    }
+    return fetch(input, init);
+  }
+
+  function setKeepalive(val) {
+    useKeepalive = !!val;
+  }
 
   function getClient() {
     if (!client) {
@@ -14,6 +28,9 @@
         SD.CONFIG.SUPABASE_URL,
         SD.CONFIG.SUPABASE_ANON_KEY,
         {
+          global: {
+            fetch: keepaliveFetch
+          },
           auth: {
             persistSession: true,
             autoRefreshToken: true,
@@ -1300,7 +1317,8 @@
     r06GetRuilAanpassingen: r06GetRuilAanpassingen,
     r06RequestRuilAanpassing: r06RequestRuilAanpassing,
     r06RespondRuilAanpassing: r06RespondRuilAanpassing,
-    r06AdminUndoRuil: r06AdminUndoRuil
+    r06AdminUndoRuil: r06AdminUndoRuil,
+    setKeepalive: setKeepalive
   };
 
   global.SD = SD;

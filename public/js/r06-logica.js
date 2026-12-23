@@ -373,9 +373,19 @@
       return selected;
     }
 
+    function touch() {
+      if (!selected) return null;
+      if (nowFn() >= expiresAt) {
+        clear('timeout');
+        return null;
+      }
+      return select(selected);
+    }
+
     return {
       select: select,
       get: get,
+      touch: touch,
       clear: function () { clear('closed'); },
       onWindowClose: function () { clear('window_close'); }
     };
@@ -476,6 +486,7 @@
         entry.timer = null;
       }
       delete pending[id];
+      if (typeof o.onStart === 'function') o.onStart(entry);
       return Promise.resolve()
         .then(function () { return entry.commit(); })
         .catch(function (err) {

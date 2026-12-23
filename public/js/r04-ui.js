@@ -13,8 +13,20 @@
   var r04State = null;
   var loadPromise = null;
   var ipadIdentity = (SD.r06Logica && SD.r06Logica.createIpadIdentityManager)
-    ? SD.r06Logica.createIpadIdentityManager({ timeoutMs: 60000 })
+    ? SD.r06Logica.createIpadIdentityManager({
+        timeoutMs: 60000,
+        onExpire: function (reason) {
+          if (reason === 'timeout' && SD.settings && SD.settings.getDeviceMode() === 'ipad' && SD.dsUi && SD.dsUi.isPanelOpen()) {
+            SD.dsUi.closePanel();
+            SD.dsUi.showToast('Kies opnieuw wie je bent');
+          }
+        }
+      })
     : null;
+
+  function touchIpadIdentity() {
+    if (ipadIdentity && typeof ipadIdentity.touch === 'function') ipadIdentity.touch();
+  }
 
   function esc(str) { return SD.utils.escapeHtml(str); }
   function ic(name) { return SD.dsIcons.icon(name); }
@@ -310,13 +322,22 @@
       }
       var form = body.querySelector('#ipad-shop-form');
       if (form && picked) {
+        body.addEventListener('pointerdown', touchIpadIdentity, { passive: true });
+        var shopInp = body.querySelector('#ipad-shop-inp');
+        if (shopInp) shopInp.addEventListener('input', touchIpadIdentity);
         form.addEventListener('submit', function (e) {
           e.preventDefault();
+          var curActor = getIpadPickedPerson();
+          if (!curActor) {
+            SD.dsUi.closePanel();
+            SD.dsUi.showToast('Kies opnieuw wie je bent');
+            return;
+          }
           var inp = body.querySelector('#ipad-shop-inp');
           var check = SD.r04Logica.validateBoodschap(inp.value, null);
           if (!check.ok) return;
           inp.value = '';
-          SD.api.ipadAddBoodschap(picked.id, check.product, null)
+          SD.api.ipadAddBoodschap(curActor.id, check.product, null)
             .then(function () { return loadState(true); })
             .then(function () {
               SD.dsUi.updatePanelContent(buildHtml(), bind);
@@ -418,6 +439,10 @@
 
     function bind(body) {
       var watEl = body.querySelector('#ep-wat');
+      if (isIpad) {
+        body.addEventListener('pointerdown', touchIpadIdentity, { passive: true });
+        if (watEl) watEl.addEventListener('input', touchIpadIdentity);
+      }
       body.querySelector('#ep-pick-d').addEventListener('click', function () {
         if (watEl) state.wat = watEl.value;
         state.openCal = !state.openCal;
@@ -437,6 +462,12 @@
         });
       }
       body.querySelector('#ep-save').addEventListener('click', function () {
+        var curActor = isIpad ? getIpadPickedPerson() : null;
+        if (isIpad && !curActor) {
+          SD.dsUi.closePanel();
+          SD.dsUi.showToast('Kies opnieuw wie je bent');
+          return;
+        }
         state.wat = watEl ? watEl.value.trim() : '';
         var check = SD.r04Logica.validateEetpoll(state.datum, state.wat, todayIso());
         if (!check.ok) {
@@ -449,7 +480,7 @@
         var req;
         try {
           req = isIpad
-            ? SD.api.ipadCreateEetpoll(actor.id, check.datum, check.wat)
+            ? SD.api.ipadCreateEetpoll(curActor.id, check.datum, check.wat)
             : SD.api.saveEetpoll({ id: existing ? existing.id : null, datum: check.datum, wat: check.wat });
         } catch (syncErr) {
           req = Promise.reject(syncErr);
@@ -546,6 +577,10 @@
 
     function bind(body) {
       var omEl = body.querySelector('#wk-om');
+      if (isIpad) {
+        body.addEventListener('pointerdown', touchIpadIdentity, { passive: true });
+        if (omEl) omEl.addEventListener('input', touchIpadIdentity);
+      }
       body.querySelectorAll('[data-wk-open]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           if (omEl) state.om = omEl.value;
@@ -579,6 +614,12 @@
       }
 
       body.querySelector('#wk-save').addEventListener('click', function () {
+        var curActor = isIpad ? getIpadPickedPerson() : null;
+        if (isIpad && !curActor) {
+          SD.dsUi.closePanel();
+          SD.dsUi.showToast('Kies opnieuw wie je bent');
+          return;
+        }
         state.om = omEl ? omEl.value.trim() : '';
         var check = SD.r04Logica.validateWoonkamerReservering({
           datum: state.datum,
@@ -604,7 +645,7 @@
         var req;
         try {
           req = isIpad
-            ? SD.api.ipadCreateWoonkamerReservering(actor.id, wkPayload)
+            ? SD.api.ipadCreateWoonkamerReservering(curActor.id, wkPayload)
             : SD.api.saveWoonkamerReservering(wkPayload);
         } catch (syncErr) {
           req = Promise.reject(syncErr);
@@ -645,6 +686,7 @@
     openMijnVerjaardagModal: openMijnVerjaardagModal,
     openEetpollFormFlow: openEetpollFormFlow,
     openWoonkamerFormFlow: openWoonkamerFormFlow,
+    touchIpadIdentity: touchIpadIdentity,
     clearIpadState: clearIpadState
   };
 

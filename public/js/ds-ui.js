@@ -29,9 +29,24 @@
   var activeToastSimpleUndo = null;
   var activeOnClose = null;
 
+  function hideToastUndoIfActive(id) {
+    if (id && activeToastUndoId && activeToastUndoId !== id) return;
+    var els = ensureShellElements();
+    if (activeToastTimer) {
+      clearTimeout(activeToastTimer);
+      activeToastTimer = null;
+    }
+    activeToastUndoId = null;
+    activeToastSimpleUndo = null;
+    if (els.toast) els.toast.classList.remove('aan');
+  }
+
   var deferredQueue = (SD.r06Logica && SD.r06Logica.createDeferredActionQueue)
     ? SD.r06Logica.createDeferredActionQueue({
       delayMs: 6000,
+      onStart: function (entry) {
+        hideToastUndoIfActive(entry && entry.id);
+      },
       onError: function (err) {
         var msg = (err && err.message) ? err.message : 'Verwijderen mislukt. Item is teruggezet.';
         showToast(msg, { isError: true });
@@ -266,7 +281,11 @@
 
   function flushDeferredActions() {
     if (deferredQueue && deferredQueue.pendingCount() > 0) {
-      return deferredQueue.flushAll();
+      hideToastUndoIfActive(null);
+      if (SD.api && SD.api.setKeepalive) SD.api.setKeepalive(true);
+      return deferredQueue.flushAll().finally(function () {
+        if (SD.api && SD.api.setKeepalive) SD.api.setKeepalive(false);
+      });
     }
     return Promise.resolve();
   }

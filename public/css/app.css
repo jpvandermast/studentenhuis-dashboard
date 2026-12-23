@@ -910,7 +910,7 @@ body.is-panel-open #ds-sheet {
 .bord button {
   display: block;
   width: 100%;
-  height: 46px;
+  height: 56px;
   border-radius: 12px;
   background: var(--accent);
   color: var(--on-accent);
@@ -924,7 +924,7 @@ body.is-panel-open #ds-sheet {
 .bord .zelf {
   background: repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 9px);
   border-radius: 12px;
-  height: 46px;
+  height: 56px;
 }
 
 /* Verberg iPad / MacBook shells standaard (telefoon) */

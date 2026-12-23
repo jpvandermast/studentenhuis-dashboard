@@ -353,6 +353,13 @@
   function render(container, opts) {
     if (!container) return;
     var o = opts || {};
+    var prevShopInput = container.querySelector('#vandaag-shop-input');
+    var savedShopDraft = prevShopInput ? {
+      value: prevShopInput.value,
+      focused: document.activeElement === prevShopInput,
+      selStart: prevShopInput.selectionStart,
+      selEnd: prevShopInput.selectionEnd
+    } : null;
     var dashState = SD.offline ? SD.offline.getEffectiveState() : null;
     var htState = SD.huistaken && SD.huistaken.getState ? SD.huistaken.getState() : null;
     var r04State = SD.r04 && SD.r04.getState ? SD.r04.getState() : null;
@@ -418,6 +425,20 @@
       renderBoodschappenSection(r04State);
 
     if (SD.r05 && SD.r05.updateBellBadge) SD.r05.updateBellBadge();
+    if (savedShopDraft && savedShopDraft.value !== '') {
+      var restoredShopInput = container.querySelector('#vandaag-shop-input');
+      if (restoredShopInput) {
+        restoredShopInput.value = savedShopDraft.value;
+        if (savedShopDraft.focused) {
+          try {
+            restoredShopInput.focus({ preventScroll: true });
+            if (typeof savedShopDraft.selStart === 'number' && typeof savedShopDraft.selEnd === 'number') {
+              restoredShopInput.setSelectionRange(savedShopDraft.selStart, savedShopDraft.selEnd);
+            }
+          } catch (e) {}
+        }
+      }
+    }
     if (o.animateTik) {
       var telEl = container.querySelector('#vandaag-tel');
       if (telEl) telEl.classList.add('tik');
@@ -596,11 +617,12 @@
 
   // --- B4 & B5: Pop-upwachtrij bij openen (eenmalig per vraag op dit toestel) ---
 
-  function maybeShowStartupPopups(htState, r04State, myId, todayStr) {
+  function maybeShowStartupPopups(htState, r04State, myId, todayStr, forceCheck) {
     if (!SD.r06Logica || !SD.settings || SD.settings.getDeviceMode() !== 'mobiel') return;
     if (!myId || !htState || !r04State) return;
-    if (popupCheckedForUser === myId) return;
+    if (!forceCheck && popupCheckedForUser === myId) return;
     if (SD.dsUi && SD.dsUi.isPanelOpen()) return;
+    if (activePopupQueue && activePopupQueue.length > 0 && activePopupIndex < activePopupQueue.length) return;
 
     var seen = SD.r06Logica.readSeenPopupIds(myId);
     var queue = SD.r06Logica.getStartupPopupQueue({
@@ -618,6 +640,16 @@
     activePopupQueue = queue;
     activePopupIndex = 0;
     showNextPopup(htState, r04State, myId, todayStr);
+  }
+
+  function checkNewPopups() {
+    var htState = SD.huistaken && SD.huistaken.getState ? SD.huistaken.getState() : null;
+    var r04State = SD.r04 && SD.r04.getState ? SD.r04.getState() : null;
+    var auth = SD.settings ? SD.settings.getAuthState() : {};
+    var myId = auth.huisgenootId || (htState && htState.mijn_huisgenoot_id) || null;
+    var todayStr = (htState && htState.amsterdam_date) ||
+      (SD.r06Logica ? SD.r06Logica.getAmsterdamDateParts().dateStr : '');
+    maybeShowStartupPopups(htState, r04State, myId, todayStr, true);
   }
 
   function showNextPopup(htState, r04State, myId, todayStr) {
@@ -702,15 +734,22 @@
         body.querySelectorAll('[data-pop-val]').forEach(function (btn) {
           btn.addEventListener('click', function () {
             var v = btn.getAttribute('data-pop-val');
-            btn.parentNode.setAttribute('data-v', v);
+            var group = btn.parentNode;
+            var btns = group.querySelectorAll('button');
+            group.setAttribute('data-v', v);
+            btns.forEach(function (b) { b.disabled = true; });
             var req = isEet
               ? SD.api.respondEetpoll(item.id, v === 'yes' ? 'ja' : (v === 'maybe' ? 'misschien' : 'nee')).then(function () { return SD.r04.loadState(true); })
               : SD.api.setActiviteitAanwezigheid(item.id, v === 'yes' ? 'ja' : 'nee').then(function () { return SD.huistaken.loadState(null); });
-            req.catch(function () {}).finally(function () {
+            req.then(function () {
               setTimeout(function () {
                 activePopupIndex++;
                 showNextPopup(htState, r04State, myId, todayStr);
               }, 350);
+            }).catch(function (err) {
+              group.setAttribute('data-v', '');
+              btns.forEach(function (b) { b.disabled = false; });
+              SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true });
             });
           });
         });
@@ -720,6 +759,7 @@
 
   SD.vandaag = {
     render: render,
+    checkNewPopups: checkNewPopups,
     resetPopupCheck: function () { popupCheckedForUser = null; }
   };
 

@@ -254,6 +254,10 @@
     }
 
     function bind(body) {
+      if (isIpad && SD.r04 && SD.r04.touchIpadIdentity) {
+        body.addEventListener('pointerdown', SD.r04.touchIpadIdentity, { passive: true });
+        body.addEventListener('input', SD.r04.touchIpadIdentity);
+      }
       function sync() {
         var t = body.querySelector('#af-t');
         var l = body.querySelector('#af-loc');
@@ -314,6 +318,12 @@
       });
 
       body.querySelector('#af-save').addEventListener('click', function () {
+        var curActor = isIpad && SD.r04 && SD.r04.getIpadPickedPerson ? SD.r04.getIpadPickedPerson() : null;
+        if (isIpad && !curActor) {
+          SD.dsUi.closePanel();
+          SD.dsUi.showToast('Kies opnieuw wie je bent');
+          return;
+        }
         sync();
         if (!state.titel.trim()) {
           state.err = 'Geef het een naam';
@@ -335,7 +345,7 @@
         var btn = body.querySelector('#af-save');
         btn.disabled = true;
         var req = isIpad
-          ? SD.api.ipadCreateActiviteit(actor.id, payload)
+          ? SD.api.ipadCreateActiviteit(curActor.id, payload)
           : SD.api.saveActiviteit(payload);
         req.then(function (row) {
           if (!existing && row && row.id && SD.api.triggerNotificationEvent) {
