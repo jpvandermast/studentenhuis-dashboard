@@ -2,7 +2,7 @@
 
 Dashboard en huisapp voor studentenhuis Huize Simba: turven, huistaken, agenda en meldingen, met een mobiele weergave, een huis-iPad-weergave en een MacBook-beheerweergave.
 
-- **Ronde 07 (23 december 2026, gebouwd, wacht op controle):** wie drinkt mee op een huisavond, plus woonkamer en samen eten bij "Deze week". Staat op branch `r07-huisavond-drinkers`, nog niet live. `migration_r07.sql` is nog niet uitgevoerd. Moet vóór de maandafsluiting van 1 januari live. Eisen: [`docs/r07-1-eisen.md`](docs/r07-1-eisen.md), rapport: [`docs/r07-4-rapport.md`](docs/r07-4-rapport.md).
+- **Ronde 07 (23 december 2026, goedgekeurd, wacht op preview):** wie drinkt mee op een huisavond, plus woonkamer en samen eten bij "Deze week". Staat op branch `r07-huisavond-drinkers`, nog niet live. `migration_r07.sql` is op 23 december uitgevoerd. Review: [`docs/r07-5-review.md`](docs/r07-5-review.md), nog te doen: [`docs/r07-7-handmatig.md`](docs/r07-7-handmatig.md). Moet vóór de maandafsluiting van 1 januari live. Eisen: [`docs/r07-1-eisen.md`](docs/r07-1-eisen.md), rapport: [`docs/r07-4-rapport.md`](docs/r07-4-rapport.md).
 - **Status (23 december 2026 — r06 live):** het nieuwe ontwerp voor telefoon, huis-iPad en MacBook (leeuw-icoon, eigen kalender en tijdwiel, 6 seconden ongedaan maken, volledig beheer) staat **live op `main`**. `migration_r06.sql` is vóór de merge uitgevoerd, `migration_r06_na_live.sql` hoort direct erna. Review: [`docs/r06-5-review.md`](docs/r06-5-review.md), eisen: [`docs/r06-1-eisen.md`](docs/r06-1-eisen.md), designsysteem: [`DESIGN.md`](DESIGN.md). Nog te doen: [`docs/r06-7-handmatig.md`](docs/r06-7-handmatig.md).
 - **Status (10 december 2026 — r05 live):** ronde 05 (meldingenlijst met belletje, agenda-schakelaars voor Huis en Persoonlijk, push-bewaartijd per soort, H1-tests) is gecontroleerd, `migration_r05.sql` is uitgevoerd en alles staat **live op `main`** (review: [`docs/r05-5-review.md`](docs/r05-5-review.md)). Nog te doen: [`docs/r05-7-handmatig.md`](docs/r05-7-handmatig.md) (testmelding bekijken, keuze over de te late GitHub-planning en de dinsdagtijd).
 - **Status (10 december 2026 — r04 live):** ronde 04 (verjaardagen, samen eten poll, woonkamer reserveren, boodschappenlijst + koppeling met Vandaag, Agenda, Meer, huis-iPad en MacBook-admin) is gecontroleerd, de migratie `migration_r04.sql` is uitgevoerd en alles staat **live op `main`** (review: [`docs/r04-5-review.md`](docs/r04-5-review.md)).
@@ -26,7 +26,7 @@ Regels voor AI's: [`AGENTS.md`](AGENTS.md).
 | r04 | Verjaardagen, samen eten (poll), woonkamer reserveren, boodschappenlijst | live op `main` (10 dec 2026); review in `docs/r04-5-review.md` |
 | r05 | Meldingenlijst, agenda-schakelaars, meldingen testen en bewaartijd (G1–G3, H1, H4 uit r03) | live op `main` (10 dec 2026); review in `docs/r05-5-review.md` |
 | r06 | Nieuw ontwerp op telefoon, huis-iPad en MacBook, met nieuw app-icoon | live op `main` (23 dec 2026); review in `docs/r06-5-review.md`, handmatig in `docs/r06-7-handmatig.md` |
-| r07 | Wie drinkt mee op een huisavond, volledige "Deze week" | gebouwd op `r07-huisavond-drinkers`, wacht op controle; rapport in `docs/r07-4-rapport.md` |
+| r07 | Wie drinkt mee op een huisavond, volledige "Deze week" | goedgekeurd op `r07-huisavond-drinkers`, wacht op preview; review in `docs/r07-5-review.md` |
 
 Rondebestanden staan in [`docs/`](docs/).
 
