@@ -4,7 +4,7 @@
 
 - **Bijgewerkt:** 23 december 2026
 - **Goedgekeurd ontwerp:** `docs/ontwerp/r06-ontwerp.html` (openen in een browser, alles is klikbaar). Goedgekeurd op 23 december 2026, voor telefoon, huis-iPad en MacBook
-- **Stand in de app:** gebouwd op branch `r06-nieuw-ontwerp` (ronde 06). Wacht op controle en preview door Claude Code en Josse.
+- **Stand in de app:** ronde 06 staat live. Ronde 07 (wie drinkt mee op een huisavond) staat op branch `r07-huisavond-drinkers` en wacht op controle en preview.
 
 ## Gevoel
 Rustig en functioneel. Geen grappen in de app. Het speelse zit in het icoon.
@@ -94,7 +94,7 @@ Goedgekeurd op 23 december 2026.
 - **Blijft ook bestaan, in het zijpaneel:** volgorde van huisgenoten en drankjes, verwijderde tijden en verborgen dranken herstellen, voorraad tellen, en de logboeken van mail en maandafsluiting.
 
 ## Zo zit het in de code
-*Bijgewerkt door de bouwer (ronde 06, branch `r06-nieuw-ontwerp`).*
+*Bijgewerkt door de bouwer (ronde 07, branch `r07-huisavond-drinkers`).*
 - **Kleuren & tokens:** `public/css/thema.css` (kopie van `docs/ontwerp/thema.css`), `public/css/basis.css` (kopie van `../../Designsysteem/basis.css`), `public/css/app.css` (app-specifieke opmaak voor telefoon, huis-iPad en MacBook, zonder losse kleurcodes). De oude `public/css/style.css` en `public/fonts/` zijn verwijderd.
 - **Icoon & manifest:** `public/icons/icon.svg`, `icon-180.png`, `icon-192.png`, `icon-512.png`, `public/manifest.json` en `theme-color` in `public/index.html`.
 - **Phosphor-iconen & bouwstenen:** `public/js/ds-icons.js` (58 iconen in de app zelf), `public/js/ds-ui.js` (unified paneel voor bottom sheet / gecentreerd venster / 400px zijpaneel, eigen kalender, scroll-snap tijdwiel met behoud van bijv. `20:03`, verjaardagswiel, 6s uitgesteld "Ongedaan maken" + flush bij sluiten, bevestiging voor onomkeerbaar, laad/leeg/fout/offline).
@@ -102,9 +102,11 @@ Goedgekeurd op 23 december 2026.
 - **Telefoon:** `public/js/nav-ui.js` (5 tabs), `public/js/vandaag.js`, `public/js/app.js` (Turven-schakelaar), `public/js/bak-tijden.js`, `public/js/anytimers.js`, `public/js/huistaken.js`, `public/js/agenda.js`, `public/js/datumprikker.js`, `public/js/r04-ui.js`, `public/js/r05-ui.js`, `public/js/settings.js` (Meer & inlogscherm).
 - **Huis-iPad:** gedeelde modules in `mode: 'ipad'`, balk links (`IPAD_RAIL_ITEMS` in `public/js/app.js`), `public/js/clock-wakelock.js` (klok & service-worker update A5), auto-donker en 10m admin-timer in `public/js/settings.js`.
 - **MacBook beheer:** `public/js/macbook.js` (12 onderdelen in 5 groepen, `.ds-table` + 400px zijpaneel, volledige G4-pariteit). `public/js/admin.js` is nu een dunne brug naar `macbook.js`.
-- **Service worker:** `public/sw.js` (`huize-simba-v10`, nieuwe CSS/JS/iconen; reload één keer bij `controllerchange`).
+- **Service worker:** `public/sw.js` (`huize-simba-v11`, nieuwe CSS/JS/iconen; reload één keer bij `controllerchange`).
 - **Database-migraties:** `supabase/migration_r06.sql` (alleen toevoegingen: `sd_ruil_aanpassingen` + `sd_r06_*`, vóór keuren preview) en `supabase/migration_r06_na_live.sql` (oude rechten C4/D7 dichtzetten, pas na mergen).
-- **Tests & screenshots:** `tests/r06-logica.test.js`, `tests/r06-sql-migratie.test.js`, mock-server `tests/mock/server.js`, screenshots in `docs/screenshots/r06/`.
+- **Wie drinkt mee (ronde 07):** `public/js/agenda.js` (`renderDeelnemers` voor de lijst, `openDeelnemersPanel` voor de beheerder; Beheer gebruikt dezelfde), `.ds-choice.klein` in `app.css` voor Ja / Nee achter een naam, en `supabase/migration_r07.sql`. Eén databasefunctie (`sd_r07_drinkers`) bepaalt wie meebetaalt.
+- **Deze week (ronde 07):** `getThisWeekEvents` in `public/js/vandaag-logica.js`, met dezelfde rijen als de Agenda.
+- **Tests & screenshots:** `tests/r06-logica.test.js`, `tests/r06-sql-migratie.test.js`, mock-server `tests/mock/server.js`, screenshots in `docs/screenshots/r06/` en `docs/screenshots/r07/`.
 
 ## Keuzes
 | Datum | Keuze van Josse | Waarom |
