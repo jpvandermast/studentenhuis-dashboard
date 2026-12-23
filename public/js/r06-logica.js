@@ -435,7 +435,8 @@
     }
 
     return {
-      start: function () { active = true; schedule(); },
+      // Elke hertekening roept start() aan: alleen de eerste keer telt, anders loopt de 5 minuten nooit af
+      start: function () { if (active) return; active = true; schedule(); },
       stop: function () { active = false; stopHome(); stopAdmin(); },
       setAdminOpen: function (isOpen) { adminOpen = !!isOpen; schedule(); },
       touch: function () { if (active) schedule(); },

@@ -171,6 +171,17 @@ test('F7: iPad inactiviteit triggert home-reset en admin-sluit', () => {
   assert.equal(admins, 1);
 });
 
+test('F7: opnieuw start() bij elke hertekening verlengt de 5 minuten niet', async () => {
+  let homes = 0;
+  const mgr = r06.createIpadInactivityManager({ homeMs: 60, onHomeReset: () => { homes++; } });
+  mgr.start();
+  const redraw = setInterval(() => mgr.start(), 15);
+  await new Promise((r) => setTimeout(r, 200));
+  clearInterval(redraw);
+  mgr.stop();
+  assert.equal(homes, 1);
+});
+
 test('F8: iPad automatisch donker 20:00–08:00 Europe/Amsterdam', () => {
   // Wintertijd (CET = UTC+1)
   assert.equal(r06.shouldIpadBeDark(new Date('2026-12-22T18:59:00Z')), false, '19:59 NL is licht');
