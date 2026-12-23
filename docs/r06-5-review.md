@@ -203,3 +203,8 @@ In de logboeken van Beheer staan nog technische woorden uit de database, zoals `
 
 ### Aanvulling: kolom "Waar"
 De kolom "Waar" is weg bij Turven en "Laatst geturfd": de database bewaart elke gewone turf als `tablet`, dus die zei niets. Alleen `admin_correctie` ("Correctie") en `offline` ("Offline") krijgen een label, net als in het oude beheer. Geen databasewijziging. Tests 106/106, browser 0 console-fouten.
+
+### Live gezet op 23 december 2026
+- Gemerged naar `main` (`f3bf117`) op verzoek van Josse. Productie-deploy geslaagd, de live bestanden zijn gelijk aan de branch.
+- `migration_r06_na_live.sql` direct daarna uitgevoerd (migratie `sd_r06_na_live`). Zonder login zijn `sd_undo_ruil` en `sd_bak_delete_tijd` niet meer aan te roepen; een ruil direct terugdraaien kan alleen de admin.
+- Rooktest in een schone Chrome: inlogscherm laadt, service worker actief, 0 fouten. Ingelogd op de echte gegevens is niet getest.
