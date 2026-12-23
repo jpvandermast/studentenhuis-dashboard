@@ -983,8 +983,6 @@ async function handleRpc(name, body, auth, res) {
   }
 
   if (name === 'sd_save_eetpoll' || name === 'sd_ipad_create_eetpoll') {
-    const makerId = name === 'sd_ipad_create_eetpoll' ? body.p_maker_id : auth.huisgenootId;
-    if (!makerId) return sendJson(res, 400, { message: 'Geen maker.' });
     if (!body.p_datum || !/^\d{4}-\d{2}-\d{2}$/.test(String(body.p_datum))) {
       return sendJson(res, 400, { message: 'Verplicht veld p_datum ontbreekt' });
     }
@@ -997,6 +995,8 @@ async function handleRpc(name, body, auth, res) {
       existing.wat = body.p_wat || null;
       return sendJson(res, 200, { poll: existing, is_nieuw: false });
     }
+    const makerId = name === 'sd_ipad_create_eetpoll' ? body.p_maker_id : auth.huisgenootId;
+    if (!makerId) return sendJson(res, 400, { message: 'Geen maker.' });
     const poll = {
       id: 'poll-' + crypto.randomUUID().slice(0, 8),
       datum: body.p_datum,
@@ -1028,8 +1028,6 @@ async function handleRpc(name, body, auth, res) {
   }
 
   if (name === 'sd_save_woonkamer_reservering' || name === 'sd_ipad_create_woonkamer_reservering') {
-    const makerId = name === 'sd_ipad_create_woonkamer_reservering' ? body.p_maker_id : auth.huisgenootId;
-    if (!makerId) return sendJson(res, 400, { message: 'Geen maker.' });
     if (!body.p_datum || !/^\d{4}-\d{2}-\d{2}$/.test(String(body.p_datum))) {
       return sendJson(res, 400, { message: 'Verplicht veld p_datum ontbreekt' });
     }
@@ -1047,6 +1045,8 @@ async function handleRpc(name, body, auth, res) {
       ex.omschrijving = body.p_omschrijving;
       return sendJson(res, 200, { reservering: ex, is_nieuw: false });
     }
+    const makerId = name === 'sd_ipad_create_woonkamer_reservering' ? body.p_maker_id : auth.huisgenootId;
+    if (!makerId) return sendJson(res, 400, { message: 'Geen maker.' });
     const row = {
       id: 'wk-' + crypto.randomUUID().slice(0, 8),
       datum: body.p_datum,
