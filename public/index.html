@@ -1,176 +1,67 @@
 <!DOCTYPE html>
-<html lang="nl" data-theme="dark">
+<html lang="nl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#181512">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f4f1">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0c0c0e">
+  <meta name="color-scheme" content="light dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Huize Simba">
-  <title>Huize Simba — Dashboard &amp; Huistaken</title>
+  <title>Huize Simba</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
-  <link rel="apple-touch-icon" href="/icons/icon-192.png">
-  <link rel="stylesheet" href="/css/style.css">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png">
+  <link rel="stylesheet" href="/css/thema.css">
+  <link rel="stylesheet" href="/css/basis.css">
+  <link rel="stylesheet" href="/css/app.css">
 </head>
 <body class="device-mobiel phone-view-vandaag ipad-page-turven">
-  <div class="app-root">
-    <!-- Offline- of synchronisatiebalk (alleen zichtbaar wanneer nodig) -->
-    <div id="offline-banner" class="offline-banner hidden" role="status" aria-live="polite">
-      <span class="offline-banner-icon" aria-hidden="true"></span>
-      <span id="offline-banner-text">Offline — geen wifi</span>
+  <!-- Offline-status voor schermlezers & oude compat -->
+  <div id="offline-banner" class="hidden" role="status" aria-live="polite"><span id="offline-banner-text"></span></div>
+  <span id="connection-pill" class="hidden"><span id="connection-pill-text"></span></span>
+  <span id="sync-hint" class="hidden"></span>
+
+  <div class="app-shell">
+    <!-- TELEFOON (5 tabs: Vandaag, Turven, Taken, Agenda, Meer) -->
+    <div class="phone-shell">
+      <main class="app-scroll" id="phone-huistaken-root" aria-label="Huize Simba Telefoon"></main>
+      <nav class="ds-tabs phone-nav" id="phone-bottom-nav" aria-label="Hoofdnavigatie"></nav>
     </div>
 
-    <!-- Mobiele bovenbalk (alleen zichtbaar in Mobiel-modus; geen admin-knop of Wie ben ik meer) -->
-    <header class="phone-header" id="phone-header">
-      <div class="phone-header-left">
-        <span class="phone-brand">Huize Simba</span>
-        <span class="phone-week-label" id="phone-week-label"></span>
-      </div>
-      <div class="phone-header-right">
-        <button type="button" class="phone-bell-btn hidden" id="phone-bell-btn" aria-label="Meldingen" title="Meldingen">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-          <span class="phone-bell-badge hidden" id="phone-bell-badge"></span>
-        </button>
-        <span class="phone-user-pill hidden" id="phone-user-pill"></span>
-      </div>
-    </header>
-
-    <!-- Mobiel hoofdscherm (Vandaag, Turven, Taken, Agenda, Meer) -->
-    <main class="phone-main" id="phone-huistaken-root" aria-label="Huize Simba Mobiel"></main>
-
-    <!-- iPad bovenbalk (3 hoofdonderdelen + compact Instellingen-tandwiel rechts) -->
-    <header class="ipad-topbar" id="ipad-topbar">
-      <div class="ipad-topbar-brand">Huize Simba</div>
-      <nav class="ipad-nav" id="ipad-nav" aria-label="iPad navigatie">
-        <button type="button" class="ipad-nav-btn is-active" data-ipad-page="turven" aria-current="page">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 11h1a3 3 0 0 1 0 6h-1"/><path d="M5 10v9a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-9"/><path d="M5 10a3 3 0 0 1 2.2-2.9A3.5 3.5 0 0 1 11 4a3.5 3.5 0 0 1 3.4 2.6A2.8 2.8 0 0 1 17 10Z"/><line x1="9" y1="14" x2="9" y2="17"/><line x1="13" y1="14" x2="13" y2="17"/></svg>
-          <span>Turven</span>
-        </button>
-        <button type="button" class="ipad-nav-btn" data-ipad-page="huistaken">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-          <span>Huistaken</span>
-        </button>
-        <button type="button" class="ipad-nav-btn" data-ipad-page="agenda">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-          <span>Agenda</span>
-        </button>
-        <button type="button" class="ipad-nav-btn ipad-nav-gear" data-ipad-page="instellingen" aria-label="Instellingen" title="Instellingen">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        </button>
-      </nav>
-    </header>
-
-    <!-- iPad Pagina 1 keuzebalk (Turven | Bak-tijden | Anytimers) -->
-    <div class="ipad-turf-subbar" id="ipad-turf-subbar" role="tablist" aria-label="Onderdeel Turven op iPad">
-      <div class="segmented-bar r02-ipad-subseg">
-        <button type="button" class="segmented-btn is-active" data-ipad-turf-tab="turven" role="tab" aria-selected="true">Turven</button>
-        <button type="button" class="segmented-btn" data-ipad-turf-tab="baktijden" role="tab" aria-selected="false">Bak-tijden</button>
-        <button type="button" class="segmented-btn" data-ipad-turf-tab="anytimers" role="tab" aria-selected="false">Anytimers</button>
-      </div>
+    <!-- HUIS-IPAD (balk links met 6 onderdelen: Turven, Bak tijden, Anytimers, Taken, Agenda, Meer) -->
+    <div class="ipad-shell">
+      <nav class="ds-rail" id="ipad-rail" aria-label="iPad navigatie"></nav>
+      <main class="app-scroll" id="ipad-root" aria-label="Huize Simba Huis-iPad"></main>
     </div>
 
-    <!-- iPad Pagina 1: Turflijst (2-koloms dashboard, zonder Huistaak-knop en zonder Admin-knop) -->
-    <div class="dashboard-shell" id="dashboard-shell">
-      <aside class="sidebar">
-        <div class="brand-bar">
-          <h1 class="brand-title">Huize Simba</h1>
-          <span id="connection-pill" class="status-badge hidden">
-            <span id="connection-pill-text"></span>
-          </span>
-        </div>
-
-        <div class="sidebar-widgets" id="sidebar-widgets">
-          <section class="widget-card clock-widget" id="clock-widget" aria-label="Klok en datum">
-            <p class="clock-time tabular" id="clock-time">--:--</p>
-            <p class="clock-date" id="clock-date">&nbsp;</p>
-            <p class="clock-month" id="clock-month"></p>
-          </section>
-
-          <section class="widget-card hidden" id="voorraad-widget" aria-label="Voorraad"></section>
-
-          <div class="sidebar-actions">
-            <button type="button" class="btn-sidebar-action" id="btn-open-act-turf">
-              <svg class="btn-svg-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 11h1a3 3 0 0 1 0 6h-1"/><path d="M5 10v9a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-9"/><path d="M5 10a3 3 0 0 1 2.2-2.9A3.5 3.5 0 0 1 11 4a3.5 3.5 0 0 1 3.4 2.6A2.8 2.8 0 0 1 17 10Z"/><line x1="9" y1="14" x2="9" y2="17"/><line x1="13" y1="14" x2="13" y2="17"/></svg>
-              <span>Turven voor huisactiviteit</span>
-            </button>
-            <button type="button" class="btn-sidebar-action" id="btn-open-ipad-boodschappen">
-              <svg class="btn-svg-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
-              <span>Boodschappen</span>
-            </button>
-            <button type="button" class="btn-sidebar-action hidden" id="btn-open-jaaroverzicht">
-              <svg class="btn-svg-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              <span>Jaaroverzicht openen</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="sidebar-footer">
-          <span id="sync-hint" class="sync-hint"></span>
-        </div>
-      </aside>
-
-      <main class="main-area">
-        <div class="product-bar" id="product-bar" role="radiogroup" aria-label="Kies product"></div>
-
-        <div class="undo-bar" id="undo-bar" aria-live="polite">
-          <div class="undo-info" id="undo-info">Tik op een naam om te turven</div>
-          <button type="button" class="btn-undo hidden" id="btn-undo">Turf ongedaan maken</button>
-        </div>
-
-        <div class="turf-grid" id="turf-grid">
-          <div class="loading-box">Turflijst ophalen…</div>
-        </div>
-      </main>
+    <!-- MACBOOK BEHEER (balk links in groepjes: Overzicht, Huis, Turven, Planning, App) -->
+    <div class="macbook-shell" id="macbook-shell">
+      <nav class="ds-rail" id="macbook-rail" aria-label="Beheer navigatie"></nav>
+      <main class="app-scroll" id="macbook-main-area" aria-label="Huize Simba Beheer"></main>
     </div>
-
-    <!-- iPad Pagina 1 subview (Bak-tijden & Anytimers) -->
-    <main class="ipad-page-root ipad-turf-subview hidden" id="ipad-turf-subview" aria-label="iPad Turven subweergave"></main>
-
-    <!-- iPad Pagina 2, 3, 4 container (Huistaken, Agenda, Instellingen) -->
-    <main class="ipad-page-root" id="ipad-page-root" aria-label="iPad pagina"></main>
-
-    <!-- MacBook-versie (alleen admin, brede beheerweergave) -->
-    <div class="macbook-shell" id="macbook-shell"></div>
-
-    <!-- Mobiele onderbalk (5 tabs: Vandaag, Turven, Taken, Agenda, Meer) -->
-    <nav class="phone-bottom-nav" id="phone-bottom-nav" aria-label="Hoofdnavigatie">
-      <button type="button" class="phone-nav-btn is-active" data-phone-nav="vandaag" aria-current="page">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>
-        <span>Vandaag</span>
-      </button>
-      <button type="button" class="phone-nav-btn" data-phone-nav="turven">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 11h1a3 3 0 0 1 0 6h-1"/><path d="M5 10v9a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-9"/><path d="M5 10a3 3 0 0 1 2.2-2.9A3.5 3.5 0 0 1 11 4a3.5 3.5 0 0 1 3.4 2.6A2.8 2.8 0 0 1 17 10Z"/><line x1="9" y1="14" x2="9" y2="17"/><line x1="13" y1="14" x2="13" y2="17"/></svg>
-        <span>Turven</span>
-      </button>
-      <button type="button" class="phone-nav-btn" data-phone-nav="taken">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-        <span>Taken</span>
-      </button>
-      <button type="button" class="phone-nav-btn" data-phone-nav="agenda">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-        <span>Agenda</span>
-      </button>
-      <button type="button" class="phone-nav-btn" data-phone-nav="meer">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-        <span>Meer</span>
-      </button>
-    </nav>
   </div>
 
-  <!-- Volledig inlogscherm (eerste keer openen op niet-iPad) -->
+  <!-- Volledig inlogscherm -->
   <div id="login-gate" class="login-gate hidden" role="dialog" aria-modal="true" aria-label="Inloggen Huize Simba"></div>
 
-  <!-- Herbruikbare modal-container -->
-  <div id="modal-root" class="modal-backdrop hidden" role="dialog" aria-modal="true"></div>
+  <!-- Unified paneel (bottom sheet op telefoon, gecentreerd venster op iPad, 400px zijpaneel op MacBook) -->
+  <div id="ds-dim" class="ds-scrim"></div>
+  <section id="ds-sheet" role="dialog" aria-modal="true" tabindex="-1"></section>
 
-  <!-- Toast-meldingen -->
-  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+  <!-- Unified toast (6s Ongedaan maken) -->
+  <div id="ds-toast" class="ds-toast" role="status" aria-live="polite"></div>
+
+  <!-- Backwards-compatible verborgen containers voor eventuele legacy scripts -->
+  <div id="modal-root" class="hidden" aria-hidden="true"></div>
+  <div id="toast-container" class="hidden" aria-hidden="true"></div>
 
   <script src="/vendor/supabase.min.js"></script>
   <script src="/js/config.js"></script>
   <script src="/js/utils.js"></script>
+  <script src="/js/ds-icons.js"></script>
   <script src="/js/rooster-engine.js"></script>
   <script src="/js/activiteit-kosten.js"></script>
   <script src="/js/product-keuze.js"></script>
@@ -178,6 +69,8 @@
   <script src="/js/anytimers-logica.js"></script>
   <script src="/js/r04-logica.js"></script>
   <script src="/js/r05-logica.js"></script>
+  <script src="/js/r06-logica.js"></script>
+  <script src="/js/ds-ui.js"></script>
   <script src="/js/offline.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/voorraad.js"></script>
