@@ -586,7 +586,7 @@ input, textarea, select {
 [aria-checked="true"] .vink {
   background: var(--yes-dot);
   border-color: var(--yes-dot);
-  color: #fff;
+  color: var(--on-accent);
 }
 [role="checkbox"][aria-checked="true"] .ds-item {
   text-decoration: line-through;

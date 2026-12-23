@@ -377,12 +377,45 @@ function createInitialDb() {
     }
   ];
 
+  const maandoverzichten = [
+    {
+      id: 'mo-2026-11',
+      maand_sleutel: '2026-11',
+      maand_naam: 'november 2026',
+      jaar: 2026,
+      maand: 11,
+      totaal_aantal: 142,
+      totaal_centen: 13490,
+      mail_status: 'sent',
+      sheet_status: 'synced',
+      regels: [
+        { huisgenoot_naam: 'Josse', totaal_aantal: 22, totaal_centen: 2090 },
+        { huisgenoot_naam: 'Lars', totaal_aantal: 28, totaal_centen: 2660 },
+        { huisgenoot_naam: 'Sophie', totaal_aantal: 18, totaal_centen: 1710 },
+        { huisgenoot_naam: 'Aimee', totaal_aantal: 14, totaal_centen: 1330 }
+      ],
+      created_at: thirtyHoursAgoIso
+    }
+  ];
+
+  const maandafsluitingLogs = [
+    { id: 'ml-1', maand_sleutel: '2026-11', actie: 'cron_close', status: 'success', details: 'Mail en sheet verstuurd.', created_at: thirtyHoursAgoIso }
+  ];
+
+  const persoonlijkeMailLogs = [
+    { id: 'pml-1', maand_sleutel: '2026-11', huisgenoot_naam: 'Josse', status: 'sent', created_at: thirtyHoursAgoIso },
+    { id: 'pml-2', maand_sleutel: '2026-11', huisgenoot_naam: 'Lars', status: 'sent', created_at: thirtyHoursAgoIso }
+  ];
+
   return {
     today,
     currentMonday,
     huisgenoten,
     accounts,
     producten,
+    maandoverzichten,
+    maandafsluitingLogs,
+    persoonlijkeMailLogs,
     taken: takenWithId,
     activiteiten,
     eetpolls,
@@ -1055,12 +1088,27 @@ function handleTableRest(req, pathname, query, body, res) {
   if (req.method === 'GET') {
     if (table === 'sd_producten') return sendJson(res, 200, db.producten);
     if (table === 'sd_huisgenoten') return sendJson(res, 200, db.huisgenoten);
-    if (table === 'sd_turven') return sendJson(res, 200, []);
+    if (table === 'sd_turven') {
+      const hMap = Object.fromEntries(db.huisgenoten.map((h) => [h.id, h]));
+      const pMap = Object.fromEntries(db.producten.map((p) => [p.id, p]));
+      return sendJson(res, 200, (db.turven || []).slice().reverse().map((t) => Object.assign({}, t, {
+        sd_huisgenoten: hMap[t.huisgenoot_id] ? { naam: hMap[t.huisgenoot_id].naam } : null,
+        sd_producten: pMap[t.product_id] ? { naam: pMap[t.product_id].naam } : null,
+        huisgenoot_naam: hMap[t.huisgenoot_id] ? hMap[t.huisgenoot_id].naam : '?',
+        product_naam: pMap[t.product_id] ? pMap[t.product_id].naam : 'Bier'
+      })));
+    }
     if (table === 'sd_voorraad_mutaties') return sendJson(res, 200, []);
-    if (table === 'sd_maandoverzichten') return sendJson(res, 200, []);
-    if (table === 'sd_maandafsluiting_logs') return sendJson(res, 200, []);
-    if (table === 'sd_melding_logs') return sendJson(res, 200, []);
-    if (table === 'sd_persoonlijke_mail_logs') return sendJson(res, 200, []);
+    if (table === 'sd_maandoverzichten') return sendJson(res, 200, db.maandoverzichten || []);
+    if (table === 'sd_maandafsluiting_logs') return sendJson(res, 200, db.maandafsluitingLogs || []);
+    if (table === 'sd_melding_logs') {
+      const hMap = Object.fromEntries(db.huisgenoten.map((h) => [h.id, h]));
+      return sendJson(res, 200, (db.meldingen || []).map((m) => Object.assign({}, m, {
+        sd_huisgenoten: hMap[m.huisgenoot_id] ? { naam: hMap[m.huisgenoot_id].naam } : null,
+        huisgenoot_naam: hMap[m.huisgenoot_id] ? hMap[m.huisgenoot_id].naam : ''
+      })));
+    }
+    if (table === 'sd_persoonlijke_mail_logs') return sendJson(res, 200, db.persoonlijkeMailLogs || []);
     return sendJson(res, 200, []);
   }
   if (req.method === 'PATCH' && table === 'sd_huisgenoten') {
@@ -1157,6 +1205,27 @@ const server = http.createServer(async (req, res) => {
     const body = await readBody(req);
     db.notificationEvents.push(body);
     return sendJson(res, 200, { ok: true, dry_run: true, logged: true });
+  }
+
+  if (pathname === '/api/notifications/test' && req.method === 'POST') {
+    return sendJson(res, 200, { ok: true, dry_run: true, message: 'Testmelding (mock)' });
+  }
+
+  if (pathname === '/api/monthly-close' && req.method === 'POST') {
+    const body = await readBody(req);
+    return sendJson(res, 200, { ok: true, status: 'success', message: `Mock maandafsluiting (${body.action || 'manual_close'}).` });
+  }
+
+  if (pathname === '/api/admin/create-account' && req.method === 'POST') {
+    const body = await readBody(req);
+    const acc = (db.accounts || []).find((a) => a.huisgenoot_id === body.huisgenoot_id);
+    if (acc) { acc.email = body.email; acc.has_auth_user = true; }
+    else db.accounts.push({ huisgenoot_id: body.huisgenoot_id, email: body.email, has_auth_user: true });
+    return sendJson(res, 200, { ok: true, message: 'Mock account gemaakt.' });
+  }
+
+  if (pathname === '/api/admin/reset-password' && req.method === 'POST') {
+    return sendJson(res, 200, { ok: true, message: 'Mock wachtwoord teruggezet.' });
   }
 
   if (pathname === '/api/auth/login' && req.method === 'POST') {

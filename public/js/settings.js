@@ -33,6 +33,7 @@
   var pickedLoginPerson = null;
   var showLoginAdmin = false;
   var showLoginIpad = false;
+  var ipadBeheerReturn = false;
 
   function esc(str) { return SD.utils.escapeHtml(str); }
   function ic(name) { return SD.dsIcons ? SD.dsIcons.icon(name) : ''; }
@@ -155,6 +156,7 @@
       SD.dsUi.showToast('De MacBook-versie is alleen beschikbaar na admin login.', { isError: true });
       return;
     }
+    if (mode !== 'macbook') ipadBeheerReturn = false;
     deviceMode = mode;
     try { localStorage.setItem(DEVICE_KEY, mode); } catch (e) {}
     applyDeviceClass();
@@ -165,7 +167,39 @@
     }
   }
 
+  function openBeheerFromIpad() {
+    if (!authState.isAdmin) {
+      SD.dsUi.showToast('Beheer is alleen beschikbaar na admin login.', { isError: true });
+      return;
+    }
+    ipadBeheerReturn = true;
+    deviceMode = 'macbook';
+    applyDeviceClass();
+    applyEffectiveTheme();
+    resetIpadAdminTimer();
+    if (SD.app && SD.app.onDeviceModeChanged) {
+      SD.app.onDeviceModeChanged(getEffectiveDeviceMode());
+    }
+  }
+
+  function closeBeheerToIpad() {
+    ipadBeheerReturn = false;
+    clearIpadAdminTimer();
+    deviceMode = 'ipad';
+    try { localStorage.setItem(DEVICE_KEY, 'ipad'); } catch (e) {}
+    applyDeviceClass();
+    applyEffectiveTheme();
+    scheduleIpadAutoTheme();
+    if (SD.app && SD.app.onDeviceModeChanged) {
+      SD.app.onDeviceModeChanged(getEffectiveDeviceMode());
+    }
+  }
+
   // --- iPad Admin 10-minuten auto-uitloggen (F7) ---
+
+  function isIpadAdminActive() {
+    return authState.isAdmin && (getEffectiveDeviceMode() === 'ipad' || ipadBeheerReturn);
+  }
 
   function clearIpadAdminTimer() {
     if (ipadAdminTimer) { clearTimeout(ipadAdminTimer); ipadAdminTimer = null; }
@@ -173,13 +207,22 @@
 
   function resetIpadAdminTimer() {
     clearIpadAdminTimer();
-    if (getEffectiveDeviceMode() !== 'ipad' || !authState.isAdmin) return;
+    if (!isIpadAdminActive()) return;
     ipadAdminTimer = setTimeout(function () {
       ipadAdminTimer = null;
-      if (getEffectiveDeviceMode() === 'ipad' && authState.isAdmin) {
+      if (isIpadAdminActive()) {
+        var wasInBeheer = ipadBeheerReturn;
         SD.api.signOutAdmin().then(function () {
           authState.session = null;
           authState.isAdmin = false;
+          ipadBeheerReturn = false;
+          if (wasInBeheer) {
+            deviceMode = 'ipad';
+            try { localStorage.setItem(DEVICE_KEY, 'ipad'); } catch (e) {}
+            applyDeviceClass();
+            applyEffectiveTheme();
+            scheduleIpadAutoTheme();
+          }
           SD.dsUi.showToast('Beheer op de huis-iPad is na 10 minuten gesloten.');
           if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
         }).catch(function () {});
@@ -190,7 +233,7 @@
   function bindIpadActivityListeners() {
     ['pointerdown', 'keydown'].forEach(function (ev) {
       document.addEventListener(ev, function () {
-        if (getEffectiveDeviceMode() === 'ipad' && authState.isAdmin) resetIpadAdminTimer();
+        if (isIpadAdminActive()) resetIpadAdminTimer();
       }, { passive: true });
     });
   }
@@ -223,7 +266,7 @@
           };
           applyDeviceClass();
           applyEffectiveTheme();
-          if (getEffectiveDeviceMode() === 'ipad' && isAdmin) resetIpadAdminTimer();
+          if (isIpadAdminActive()) resetIpadAdminTimer();
           else clearIpadAdminTimer();
           return authState;
         });
@@ -641,7 +684,7 @@
   function openBeheerLoginPanel() {
     if (authState.isAdmin) {
       if (getEffectiveDeviceMode() === 'ipad') {
-        if (SD.admin && SD.admin.open) SD.admin.open();
+        openBeheerFromIpad();
       } else {
         setDeviceMode('macbook');
       }
@@ -662,7 +705,7 @@
             .then(function () {
               SD.dsUi.closePanel();
               if (getEffectiveDeviceMode() === 'ipad') {
-                if (SD.admin && SD.admin.open) SD.admin.open();
+                openBeheerFromIpad();
               } else {
                 setDeviceMode('macbook');
               }
@@ -687,6 +730,11 @@
       container.innerHTML =
         '<header class="ds-top"><h1 class="ds-title">Instellingen</h1></header>' +
         '<div style="max-width:560px"><div class="ds-list">' +
+          (ipadBeheerReturn
+            ? '<button type="button" class="ds-row" id="st-back-ipad">' +
+                tile('device-tablet', 'a') + '<span class="grow"><span class="ds-item lijn">Terug naar Huis-iPad</span><span class="ds-sub">Beheer sluiten en terug naar turven</span></span>' + ic('caret-right') +
+              '</button>'
+            : '') +
           '<button type="button" class="ds-row" role="switch" aria-checked="' + (isDark ? 'true' : 'false') + '" id="st-dark">' +
             tile('moon', '') + '<span class="grow"><span class="ds-item lijn">Donker</span></span><span class="ds-toggle"></span>' +
           '</button>' +
@@ -758,6 +806,8 @@
         '</div>';
     }
 
+    var backIpadBtn = container.querySelector('#st-back-ipad');
+    if (backIpadBtn) backIpadBtn.addEventListener('click', closeBeheerToIpad);
     var darkBtn = container.querySelector('#st-dark');
     if (darkBtn) darkBtn.addEventListener('click', function () {
       var next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
@@ -811,6 +861,8 @@
   SD.settings = {
     getDeviceMode: getEffectiveDeviceMode,
     setDeviceMode: setDeviceMode,
+    openBeheerFromIpad: openBeheerFromIpad,
+    closeBeheerToIpad: closeBeheerToIpad,
     getTheme: getTheme,
     applyTheme: applyTheme,
     isIpadAutoDark: isIpadAutoDark,
