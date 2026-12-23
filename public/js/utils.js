@@ -189,6 +189,11 @@
     }, 3400);
   }
 
+  // Ieders eigen deel van het bier op huisactiviteiten, zoals in de maandmails.
+  function activiteitenDeelCenten(regel) {
+    return ((regel && regel.activiteiten_detail) || []).reduce(function (s, a) { return s + (a.mijn_centen || 0); }, 0);
+  }
+
   function isNetworkError(err) {
     if (!navigator.onLine) return true;
     if (!err) return false;
@@ -244,6 +249,7 @@
     safeTileColor: safeTileColor,
     ICONS: ICONS,
     showToast: showToast,
+    activiteitenDeelCenten: activiteitenDeelCenten,
     isNetworkError: isNetworkError
   };
 

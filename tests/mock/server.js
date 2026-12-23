@@ -19,6 +19,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const engine = require('../../public/js/rooster-engine');
+const kosten = require('../../public/js/activiteit-kosten');
 const { buildIcsCalendar } = require('../../api/agenda/[token].js');
 
 const PORT = parseInt(process.env.MOCK_PORT || '4173', 10);
@@ -126,7 +127,59 @@ function createInitialDb() {
       gemaakt_door_id: 'hg-aimee',
       genodigden: huisgenoten.map((h) => h.id),
       aanwezigheid: [{ huisgenoot_id: 'hg-aimee', status: 'ja', geantwoord_op: nowIso }],
-      turf_aantal: 0
+      niet_drinkers: []
+    },
+    {
+      // Al begonnen en nog open: hier past de beheerder achteraf aan (ronde 07).
+      id: 'act-2',
+      titel: 'Borrel',
+      datum: amsterdamDateStr(-1),
+      hele_dag: false,
+      start_tijd: '21:00',
+      eind_tijd: null,
+      locatie: 'Woonkamer',
+      omschrijving: null,
+      voor_iedereen: false,
+      gemaakt_door_id: 'hg-lars',
+      genodigden: ['hg-aimee', 'hg-josse', 'hg-lars', 'hg-jesse', 'hg-sophie'],
+      aanwezigheid: [
+        { huisgenoot_id: 'hg-aimee', status: 'nee', geantwoord_op: nowIso },
+        { huisgenoot_id: 'hg-josse', status: 'ja', geantwoord_op: nowIso },
+        { huisgenoot_id: 'hg-lars', status: 'ja', geantwoord_op: nowIso },
+        { huisgenoot_id: 'hg-jesse', status: 'ja', geantwoord_op: nowIso }
+      ],
+      niet_drinkers: []
+    },
+    {
+      // In een afgesloten maand: alleen lezen.
+      id: 'act-3',
+      titel: 'Novemberborrel',
+      datum: '2026-11-14',
+      hele_dag: false,
+      start_tijd: '20:00',
+      eind_tijd: null,
+      locatie: null,
+      omschrijving: null,
+      voor_iedereen: true,
+      gemaakt_door_id: 'hg-lars',
+      genodigden: huisgenoten.filter((h) => h.actief).map((h) => h.id),
+      aanwezigheid: ['hg-josse', 'hg-lars'].map((id) => ({ huisgenoot_id: id, status: 'ja', geantwoord_op: nowIso })),
+      niet_drinkers: []
+    },
+    {
+      id: 'act-4',
+      titel: 'Filmavond',
+      datum: dayAfter,
+      hele_dag: false,
+      start_tijd: '19:00',
+      eind_tijd: null,
+      locatie: null,
+      omschrijving: null,
+      voor_iedereen: true,
+      gemaakt_door_id: 'hg-sophie',
+      genodigden: huisgenoten.filter((h) => h.actief).map((h) => h.id),
+      aanwezigheid: [{ huisgenoot_id: 'hg-josse', status: 'ja', geantwoord_op: nowIso }],
+      niet_drinkers: []
     }
   ];
 
@@ -142,6 +195,15 @@ function createInitialDb() {
         { huisgenoot_id: 'hg-aimee', status: 'ja', updated_at: nowIso },
         { huisgenoot_id: 'hg-lars', status: 'misschien', updated_at: nowIso }
       ]
+    },
+    {
+      id: 'poll-2',
+      datum: dayAfter,
+      wat: 'Curry',
+      maker_id: 'hg-sophie',
+      bron: 'telefoon',
+      created_at: nowIso,
+      antwoorden: [{ huisgenoot_id: 'hg-josse', status: 'ja', updated_at: nowIso }]
     }
   ];
 
@@ -403,7 +465,8 @@ function createInitialDb() {
     ['hg-sophie', 'Sophie', 18, 1710],
     ['hg-aimee', 'Aimee', 14, 1330]
   ].map(([huisgenoot_id, huisgenoot_naam, totaal_aantal, totaal_centen], i) => ({
-    id: 'mr-' + i, maandoverzicht_id: 'mo-2026-11', huisgenoot_id, huisgenoot_naam, totaal_aantal, totaal_centen, per_product: [], activiteiten_detail: []
+    id: 'mr-' + i, maandoverzicht_id: 'mo-2026-11', huisgenoot_id, huisgenoot_naam, totaal_aantal, totaal_centen, per_product: [],
+    activiteiten_detail: i < 2 ? [{ activiteit_id: 'act-3', titel: 'Novemberborrel', datum: '2026-11-14', totaal_aantal: 10, totaal_centen: 750, deelnemers_aantal: 2, mijn_centen: 375 }] : []
   }));
 
   const voorraadMutaties = [
@@ -452,6 +515,8 @@ function createInitialDb() {
     statussen: [],
     turven: [
       { id: 't-ongedaan', huisgenoot_id: 'hg-sophie', product_id: 'prod-bier', aantal: 2, prijs_centen: 75, bron: 'tablet', created_at: twoHoursAgoIso, ongedaan_op: nowIso },
+      { id: 't-november', huisgenoot_id: null, activiteit_id: 'act-3', geturfd_door_id: 'hg-lars', product_id: 'prod-bier', aantal: 10, prijs_centen: 75, bron: 'tablet', created_at: '2026-11-14T20:00:00.000Z', ongedaan_op: null },
+      { id: 't-borrel', huisgenoot_id: null, activiteit_id: 'act-2', geturfd_door_id: 'hg-lars', product_id: 'prod-bier', aantal: 7, prijs_centen: 75, bron: 'tablet', created_at: thirtyHoursAgoIso, ongedaan_op: null },
       { id: 't-activiteit', huisgenoot_id: null, activiteit_id: 'act-1', geturfd_door_id: 'hg-aimee', product_id: 'prod-bier', aantal: 4, prijs_centen: 75, bron: 'tablet', created_at: twoHoursAgoIso, ongedaan_op: null },
       { id: 't-1', huisgenoot_id: 'hg-josse', product_id: 'prod-bier', aantal: 6, prijs_centen: 75, bron: 'tablet', created_at: nowIso, ongedaan_op: null },
       { id: 't-2', huisgenoot_id: 'hg-josse', product_id: 'prod-fris', aantal: 1, prijs_centen: 100, bron: 'tablet', created_at: twoHoursAgoIso, ongedaan_op: null },
@@ -601,6 +666,122 @@ function buildDashboardState() {
   };
 }
 
+// Ronde 07: zelfde regels als supabase/migration_r07.sql.
+const MAANDEN = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+
+function actieveIds() { return db.huisgenoten.filter((h) => h.actief).map((h) => h.id); }
+
+function deelVan(centen, drinkers, hgId) {
+  const rij = kosten.splitActivityCostCents(centen, drinkers).find((r) => r.huisgenoot_id === hgId);
+  return rij ? rij.centen : 0;
+}
+
+function bierVan(act) { return db.turven.filter((t) => t.activiteit_id === act.id && !t.ongedaan_op); }
+
+function afgeslotenMaand(act) {
+  const bier = bierVan(act);
+  const mo = db.maandoverzichten.find((m) => (bier.length
+    ? bier.some((t) => t.created_at >= m.periode_start && t.created_at < m.periode_eind)
+    : act.datum.slice(0, 7) === m.maand_sleutel));
+  return mo ? MAANDEN[mo.maand - 1] + ' ' + mo.jaar : null;
+}
+
+function activiteitStand(act, mijnId) {
+  const bier = bierVan(act);
+  const centen = bier.reduce((s, t) => s + t.aantal * t.prijs_centen, 0);
+  const drinkers = kosten.getActivityDrinkers(act, actieveIds()).drinkers;
+  const dicht = afgeslotenMaand(act);
+  let deel = null;
+  if (mijnId && dicht) {
+    deel = db.maandoverzichtRegels.filter((r) => r.huisgenoot_id === mijnId)
+      .flatMap((r) => r.activiteiten_detail).filter((d) => d.activiteit_id === act.id)
+      .reduce((s, d) => s + d.mijn_centen, 0);
+  } else if (mijnId) {
+    deel = deelVan(centen, drinkers, mijnId);
+  }
+  return {
+    turf_aantal: bier.reduce((s, t) => s + t.aantal, 0),
+    niet_drinkers: act.niet_drinkers.slice(),
+    drinkers,
+    turf_centen: centen,
+    mijn_deel_centen: deel,
+    afgesloten_maand: dicht
+  };
+}
+
+function zetAanwezigheid(act, hgId, status) {
+  act.aanwezigheid = act.aanwezigheid.filter((a) => a.huisgenoot_id !== hgId);
+  if (status) act.aanwezigheid.push({ huisgenoot_id: hgId, status, geantwoord_op: new Date().toISOString() });
+  if (status !== 'ja') act.niet_drinkers = act.niet_drinkers.filter((id) => id !== hgId);
+}
+
+// Geeft een foutzin terug, of null als het gelukt is.
+function adminZetDeelnemer(body, auth) {
+  if (!auth.isAdmin) return 'Alleen de beheerder kan aanpassen wie erbij was en wie meedronk.';
+  const act = db.activiteiten.find((a) => a.id === body.p_activiteit_id);
+  if (!act) return 'Huisactiviteit niet gevonden.';
+  const stand = activiteitStand(act, null);
+  if (stand.afgesloten_maand) return `De maand ${stand.afgesloten_maand} is afgesloten. Wie erbij was en wie meedronk staat nu vast.`;
+  const id = body.p_huisgenoot_id;
+  const wasErbij = act.aanwezigheid.some((a) => a.huisgenoot_id === id && a.status === 'ja');
+  if (stand.turf_aantal > 0 && stand.drinkers.length === 1 && stand.drinkers[0] === id
+    && ((body.p_erbij === false && wasErbij) || body.p_drinkt === false)) {
+    return 'Dit is de laatste die meedrinkt, en er is al bier geturfd. Laat eerst iemand anders meedrinken.';
+  }
+  act.door_beheer = act.door_beheer || [];
+  if (body.p_erbij === true && !wasErbij) {
+    if (!actieveIds().includes(id)) return 'Huisgenoot niet gevonden.';
+    if (!act.genodigden.includes(id)) { act.genodigden.push(id); act.door_beheer.push(id); }
+    zetAanwezigheid(act, id, 'ja');
+  } else if (body.p_erbij === false && wasErbij) {
+    const viaBeheer = act.door_beheer.includes(id);
+    if (viaBeheer) {
+      act.genodigden = act.genodigden.filter((x) => x !== id);
+      act.door_beheer = act.door_beheer.filter((x) => x !== id);
+    }
+    zetAanwezigheid(act, id, viaBeheer ? null : 'nee');
+  }
+  if (body.p_drinkt === true) {
+    act.niet_drinkers = act.niet_drinkers.filter((x) => x !== id);
+  } else if (body.p_drinkt === false) {
+    if (!kosten.getActivityDrinkers(act, actieveIds()).groep.includes(id)) return 'Zet deze huisgenoot eerst op erbij.';
+    if (!act.niet_drinkers.includes(id)) act.niet_drinkers.push(id);
+  }
+  return null;
+}
+
+function buildJaaroverzicht() {
+  const [jaar, maand] = amsterdamDateStr(0).split('-').map(Number);
+  const dash = buildDashboardState();
+  const open = db.activiteiten.map((a) => ({ a, s: activiteitStand(a, null) })).filter((x) => x.s.turf_aantal && !x.s.afgesloten_maand);
+  const regels = dash.huisgenoten.map((h) => {
+    const t = dash.tellingen.find((x) => x.huisgenoot_id === h.id);
+    const detail = open.filter((x) => x.s.drinkers.includes(h.id)).map((x) => ({
+      activiteit_id: x.a.id, titel: x.a.titel, datum: x.a.datum, totaal_aantal: x.s.turf_aantal, totaal_centen: x.s.turf_centen,
+      deelnemers_aantal: x.s.drinkers.length, mijn_centen: deelVan(x.s.turf_centen, x.s.drinkers, h.id)
+    }));
+    return {
+      huisgenoot_id: h.id, huisgenoot_naam: h.naam, totaal_aantal: t.totaal_aantal,
+      totaal_centen: t.totaal_centen + detail.reduce((s, d) => s + d.mijn_centen, 0), per_product: t.per_product, activiteiten_detail: detail
+    };
+  });
+  const huis = {
+    totaal_aantal: open.reduce((s, x) => s + x.s.turf_aantal, 0),
+    totaal_centen: open.reduce((s, x) => s + x.s.turf_centen, 0)
+  };
+  return {
+    jaar,
+    lopende_maand: {
+      jaar, maand, maand_sleutel: `${jaar}-${String(maand).padStart(2, '0')}`, maand_naam: MAANDEN[maand - 1], is_lopend: true,
+      totaal_aantal: dash.maandtotaal.totaal_aantal + huis.totaal_aantal, totaal_centen: dash.maandtotaal.totaal_centen + huis.totaal_centen,
+      huisactiviteiten_totaal: huis, regels
+    },
+    afgesloten_maanden: db.maandoverzichten.map((m) => Object.assign({}, m, {
+      maand_naam: MAANDEN[m.maand - 1], is_lopend: false, regels: db.maandoverzichtRegels.filter((r) => r.maandoverzicht_id === m.id)
+    }))
+  };
+}
+
 function buildHuistakenState(auth) {
   return {
     server_now: new Date().toISOString(),
@@ -624,7 +805,7 @@ function buildHuistakenState(auth) {
     week_ruilen: db.weekRuilen || [],
     overdrachten: db.overdrachten || [],
     ruilverzoeken: db.ruilverzoeken || [],
-    activiteiten: db.activiteiten,
+    activiteiten: db.activiteiten.map((a) => Object.assign({}, a, activiteitStand(a, auth.huisgenootId))),
     prikkers: db.prikkers || [],
     statussen: db.statussen || []
   };
@@ -649,6 +830,26 @@ async function handleRpc(name, body, auth, res) {
 
   if (name === 'sd_get_dashboard_state') return sendJson(res, 200, buildDashboardState());
   if (name === 'sd_get_huistaken_state') return sendJson(res, 200, buildHuistakenState(auth));
+  if (name === 'sd_get_jaaroverzicht') return sendJson(res, 200, buildJaaroverzicht());
+  if (name === 'sd_r07_admin_zet_deelnemer') {
+    const fout = adminZetDeelnemer(body, auth);
+    if (fout) return sendJson(res, 400, { message: fout });
+    return sendJson(res, 200, activiteitStand(db.activiteiten.find((a) => a.id === body.p_activiteit_id), auth.huisgenootId));
+  }
+  if (name === 'sd_set_activiteit_aanwezigheid') {
+    const act = db.activiteiten.find((a) => a.id === body.p_activiteit_id);
+    if (!act || !auth.huisgenootId) return sendJson(res, 400, { message: 'Log eerst in.' });
+    const dicht = afgeslotenMaand(act);
+    if (dicht) return sendJson(res, 400, { message: `De maand ${dicht} is afgesloten. Wie erbij was en wie meedronk staat nu vast.` });
+    const oud = { aanwezigheid: act.aanwezigheid, niet_drinkers: act.niet_drinkers };
+    zetAanwezigheid(act, auth.huisgenootId, body.p_status);
+    const na = activiteitStand(act, null);
+    if (na.turf_aantal && !na.drinkers.length) {
+      Object.assign(act, oud);
+      return sendJson(res, 400, { message: 'Er is al bier geturfd op deze activiteit. Er moet minstens één huisgenoot meedrinken.' });
+    }
+    return sendJson(res, 200, { ok: true });
+  }
   if (name === 'sd_get_r04_state') return sendJson(res, 200, buildR04State(auth));
   if (name === 'sd_voorraad_is_actief') return sendJson(res, 200, db.voorraadBijhouden);
   if (name === 'sd_is_admin') return sendJson(res, 200, auth.isAdmin);
@@ -774,6 +975,9 @@ async function handleRpc(name, body, auth, res) {
     }
     const act = db.activiteiten.find((a) => a.id === body.p_activiteit_id);
     if (!act) return sendJson(res, 400, { message: 'Activiteit niet gevonden.' });
+    if (!activiteitStand(act, null).drinkers.length) {
+      return sendJson(res, 400, { message: 'Niemand drinkt mee op deze activiteit. Laat de beheerder eerst iemand laten meedrinken.' });
+    }
     const prod = db.producten.find((p) => p.is_default) || db.producten[0];
     const createdAt = (body.p_bron === 'offline' && body.p_client_created_at)
       ? new Date(body.p_client_created_at).toISOString()

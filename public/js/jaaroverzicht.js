@@ -49,19 +49,22 @@
     ((dash && dash.huisgenoten) || []).forEach(function (h) { hgColorMap[h.naam] = h.kleur; });
 
     var rows = (active.regels || []).map(function (reg) {
+      var deel = SD.utils.activiteitenDeelCenten(reg);
       var col = hgColorMap[reg.huisgenoot_naam] || '#888';
       return (
         '<div class="ds-row">' +
           SD.dsIcons.person(reg.huisgenoot_naam, col) +
           '<span class="grow">' +
             '<span class="ds-item lijn">' + esc(reg.huisgenoot_naam) + '</span>' +
-            '<span class="ds-sub">' + (reg.totaal_aantal || 0) + ' drankjes</span>' +
+            '<span class="ds-sub">' + (reg.totaal_aantal || 0) + ' drankjes' + (deel ? ', ' + esc(SD.utils.formatEuro(deel)) + ' huisactiviteiten' : '') + '</span>' +
           '</span>' +
           '<span class="ds-item num">' + esc(SD.utils.formatEuro(reg.totaal_centen || 0)) + '</span>' +
         '</div>'
       );
     }).join('');
 
+    // Zonder migration_r07.sql verdeelt de lopende maand nog niets.
+    var alVerdeeld = (active.regels || []).some(function (r) { return SD.utils.activiteitenDeelCenten(r) > 0; });
     var haTot = active.huisactiviteiten_totaal || null;
     if (haTot && (haTot.totaal_aantal > 0 || haTot.totaal_centen > 0)) {
       rows +=
@@ -69,7 +72,7 @@
           SD.dsIcons.tile('confetti', 'b') +
           '<span class="grow">' +
             '<span class="ds-item lijn">Huisactiviteiten</span>' +
-            '<span class="ds-sub">' + (active.is_lopend ? 'Wordt gedeeld aan het eind van de maand' : 'Gedeeld over deelnemers') + '</span>' +
+            '<span class="ds-sub">' + (!active.is_lopend ? 'Gedeeld over deelnemers' : (alVerdeeld ? 'Gedeeld door wie meedrinkt' : 'Wordt gedeeld aan het eind van de maand')) + '</span>' +
           '</span>' +
           '<span class="ds-item num">' + esc(SD.utils.formatEuro(haTot.totaal_centen || 0)) + '</span>' +
         '</div>';

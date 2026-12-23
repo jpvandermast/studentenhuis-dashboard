@@ -418,6 +418,140 @@
     }
   }
 
+  // --- Ronde 07: wie was erbij, wie drinkt mee en wat kost het ---
+
+  function findActivity(actId) {
+    var ht = SD.huistaken && SD.huistaken.getState ? SD.huistaken.getState() : null;
+    return ((ht && ht.activiteiten) || []).find(function (a) { return a.id === actId; }) || null;
+  }
+
+  // Zolang migration_r07.sql niet is uitgevoerd, ontbreken deze velden.
+  function kentDrinkers(act) { return !!(act && Array.isArray(act.drinkers) && Array.isArray(act.niet_drinkers)); }
+
+  function actieveIds() {
+    var ht = SD.huistaken && SD.huistaken.getState ? SD.huistaken.getState() : null;
+    return ((ht && ht.huisgenoten) || []).map(function (h) { return h.id; });
+  }
+
+  function namenLijst(ids, hgMap) {
+    var namen = ids.map(function (id) { return hgMap[id] && hgMap[id].naam; }).filter(Boolean);
+    return namen.length > 1 ? namen.slice(0, -1).join(', ') + ' en ' + namen[namen.length - 1] : (namen[0] || '');
+  }
+
+  function renderDeelnemers(act, myId) {
+    var hgMap = getHgMap();
+    var groep = SD.r01Logic.getActivityDrinkers(act, actieveIds());
+    var zonder = groep.groep.filter(function (id) { return groep.drinkers.indexOf(id) === -1; });
+    var erbij = groep.niemandErbij ? [] : groep.groep.filter(function (id) { return hgMap[id]; });
+    var bier = act.turf_aantal || 0;
+    return '<h3 class="ds-item mt">Erbij<span class="ds-count num">' + erbij.length + '</span></h3>' +
+      (groep.niemandErbij
+        ? '<p class="ds-sub">Nog niemand. Bier wordt gedeeld door iedereen die is uitgenodigd' +
+          (zonder.length ? ', behalve ' + esc(namenLijst(zonder, hgMap)) : '') + '.</p>'
+        : '<div class="wieb">' + erbij.map(function (id) {
+            var p = hgMap[id];
+            return '<span>' + person(p.naam, p.kleur, 'kl') + esc(id === myId ? 'Jij' : p.naam) +
+              (zonder.indexOf(id) !== -1 ? ' <span class="ds-sub">drinkt niet</span>' : '') + '</span>';
+          }).join('') + '</div>') +
+      (bier
+        ? '<div class="ds-row smal">' + tile('beer-stein', 'a') +
+            '<span class="grow"><span class="ds-item lijn">' + bier + ' bier geturfd</span>' +
+            '<span class="ds-sub">Gedeeld door ' + act.drinkers.length + '</span></span>' +
+            '<span class="ds-item num">' + esc(SD.utils.formatEuro(act.turf_centen || 0)) + '</span></div>' +
+          (myId && typeof act.mijn_deel_centen === 'number'
+            ? '<div class="ds-row smal"><span class="grow ds-item">' + (act.afgesloten_maand ? 'Jouw deel' : 'Jouw deel tot nu toe') + '</span>' +
+              '<span class="ds-item num">' + esc(SD.utils.formatEuro(act.mijn_deel_centen)) + '</span></div>'
+            : '')
+        : '<p class="ds-sub">Nog geen bier geturfd.</p>');
+  }
+
+  // Knop voor de beheerder, of de uitleg waarom het niet meer kan.
+  function renderDeelnemersKnop(act) {
+    if (act.afgesloten_maand) {
+      return '<p class="ds-sub mt">De maand ' + esc(act.afgesloten_maand) + ' is afgesloten. Wie erbij was en wie meedronk staat nu vast.</p>';
+    }
+    return '<button type="button" class="ds-btn soft wide knop" data-dn-open="' + esc(act.id) + '">Erbij en drinkers aanpassen</button>';
+  }
+
+  function openDeelnemersPanel(actId, onBack) {
+    var bezig = false;
+
+    function buildHtml() {
+      var act = findActivity(actId);
+      if (!act) return '<p class="ds-sub">Deze activiteit bestaat niet meer.</p>';
+      if (act.afgesloten_maand) return renderDeelnemers(act, null) + renderDeelnemersKnop(act);
+      var hgMap = getHgMap();
+      var ids = actieveIds();
+      var info = SD.r01Logic.getActivityDrinkers(act, ids);
+      var erbij = info.niemandErbij ? [] : info.groep;
+      var kiesbaar = ids.concat(erbij.filter(function (id) { return ids.indexOf(id) === -1 && hgMap[id]; }));
+      return '<p class="ds-sub">' + esc(act.titel + ', ' + shortDate(act.datum)) + '</p>' +
+        '<h3 class="ds-item mt">Erbij<span class="ds-count num">' + erbij.length + '</span></h3>' +
+        '<div class="ds-chips many mt" role="group" aria-label="Wie was erbij">' + kiesbaar.map(function (id) {
+          return '<button type="button" data-dn-erbij="' + esc(id) + '" aria-pressed="' + (erbij.indexOf(id) !== -1 ? 'true' : 'false') + '">' + esc(hgMap[id].naam) + '</button>';
+        }).join('') + '</div>' +
+        '<h3 class="ds-item mt">Drinkt mee<span class="ds-count num">' + info.drinkers.length + '</span></h3>' +
+        (info.niemandErbij ? '<p class="ds-sub">Niemand staat op erbij. Dan telt iedereen mee die is uitgenodigd.</p>' : '') +
+        '<div>' + info.groep.filter(function (id) { return hgMap[id]; }).map(function (id) {
+          var p = hgMap[id];
+          var drinkt = info.drinkers.indexOf(id) !== -1;
+          return '<div class="ds-row smal">' + person(p.naam, p.kleur, 'kl') + '<span class="grow lijn">' + esc(p.naam) + '</span>' +
+            '<div class="ds-choice klein" data-v="' + (drinkt ? 'yes' : 'no') + '" role="group" aria-label="' + esc(p.naam) + ' drinkt mee"><i></i>' +
+              '<button type="button" data-dn-drinkt="' + esc(id) + '" data-dn-val="1" aria-pressed="' + drinkt + '">Ja</button>' +
+              '<button type="button" data-dn-drinkt="' + esc(id) + '" data-dn-val="" aria-pressed="' + !drinkt + '">Nee</button>' +
+            '</div></div>';
+        }).join('') + '</div>';
+    }
+
+    function zet(hgId, erbij, drinkt) {
+      if (bezig) return;
+      var geenNet = 'Geen internet. Aanpassen kan weer zodra je verbinding hebt.';
+      if (navigator.onLine === false || (SD.app && SD.app.isOnline && !SD.app.isOnline())) {
+        SD.dsUi.showToast(geenNet, { isError: true });
+        return;
+      }
+      bezig = true;
+      var ht = SD.huistaken.getState();
+      var klaar = function (fout) {
+        bezig = false;
+        // Is het paneel intussen gesloten of verlaten, teken dan niets over iets anders heen.
+        if (document.querySelector('[data-dn-paneel="' + actId + '"]')) SD.dsUi.updatePanelContent(paneelHtml(), bind);
+        if (fout) SD.dsUi.showToast(fout, { isError: true });
+      };
+      SD.api.r07ZetDeelnemer(actId, hgId, erbij, drinkt).then(function () {
+        // Met een week erbij haalt loadState altijd opnieuw op, ook als er al een verzoek loopt.
+        return SD.huistaken.loadState(ht.huidige_week_maandag).then(function () { klaar(); }, function () {
+          klaar('Opgeslagen, maar verversen lukte niet.');
+        });
+      }).catch(function (err) {
+        klaar(SD.utils.isNetworkError(err) ? geenNet : ((err && err.message) || 'Opslaan mislukt.'));
+      });
+    }
+
+    function paneelHtml() { return '<div data-dn-paneel="' + esc(actId) + '">' + buildHtml() + '</div>'; }
+
+    function bind(body) {
+      body.querySelectorAll('[data-dn-erbij]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          zet(btn.getAttribute('data-dn-erbij'), btn.getAttribute('aria-pressed') !== 'true', null);
+        });
+      });
+      body.querySelectorAll('[data-dn-drinkt]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          if (btn.getAttribute('aria-pressed') === 'true') return;
+          zet(btn.getAttribute('data-dn-drinkt'), null, !!btn.getAttribute('data-dn-val'));
+        });
+      });
+    }
+
+    SD.dsUi.pushPanel({
+      title: 'Deelnemers',
+      html: paneelHtml(),
+      onRender: bind,
+      onClose: function (hoe) { if (hoe === 'back' && typeof onBack === 'function') onBack(); }
+    });
+  }
+
   function openEventDetail(e, isIpad, onChanged) {
     if (!e || e.kind === 'jarig') return;
     if (e.kind === 'taak') {
@@ -436,92 +570,120 @@
     var today = getToday();
 
     var isQuestion = e.kind === 'act' || e.kind === 'eten';
-    var choices = e.kind === 'eten'
-      ? [['yes', 'Ja'], ['maybe', 'Misschien'], ['no', 'Nee']]
-      : [['yes', 'Erbij'], ['no', 'Niet erbij']];
-    var ansList = e.kind === 'act' ? (e.raw.aanwezigheid || []) : (e.kind === 'eten' ? (e.raw.antwoorden || []) : []);
-    var myRow = myId ? ansList.find(function (x) { return x.huisgenoot_id === myId; }) : null;
-    var myVal = myRow ? (myRow.status === 'ja' ? 'yes' : (myRow.status === 'misschien' ? 'maybe' : 'no')) : '';
-    var yesPeople = ansList.filter(function (x) { return x.status === 'ja'; }).map(function (x) { return hgMap[x.huisgenoot_id]; }).filter(Boolean);
 
-    var html =
-      '<div class="feit">' + ic('calendar-r') + '<span>' + esc(relDate(e.datum, today) + (formatTimeRange(e) ? ', ' + formatTimeRange(e) : '')) + '</span></div>' +
-      (e.locatie ? '<div class="feit">' + ic('pin') + '<span>' + esc(e.locatie) + '</span></div>' : '') +
-      (maker ? '<div class="feit">' + person(maker.naam, maker.kleur, 'kl') + '<span>' + (maker.id === myId ? 'Door jou' : ('Door ' + esc(maker.naam))) + '</span></div>' : '') +
-      (e.omschrijving ? '<p class="omsch">' + esc(e.omschrijving) + '</p>' : '') +
-      (isQuestion && !isIpad
-        ? '<div class="ds-choice' + (e.kind === 'eten' ? ' drie' : '') + '" style="margin:16px 0" data-v="' + myVal + '" id="evd-choice" role="group">' +
-            '<i></i>' +
-            choices.map(function (c) {
-              return '<button type="button" data-evd-val="' + c[0] + '" aria-pressed="' + (myVal === c[0] ? 'true' : 'false') + '">' + c[1] + '</button>';
-            }).join('') +
-          '</div>'
-        : '') +
-      (isQuestion
-        ? '<h3 class="ds-item mt">' + (e.kind === 'eten' ? 'Eten mee' : 'Erbij') + '<span class="ds-count num">' + yesPeople.length + '</span></h3>' +
-          '<div class="wieb">' + yesPeople.map(function (p) { return '<span>' + person(p.naam, p.kleur, 'kl') + esc(p.id === myId ? 'Jij' : p.naam) + '</span>'; }).join('') + '</div>' +
-          (isIpad ? '<p class="ds-sub">Antwoorden doe je op je telefoon.</p>' : '')
-        : '') +
-      (canManage
-        ? '<div class="half knop"><button type="button" class="ds-btn calm" id="evd-edit">Wijzigen</button><button type="button" class="ds-btn danger" style="min-height:46px" id="evd-del">Verwijderen</button></div>'
-        : '');
+    // Een activiteit laat na elke wijziging de nieuwste lijst en bedragen zien.
+    function verversActiviteit() {
+      var vers = findActivity(e.id);
+      if (!vers) return;
+      e.raw = vers;
+      SD.dsUi.updatePanelContent(buildHtml(), bind);
+    }
+
+    function buildHtml() {
+      var choices = e.kind === 'eten'
+        ? [['yes', 'Ja'], ['maybe', 'Misschien'], ['no', 'Nee']]
+        : [['yes', 'Erbij'], ['no', 'Niet erbij']];
+      var ansList = e.kind === 'act' ? (e.raw.aanwezigheid || []) : (e.kind === 'eten' ? (e.raw.antwoorden || []) : []);
+      var myRow = myId ? ansList.find(function (x) { return x.huisgenoot_id === myId; }) : null;
+      var myVal = myRow ? (myRow.status === 'ja' ? 'yes' : (myRow.status === 'misschien' ? 'maybe' : 'no')) : '';
+      var yesPeople = ansList.filter(function (x) { return x.status === 'ja'; }).map(function (x) { return hgMap[x.huisgenoot_id]; }).filter(Boolean);
+
+      return (
+        '<div class="feit">' + ic('calendar-r') + '<span>' + esc(relDate(e.datum, today) + (formatTimeRange(e) ? ', ' + formatTimeRange(e) : '')) + '</span></div>' +
+        (e.locatie ? '<div class="feit">' + ic('pin') + '<span>' + esc(e.locatie) + '</span></div>' : '') +
+        (maker ? '<div class="feit">' + person(maker.naam, maker.kleur, 'kl') + '<span>' + (maker.id === myId ? 'Door jou' : ('Door ' + esc(maker.naam))) + '</span></div>' : '') +
+        (e.omschrijving ? '<p class="omsch">' + esc(e.omschrijving) + '</p>' : '') +
+        (isQuestion && !isIpad && !e.raw.afgesloten_maand
+          ? '<div class="ds-choice' + (e.kind === 'eten' ? ' drie' : '') + '" style="margin:16px 0" data-v="' + myVal + '" id="evd-choice" role="group">' +
+              '<i></i>' +
+              choices.map(function (c) {
+                return '<button type="button" data-evd-val="' + c[0] + '" aria-pressed="' + (myVal === c[0] ? 'true' : 'false') + '">' + c[1] + '</button>';
+              }).join('') +
+            '</div>'
+          : '') +
+        (e.kind === 'act' && kentDrinkers(e.raw)
+          ? renderDeelnemers(e.raw, myId) + (e.raw.afgesloten_maand || (isAdmin && !isIpad)
+              ? renderDeelnemersKnop(e.raw)
+              : (isIpad ? '<p class="ds-sub mt">Antwoorden doe je op je telefoon.</p>' : ''))
+          : isQuestion
+          ? '<h3 class="ds-item mt">' + (e.kind === 'eten' ? 'Eten mee' : 'Erbij') + '<span class="ds-count num">' + yesPeople.length + '</span></h3>' +
+            '<div class="wieb">' + yesPeople.map(function (p) { return '<span>' + person(p.naam, p.kleur, 'kl') + esc(p.id === myId ? 'Jij' : p.naam) + '</span>'; }).join('') + '</div>' +
+            (isIpad ? '<p class="ds-sub">Antwoorden doe je op je telefoon.</p>' : '')
+          : '') +
+        (canManage
+          ? '<div class="half knop"><button type="button" class="ds-btn calm" id="evd-edit">Wijzigen</button><button type="button" class="ds-btn danger" style="min-height:46px" id="evd-del">Verwijderen</button></div>'
+          : '')
+      );
+    }
 
     SD.dsUi.openPanel({
       title: e.titel,
-      html: html,
-      onRender: function (body) {
-        body.querySelectorAll('[data-evd-val]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            var v = btn.getAttribute('data-evd-val');
-            var grp = body.querySelector('#evd-choice');
-            grp.setAttribute('data-v', v);
-            var req = e.kind === 'eten'
-              ? SD.api.respondEetpoll(e.id, v === 'yes' ? 'ja' : (v === 'maybe' ? 'misschien' : 'nee')).then(function () { return SD.r04.loadState(true); })
-              : SD.api.setActiviteitAanwezigheid(e.id, v === 'yes' ? 'ja' : 'nee').then(function () { return SD.huistaken.loadState(null); });
-            req.then(function () { if (typeof onChanged === 'function') onChanged(); })
-              .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
+      html: buildHtml(),
+      onRender: bind
+    });
+
+    function bind(body) {
+      body.querySelectorAll('[data-evd-val]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var v = btn.getAttribute('data-evd-val');
+          var grp = body.querySelector('#evd-choice');
+          grp.setAttribute('data-v', v);
+          var req = e.kind === 'eten'
+            ? SD.api.respondEetpoll(e.id, v === 'yes' ? 'ja' : (v === 'maybe' ? 'misschien' : 'nee')).then(function () { return SD.r04.loadState(true); })
+            : SD.api.setActiviteitAanwezigheid(e.id, v === 'yes' ? 'ja' : 'nee').then(function () { return SD.huistaken.loadState(null); });
+          req.then(function () {
+            if (typeof onChanged === 'function') onChanged();
+            if (e.kind === 'act' && grp.isConnected) verversActiviteit();
+          })
+            .catch(function (err) {
+              // Niet gelukt: zet de keuze terug op wat er echt is opgeslagen.
+              if (e.kind === 'act' && grp.isConnected) verversActiviteit();
+              SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true });
+            });
+        });
+      });
+
+      var wieBtn = body.querySelector('[data-dn-open]');
+      if (wieBtn) wieBtn.addEventListener('click', function () { openDeelnemersPanel(e.id, verversActiviteit); });
+
+      var editBtn = body.querySelector('#evd-edit');
+      if (editBtn) {
+        editBtn.addEventListener('click', function () {
+          if (e.kind === 'act') openActivityForm({ mode: isIpad ? 'ipad' : 'mobiel', existing: e.raw, onSaved: onChanged });
+          else if (e.kind === 'eten') SD.r04.openEetpollFormFlow({ mode: isIpad ? 'ipad' : 'mobiel', existing: e.raw, onSaved: onChanged });
+          else if (e.kind === 'kamer') SD.r04.openWoonkamerFormFlow({ mode: isIpad ? 'ipad' : 'mobiel', existing: e.raw, onSaved: onChanged });
+        });
+      }
+
+      var delBtn = body.querySelector('#evd-del');
+      if (delBtn) {
+        delBtn.addEventListener('click', function () {
+          var ht = SD.huistaken.getState();
+          var r04 = SD.r04.getState();
+          var arr = e.kind === 'act' ? (ht.activiteiten || []) : (e.kind === 'eten' ? (r04.eetpolls || []) : (r04.woonkamer_reserveringen || []));
+          var idx = arr.findIndex(function (x) { return x.id === e.id; });
+          if (idx === -1) return;
+          var removed = arr.splice(idx, 1)[0];
+          SD.dsUi.closePanel();
+          if (typeof onChanged === 'function') onChanged();
+          SD.dsUi.showToast('Uit de agenda gehaald', {
+            onUndo: function () {
+              arr.splice(idx, 0, removed);
+              if (typeof onChanged === 'function') onChanged();
+            },
+            onCommit: function () {
+              if (e.kind === 'act') return SD.api.deleteActiviteit(e.id);
+              if (e.kind === 'eten') return SD.api.deleteEetpoll(e.id);
+              return SD.api.deleteWoonkamerReservering(e.id);
+            },
+            onRollback: function () {
+              arr.splice(idx, 0, removed);
+              if (typeof onChanged === 'function') onChanged();
+            }
           });
         });
-
-        var editBtn = body.querySelector('#evd-edit');
-        if (editBtn) {
-          editBtn.addEventListener('click', function () {
-            if (e.kind === 'act') openActivityForm({ mode: isIpad ? 'ipad' : 'mobiel', existing: e.raw, onSaved: onChanged });
-            else if (e.kind === 'eten') SD.r04.openEetpollFormFlow({ mode: isIpad ? 'ipad' : 'mobiel', existing: e.raw, onSaved: onChanged });
-            else if (e.kind === 'kamer') SD.r04.openWoonkamerFormFlow({ mode: isIpad ? 'ipad' : 'mobiel', existing: e.raw, onSaved: onChanged });
-          });
-        }
-
-        var delBtn = body.querySelector('#evd-del');
-        if (delBtn) {
-          delBtn.addEventListener('click', function () {
-            var ht = SD.huistaken.getState();
-            var r04 = SD.r04.getState();
-            var arr = e.kind === 'act' ? (ht.activiteiten || []) : (e.kind === 'eten' ? (r04.eetpolls || []) : (r04.woonkamer_reserveringen || []));
-            var idx = arr.findIndex(function (x) { return x.id === e.id; });
-            if (idx === -1) return;
-            var removed = arr.splice(idx, 1)[0];
-            SD.dsUi.closePanel();
-            if (typeof onChanged === 'function') onChanged();
-            SD.dsUi.showToast('Uit de agenda gehaald', {
-              onUndo: function () {
-                arr.splice(idx, 0, removed);
-                if (typeof onChanged === 'function') onChanged();
-              },
-              onCommit: function () {
-                if (e.kind === 'act') return SD.api.deleteActiviteit(e.id);
-                if (e.kind === 'eten') return SD.api.deleteEetpoll(e.id);
-                return SD.api.deleteWoonkamerReservering(e.id);
-              },
-              onRollback: function () {
-                arr.splice(idx, 0, removed);
-                if (typeof onChanged === 'function') onChanged();
-              }
-            });
-          });
-        }
       }
-    });
+    }
   }
 
   function openActivityDetailById(actId) {
@@ -737,7 +899,15 @@
     openAddMenu: openAddMenu,
     openActivityForm: openActivityForm,
     openActivityDetailById: openActivityDetailById,
-    collectAllEvents: collectAllEvents
+    collectAllEvents: collectAllEvents,
+    renderEventRow: renderEventRow,
+    getHgMap: getHgMap,
+    openEventDetail: openEventDetail,
+    findActivity: findActivity,
+    kentDrinkers: kentDrinkers,
+    renderDeelnemers: renderDeelnemers,
+    renderDeelnemersKnop: renderDeelnemersKnop,
+    openDeelnemersPanel: openDeelnemersPanel
   };
 
   global.SD = SD;

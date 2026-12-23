@@ -295,7 +295,7 @@
   function adminFetchMaandoverzichten() {
     return getClient()
       .from('sd_maandoverzichten')
-      .select('*, sd_maandoverzicht_regels(huisgenoot_id, huisgenoot_naam, totaal_aantal, totaal_centen)')
+      .select('*, sd_maandoverzicht_regels(huisgenoot_id, huisgenoot_naam, totaal_aantal, totaal_centen, activiteiten_detail)')
       .order('jaar', { ascending: false })
       .order('maand', { ascending: false })
       .limit(24)
@@ -763,6 +763,18 @@
       .rpc('sd_set_activiteit_aanwezigheid', {
         p_activiteit_id: activiteitId,
         p_status: status
+      })
+      .then(unwrap);
+  }
+
+  // Ronde 07: alleen de beheerder. Wat je null laat, blijft zoals het is.
+  function r07ZetDeelnemer(activiteitId, huisgenootId, erbij, drinkt) {
+    return getClient()
+      .rpc('sd_r07_admin_zet_deelnemer', {
+        p_activiteit_id: activiteitId,
+        p_huisgenoot_id: huisgenootId,
+        p_erbij: erbij,
+        p_drinkt: drinkt
       })
       .then(unwrap);
   }
@@ -1263,6 +1275,7 @@
     deleteActiviteit: deleteActiviteit,
     ipadCreateActiviteit: ipadCreateActiviteit,
     setActiviteitAanwezigheid: setActiviteitAanwezigheid,
+    r07ZetDeelnemer: r07ZetDeelnemer,
     createDatumprikker: createDatumprikker,
     updateDatumprikker: updateDatumprikker,
     respondDatumprikker: respondDatumprikker,

@@ -350,6 +350,12 @@ input, textarea, select {
   font-weight: 700;
 }
 
+/* Ja / Nee achter een naam in een rij */
+.ds-choice.klein {
+  flex: none;
+  width: 124px;
+}
+
 /* Inline boodschappen-invoer */
 .shop {
   display: flex;
@@ -820,6 +826,12 @@ body.is-panel-open #ds-sheet {
 }
 #ds-toast.is-error {
   background: var(--no-ink);
+  color: var(--no-bg);
+}
+
+/* Met een terugknop staat de titel er direct achter */
+#ds-sheet .ds-sheet-head > [data-ds-back] {
+  flex: none;
 }
 
 /* Kleurkiezer in beheer */
