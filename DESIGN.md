@@ -4,7 +4,7 @@
 
 - **Bijgewerkt:** 23 december 2026
 - **Goedgekeurd ontwerp:** `docs/ontwerp/r06-ontwerp.html` (openen in een browser, alles is klikbaar). Goedgekeurd op 23 december 2026, voor telefoon, huis-iPad en MacBook
-- **Stand in de app:** ronde 06 staat live. Ronde 07 (wie drinkt mee op een huisavond) staat op branch `r07-huisavond-drinkers` en wacht op controle en preview.
+- **Stand in de app:** ronde 06 staat live. Ronde 07 (wie drinkt mee op een huisavond) staat ook live.
 
 ## Gevoel
 Rustig en functioneel. Geen grappen in de app. Het speelse zit in het icoon.

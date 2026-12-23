@@ -1,11 +1,11 @@
 # Review ronde 07: wie drinkt mee op een huisavond
 
 ## Controle 1 — 23 december 2026
-**Oordeel:** goedgekeurd na eigen fix, wacht op preview
+**Oordeel:** goedgekeurd na eigen fix, live na akkoord van Josse
 **Branch:** r07-huisavond-drinkers · gecontroleerd tot commit `4709768`, fix in `1ac47cd`
 
 ### In het kort (voor Josse)
-De verdeling klopt tot op de cent en alleen de beheerder kan iets aanpassen. Er zat één fout in: als twee huisgenoten precies tegelijk "Erbij" of "Niet erbij" kozen, kreeg één van hen een foutmelding. Dat is opgelost en er is een test voor. De echte database is bijgewerkt. Er is geen maand afgesloten en er is geen mail of melding verstuurd. De app zelf staat nog niet live: eerst kijk jij naar de preview.
+De verdeling klopt tot op de cent en alleen de beheerder kan iets aanpassen. Er zat één fout in: als twee huisgenoten precies tegelijk "Erbij" of "Niet erbij" kozen, kreeg één van hen een foutmelding. Dat is opgelost en er is een test voor. De echte database is bijgewerkt. Er is geen maand afgesloten en er is geen mail of melding verstuurd. Na jouw akkoord is de app live gezet.
 
 ### Eisen
 | Eis | Oordeel | Bewijs | Opmerking |
@@ -54,5 +54,4 @@ Ja, op één punt na: tegelijk antwoorden was niet getest.
 Uitgevoerd op 23 december 2026 als `sd_r07_huisavond_drinkers`. De inhoud is die van `migration_r07.sql`. De drie bestaande functies zijn ter plekke aangepast in plaats van helemaal opnieuw ingevoerd. Een ingebouwde controle vergeleek alle 11 functies met het bestand (md5) en had bij een verschil alles teruggedraaid.
 
 ### Live zetten
-Niet gemerged, wacht op de preview: https://studentenhuis-dashboard-git-r07-huisavond-drinkers-jpvandermast.vercel.app
-Moet live vóór 1 januari 2027, 02:00. De verdeling in de database is al actief, ook als de merge later komt.
+Gemerged naar `main` op 23 december 2026, na akkoord van Josse. Live op https://studentenhuis-dashboard.vercel.app

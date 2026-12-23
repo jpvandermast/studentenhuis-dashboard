@@ -18,4 +18,4 @@
 - **Gelukt als:** alles klopt en er goed uitziet.
 
 ## Daarna
-Zeg: "merge ronde 07". Doe dit vóór 1 januari 2027, 02:00.
+Klaar. Josse gaf op 23 december 2026 akkoord en ronde 07 is gemerged.
