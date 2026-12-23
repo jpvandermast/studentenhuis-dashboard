@@ -308,20 +308,39 @@
           volgorde: Number(state.volgorde) || 1,
           actief: state.actief
         };
+        var btnSave = body.querySelector('#mhg-save');
+        btnSave.disabled = true;
         SD.api.adminSaveHuisgenoot(payload)
           .then(function (saved) {
             var id = (saved && saved.id) || (hg && hg.id);
+            var errs = [];
             var jobs = [];
             if (id && state.email !== (acc ? acc.email || '' : '')) {
-              jobs.push(SD.api.adminSetHuisgenootEmail(id, state.email || null).catch(function () {}));
+              jobs.push(SD.api.adminSetHuisgenootEmail(id, state.email || null).catch(function (err) {
+                errs.push('e-mail (' + ((err && err.message) || 'mislukt') + ')');
+              }));
             }
             if (id && !isNew && state.dag && state.maand) {
-              jobs.push(SD.api.adminSetVerjaardag(id, Number(state.dag), Number(state.maand)).catch(function () {}));
+              jobs.push(SD.api.adminSetVerjaardag(id, Number(state.dag), Number(state.maand)).catch(function (err) {
+                errs.push('verjaardag (' + ((err && err.message) || 'mislukt') + ')');
+              }));
             }
-            return Promise.all(jobs);
+            return Promise.all(jobs).then(function () { return errs; });
           })
-          .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Huisgenoot opgeslagen'); return refreshAll(); })
-          .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
+          .then(function (errs) {
+            btnSave.disabled = false;
+            if (errs && errs.length) {
+              SD.dsUi.showToast('Deels opgeslagen, mislukt: ' + errs.join(', '), { isError: true });
+              return refreshAll();
+            }
+            SD.dsUi.closePanel();
+            SD.dsUi.showToast('Huisgenoot opgeslagen');
+            return refreshAll();
+          })
+          .catch(function (err) {
+            btnSave.disabled = false;
+            SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true });
+          });
       });
 
       var mkBtn = body.querySelector('#mhg-mkacc');
@@ -398,7 +417,9 @@
             var prod = body.querySelector('#msa-p').value.trim();
             var cnt = parseInt(body.querySelector('#msa-a').value, 10) || 1;
             if (!prod) return;
-            SD.api.addBoodschap(prod, cnt).then(function () { SD.dsUi.closePanel(); return refreshAll(); });
+            SD.api.addBoodschap(prod, cnt)
+              .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast(prod + ' staat op de lijst'); return refreshAll(); })
+              .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Toevoegen mislukt.', { isError: true }); });
           });
         }
       });
@@ -481,7 +502,9 @@
               var n = parseInt(body.querySelector('#vr-exact').value, 10);
               var note = body.querySelector('#vr-note').value.trim() || 'Geteld';
               if (isNaN(n) || n < 0) return;
-              SD.api.adminSetVoorraad(p.id, n, note).then(function () { SD.dsUi.closePanel(); return refreshAll(); });
+              SD.api.adminSetVoorraad(p.id, n, note)
+                .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Voorraad opgeslagen'); return refreshAll(); })
+                .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
             });
           }
         });
@@ -554,7 +577,9 @@
       });
     });
     main.querySelector('#pr-vr-tog').addEventListener('click', function () {
-      SD.api.adminSetVoorraadBijhouden(!voorraadActief).then(function () { return refreshAll(); });
+      SD.api.adminSetVoorraadBijhouden(!voorraadActief)
+        .then(function () { return refreshAll(); })
+        .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
     });
   }
 
@@ -590,15 +615,20 @@
             lage_voorraad_drempel: parseInt(body.querySelector('#mp-drem').value, 10) || 12,
             volgorde: parseInt(body.querySelector('#mp-volg').value, 10) || 1,
             actief: prod ? prod.actief !== false : true
-          }).then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Drankje opgeslagen'); return refreshAll(); });
+          }).then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Drankje opgeslagen'); return refreshAll(); })
+            .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
         });
         var defBtn = body.querySelector('#mp-def');
         if (defBtn) defBtn.addEventListener('click', function () {
-          SD.api.adminSetDefaultProduct(prod.id).then(function () { SD.dsUi.closePanel(); return refreshAll(); });
+          SD.api.adminSetDefaultProduct(prod.id)
+            .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Standaard drankje gewijzigd'); return refreshAll(); })
+            .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Mislukt.', { isError: true }); });
         });
         var togBtn = body.querySelector('#mp-tog');
         if (togBtn) togBtn.addEventListener('click', function () {
-          SD.api.adminSaveProduct(Object.assign({}, prod, { actief: prod.actief === false })).then(function () { SD.dsUi.closePanel(); return refreshAll(); });
+          SD.api.adminSaveProduct(Object.assign({}, prod, { actief: prod.actief === false }))
+            .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Drankje bijgewerkt'); return refreshAll(); })
+            .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Mislukt.', { isError: true }); });
         });
       }
     });
@@ -660,7 +690,10 @@
           title: cap(m.maand_naam || m.maand_sleutel),
           html: '<p class="ds-sub">Voor Wie Betaalt Wat</p>' +
             '<div>' + regels.map(function (r) {
-              return '<div class="ds-row smal"><span class="grow">' + esc(r.huisgenoot_naam) + '</span><b class="num">' + esc(eur(r.totaal_centen)) + '</b></div>';
+              var hgId = r.huisgenoot_id || '';
+              return '<div class="ds-row smal"><span class="grow">' + esc(r.huisgenoot_naam) + '</span><b class="num">' + esc(eur(r.totaal_centen)) + '</b>' +
+                (hgId ? '<button type="button" class="ds-btn calm" data-ma-rs-one="' + esc(hgId) + '" data-ma-rs-naam="' + esc(r.huisgenoot_naam || '') + '">Mail opnieuw</button>' : '') +
+              '</div>';
             }).join('') + '</div>' +
             '<button type="button" class="ds-btn soft wide knop" id="ma-copy">Kopieer voor Wie Betaalt Wat</button>' +
             '<h3 class="ds-item mt">Opnieuw sturen</h3>' +
@@ -678,6 +711,23 @@
               } else {
                 SD.dsUi.showToast('Kopiëren lukte niet', { isError: true });
               }
+            });
+            body.querySelectorAll('[data-ma-rs-one]').forEach(function (b) {
+              b.addEventListener('click', function () {
+                var hgId = b.getAttribute('data-ma-rs-one');
+                var hgNaam = b.getAttribute('data-ma-rs-naam') || '';
+                b.disabled = true;
+                SD.api.adminTriggerMonthlyClose('resend_personal_mails', yr, mo, hgId)
+                  .then(function () {
+                    b.disabled = false;
+                    SD.dsUi.showToast('Persoonlijke mail opnieuw verstuurd naar ' + hgNaam);
+                    return refreshAll();
+                  })
+                  .catch(function (err) {
+                    b.disabled = false;
+                    SD.dsUi.showToast((err && err.message) || 'Opnieuw sturen mislukt.', { isError: true });
+                  });
+              });
             });
             body.querySelectorAll('[data-ma-rs]').forEach(function (b) {
               b.addEventListener('click', function () {
@@ -704,7 +754,10 @@
     var corrRows = (st.correcties || []).slice(0, 15).map(function (c) {
       var h = hMap[c.houder_id] ? hMap[c.houder_id].naam : '?';
       var o = hMap[c.op_id] ? hMap[c.op_id].naam : '?';
-      return '<tr><td>' + esc(h + ' op ' + o) + '</td><td class="num">' + (c.oude_aantal || 0) + ' → ' + (c.nieuwe_aantal || 0) + '</td><td>' + esc(c.reden || '') + '</td></tr>';
+      var oud = c.oud_aantal != null ? c.oud_aantal : (c.oude_aantal || 0);
+      var nieuw = c.nieuw_aantal != null ? c.nieuw_aantal : (c.nieuwe_aantal || 0);
+      var tekst = c.notitie != null ? c.notitie : (c.reden || '');
+      return '<tr><td>' + esc(h + ' op ' + o) + '</td><td class="num">' + oud + ' → ' + nieuw + '</td><td>' + esc(tekst) + '</td></tr>';
     }).join('');
     main.innerHTML = header('Anytimers', '', 'Klik op een vakje om het aantal aan te passen') +
       SD.anytimers.buildWhiteboardHtml(st) +
@@ -731,7 +784,8 @@
             body.querySelector('#ac-plus').addEventListener('click', function () { n = Math.min(99, n + 1); body.querySelector('#ac-out').textContent = n; });
             body.querySelector('#ac-save').addEventListener('click', function () {
               SD.api.adminSetAnytimerAantal(hId, opId, n, body.querySelector('#ac-r').value.trim() || null)
-                .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Aantal opgeslagen'); return refreshAll(); });
+                .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Aantal opgeslagen'); return refreshAll(); })
+                .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
             });
           }
         });
@@ -793,10 +847,9 @@
     });
     main.querySelectorAll('[data-mb-bt-res]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        SD.api.r06AdminRestoreBakTijd(btn.getAttribute('data-mb-bt-res')).then(function () {
-          SD.dsUi.showToast('Tijd hersteld');
-          return refreshAll();
-        });
+        SD.api.r06AdminRestoreBakTijd(btn.getAttribute('data-mb-bt-res'))
+          .then(function () { SD.dsUi.showToast('Tijd hersteld'); return refreshAll(); })
+          .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Herstellen mislukt.', { isError: true }); });
       });
     });
   }
@@ -829,7 +882,9 @@
           var i = +b.getAttribute('data-bs-up');
           var t = list[i - 1]; list[i - 1] = list[i]; list[i] = t;
           SD.dsUi.updatePanelContent(draw(), bind);
-          SD.api.adminReorderBakSoorten(list.map(function (x) { return x.id; })).then(refreshAll).catch(function () {});
+          SD.api.adminReorderBakSoorten(list.map(function (x) { return x.id; }))
+            .then(refreshAll)
+            .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Volgorde opslaan mislukt.', { isError: true }); return refreshAll(); });
         });
       });
       body.querySelectorAll('[data-bs-dn]').forEach(function (b) {
@@ -837,19 +892,24 @@
           var i = +b.getAttribute('data-bs-dn');
           var t = list[i + 1]; list[i + 1] = list[i]; list[i] = t;
           SD.dsUi.updatePanelContent(draw(), bind);
-          SD.api.adminReorderBakSoorten(list.map(function (x) { return x.id; })).then(refreshAll).catch(function () {});
+          SD.api.adminReorderBakSoorten(list.map(function (x) { return x.id; }))
+            .then(refreshAll)
+            .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Volgorde opslaan mislukt.', { isError: true }); return refreshAll(); });
         });
       });
       body.querySelectorAll('[data-bs-tog]').forEach(function (b) {
         b.addEventListener('click', function () {
           SD.api.adminSetBakSoortActief(b.getAttribute('data-bs-tog'), b.getAttribute('data-bs-act') === '1')
-            .then(function () { SD.dsUi.closePanel(); return refreshAll(); });
+            .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Drank bijgewerkt'); return refreshAll(); })
+            .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
         });
       });
       body.querySelector('#bs-add').addEventListener('click', function () {
         var n = body.querySelector('#bs-naam').value.trim();
         if (!n) return;
-        SD.api.adminAddBakSoort(n, type).then(function () { SD.dsUi.closePanel(); return refreshAll(); });
+        SD.api.adminAddBakSoort(n, type)
+          .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Drank toegevoegd'); return refreshAll(); })
+          .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Toevoegen mislukt.', { isError: true }); });
       });
     }
     SD.dsUi.openPanel({ title: 'Dranken beheren', html: draw(), onRender: bind });
@@ -946,7 +1006,8 @@
                 return;
               }
               SD.api.checkerUpdateStatus(mon, hg.id, status, null)
-                .then(function () { SD.dsUi.closePanel(); return refreshAll(); });
+                .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Status opgeslagen'); return refreshAll(); })
+                .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
             });
           });
           body.querySelectorAll('[data-mt-oth]').forEach(function (b) {
@@ -959,7 +1020,8 @@
           if (othSave) othSave.addEventListener('click', function () {
             if (!pickedOther) return;
             SD.api.checkerUpdateStatus(mon, hg.id, 'gedaan_door_ander', pickedOther)
-              .then(function () { SD.dsUi.closePanel(); return refreshAll(); });
+              .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Status opgeslagen'); return refreshAll(); })
+              .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
           });
         }
         SD.dsUi.openPanel({ title: cap(t.naam), html: drawStatus(), onRender: bindStatus });
@@ -1042,7 +1104,8 @@
                     SD.api.adminSaveHuistaak(t.id, {
                       naam: pb.querySelector('#et-n').value.trim() || t.naam,
                       beschrijving: pb.querySelector('#et-u').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean)
-                    }).then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Taak opgeslagen'); return refreshAll(); });
+                    }).then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Taak opgeslagen'); return refreshAll(); })
+                      .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
                   });
                 }
               });
@@ -1060,7 +1123,9 @@
         onRender: function (body) {
           SD.dsUi.mountCalendar(body.querySelector('#sw-cal'), { selected: chosen, onChange: function (iso) { chosen = iso; } });
           body.querySelector('#sw-save').addEventListener('click', function () {
-            SD.api.adminSaveRoosterConfig({ start_maandag: chosen }).then(function () { SD.dsUi.closePanel(); return refreshAll(); });
+            SD.api.adminSaveRoosterConfig({ start_maandag: chosen })
+              .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Startweek opgeslagen'); return refreshAll(); })
+              .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
           });
         }
       });
@@ -1084,7 +1149,9 @@
           b.addEventListener('click', function () { var i = +b.getAttribute('data-ord-d'); var t = order[i + 1]; order[i + 1] = order[i]; order[i] = t; SD.dsUi.updatePanelContent(draw(), bind); });
         });
         body.querySelector('#ord-save').addEventListener('click', function () {
-          SD.api.adminSaveRoosterConfig({ huisgenoot_volgorde: order }).then(function () { SD.dsUi.closePanel(); return refreshAll(); });
+          SD.api.adminSaveRoosterConfig({ huisgenoot_volgorde: order })
+            .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Volgorde opgeslagen'); return refreshAll(); })
+            .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
         });
       }
       SD.dsUi.openPanel({ title: 'Startvolgorde', html: draw(), onRender: bind });
@@ -1094,7 +1161,9 @@
       btn.addEventListener('click', function () {
         var vr = (ht.vaste_ruilen || []).find(function (x) { return x.id === btn.getAttribute('data-mt-vr'); });
         if (!vr) return;
-        SD.api.adminToggleVasteRuil(vr.id, !vr.actief).then(function () { return refreshAll(); });
+        SD.api.adminToggleVasteRuil(vr.id, !vr.actief)
+          .then(function () { return refreshAll(); })
+          .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
       });
     });
   }
@@ -1128,6 +1197,38 @@
       tableHtml(['Wat', 'Wanneer', 'Soort', 'Van', ''], evRows, 'Niets gepland') +
       '<h2 class="ds-section">Datumprikkers</h2>' +
       tableHtml(['Waarvoor', 'Van', 'Status', ''], prRows, 'Geen datumprikkers');
+
+    function removeAgendaItemWithUndo(kind, id) {
+      var arr = null;
+      var msg = 'Uit de agenda gehaald';
+      if (kind === 'act' && ht && Array.isArray(ht.activiteiten)) arr = ht.activiteiten;
+      else if (kind === 'eten' && r04 && Array.isArray(r04.eetpolls)) arr = r04.eetpolls;
+      else if (kind === 'kamer' && r04 && Array.isArray(r04.woonkamer_reserveringen)) arr = r04.woonkamer_reserveringen;
+      else if (kind === 'prikker' && ht && Array.isArray(ht.prikkers)) { arr = ht.prikkers; msg = 'Datumprikker verwijderd'; }
+      if (!arr) return;
+      var idx = arr.findIndex(function (x) { return String(x.id) === String(id); });
+      if (idx === -1) return;
+      var removed = arr.splice(idx, 1)[0];
+      renderAgenda(main);
+      SD.dsUi.showToast(msg, {
+        onUndo: function () {
+          arr.splice(idx, 0, removed);
+          renderAgenda(main);
+        },
+        onCommit: function () {
+          var p;
+          if (kind === 'act') p = SD.api.adminDeleteActiviteit(id);
+          else if (kind === 'eten') p = SD.api.deleteEetpoll(id);
+          else if (kind === 'kamer') p = SD.api.deleteWoonkamerReservering(id);
+          else p = SD.api.deleteDatumprikker(id);
+          return p.then(refreshAll);
+        },
+        onRollback: function () {
+          arr.splice(idx, 0, removed);
+          renderAgenda(main);
+        }
+      });
+    }
 
     main.querySelector('#mag-add').addEventListener('click', function () { SD.agenda.openAddMenu('macbook', function () { refreshAll(); }); });
     main.querySelectorAll('[data-mag-open]').forEach(function (btn) {
@@ -1170,9 +1271,7 @@
               });
               body.querySelector('#mae-del').addEventListener('click', function () {
                 SD.dsUi.closePanel();
-                SD.dsUi.showToast('Uit de agenda gehaald', {
-                  onCommit: function () { return SD.api.adminDeleteActiviteit(id).then(refreshAll); }
-                });
+                removeAgendaItemWithUndo('act', id);
               });
             }
           });
@@ -1185,10 +1284,7 @@
             onRender: function (body) {
               body.querySelector('#mae-del').addEventListener('click', function () {
                 SD.dsUi.closePanel();
-                var req = kind === 'eten' ? SD.api.deleteEetpoll(id) : SD.api.deleteWoonkamerReservering(id);
-                SD.dsUi.showToast('Uit de agenda gehaald', {
-                  onCommit: function () { return req.then(refreshAll); }
-                });
+                removeAgendaItemWithUndo(kind, id);
               });
             }
           });
@@ -1198,19 +1294,12 @@
     main.querySelectorAll('[data-mag-del]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var parts = btn.getAttribute('data-mag-del').split(':');
-        var kind = parts[0], id = parts[1];
-        var req = kind === 'act' ? SD.api.adminDeleteActiviteit(id) : (kind === 'eten' ? SD.api.deleteEetpoll(id) : SD.api.deleteWoonkamerReservering(id));
-        SD.dsUi.showToast('Uit de agenda gehaald', {
-          onCommit: function () { return req.then(refreshAll); }
-        });
+        removeAgendaItemWithUndo(parts[0], parts[1]);
       });
     });
     main.querySelectorAll('[data-mag-pr-del]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-mag-pr-del');
-        SD.dsUi.showToast('Datumprikker verwijderd', {
-          onCommit: function () { return SD.api.deleteDatumprikker(id).then(refreshAll); }
-        });
+        removeAgendaItemWithUndo('prikker', btn.getAttribute('data-mag-pr-del'));
       });
     });
   }
@@ -1264,7 +1353,9 @@
             });
           });
           body.querySelector('#tm-send').addEventListener('click', function () {
-            SD.api.sendTestNotification(chosen).then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Testmelding verstuurd'); });
+            SD.api.sendTestNotification(chosen)
+              .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Testmelding verstuurd'); })
+              .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Testmelding mislukt.', { isError: true }); });
           });
         }
       });
@@ -1283,7 +1374,9 @@
             body.querySelector('#mm-save').addEventListener('click', function () {
               var payload = {};
               payload[key] = wheel.getValue();
-              SD.api.adminSaveRoosterConfig(payload).then(function () { SD.dsUi.closePanel(); return refreshAll(); });
+              SD.api.adminSaveRoosterConfig(payload)
+                .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Tijd opgeslagen'); return refreshAll(); })
+                .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
             });
           }
         });
@@ -1291,7 +1384,9 @@
     });
 
     main.querySelector('#mm-pauze').addEventListener('click', function () {
-      SD.api.adminSaveRoosterConfig({ meldingen_gepauzeerd: !cfg.meldingen_gepauzeerd }).then(function () { return refreshAll(); });
+      SD.api.adminSaveRoosterConfig({ meldingen_gepauzeerd: !cfg.meldingen_gepauzeerd })
+        .then(function () { return refreshAll(); })
+        .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
     });
 
     main.querySelector('#mm-pauze-tot').addEventListener('click', function () {
@@ -1304,10 +1399,14 @@
         onRender: function (body) {
           SD.dsUi.mountCalendar(body.querySelector('#pt-cal'), { selected: chosen, onChange: function (iso) { chosen = iso; } });
           body.querySelector('#pt-save').addEventListener('click', function () {
-            SD.api.adminSaveRoosterConfig({ pauze_tot: chosen || null }).then(function () { SD.dsUi.closePanel(); return refreshAll(); });
+            SD.api.adminSaveRoosterConfig({ pauze_tot: chosen || null })
+              .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Pauzedatum opgeslagen'); return refreshAll(); })
+              .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
           });
           body.querySelector('#pt-clear').addEventListener('click', function () {
-            SD.api.adminSaveRoosterConfig({ pauze_tot: null }).then(function () { SD.dsUi.closePanel(); return refreshAll(); });
+            SD.api.adminSaveRoosterConfig({ pauze_tot: null })
+              .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Einddatum weggehaald'); return refreshAll(); })
+              .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
           });
         }
       });
