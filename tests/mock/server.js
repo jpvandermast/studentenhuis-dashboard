@@ -846,7 +846,7 @@ async function handleRpc(name, body, auth, res) {
     const na = activiteitStand(act, null);
     if (na.turf_aantal && !na.drinkers.length) {
       Object.assign(act, oud);
-      return sendJson(res, 400, { message: 'Er is al bier geturfd op deze activiteit. Er moet minstens één iemand meedrinken.' });
+      return sendJson(res, 400, { message: 'Er is al bier geturfd op deze activiteit. Er moet minstens één huisgenoot meedrinken.' });
     }
     return sendJson(res, 200, { ok: true });
   }

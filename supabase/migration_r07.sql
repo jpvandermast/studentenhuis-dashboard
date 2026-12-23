@@ -322,7 +322,9 @@ BEGIN
   IF TG_OP = 'DELETE' THEN v_act_id := OLD.activiteit_id; ELSE v_act_id := NEW.activiteit_id; END IF;
 
   -- Eén tegelijk per activiteit, zodat twee wijzigingen elkaar niet kunnen missen.
-  PERFORM 1 FROM public.sd_activiteiten WHERE id = v_act_id FOR UPDATE;
+  -- NO KEY: een gewone FOR UPDATE botst met de verwijzing die elk antwoord en elke turf naar
+  -- de activiteit legt. Twee huisgenoten tegelijk gaf dan "deadlock detected".
+  PERFORM 1 FROM public.sd_activiteiten WHERE id = v_act_id FOR NO KEY UPDATE;
   IF NOT FOUND THEN RETURN NULL; END IF;
 
   IF COALESCE((
@@ -332,7 +334,7 @@ BEGIN
     IF TG_TABLE_NAME = 'sd_turven' THEN
       RAISE EXCEPTION 'Niemand drinkt mee op deze activiteit. Laat de beheerder eerst iemand laten meedrinken.';
     END IF;
-    RAISE EXCEPTION 'Er is al bier geturfd op deze activiteit. Er moet minstens één iemand meedrinken.';
+    RAISE EXCEPTION 'Er is al bier geturfd op deze activiteit. Er moet minstens één huisgenoot meedrinken.';
   END IF;
   RETURN NULL;
 END;
@@ -389,7 +391,7 @@ BEGIN
     RAISE EXCEPTION 'Alleen de beheerder kan aanpassen wie erbij was en wie meedronk.';
   END IF;
 
-  PERFORM 1 FROM public.sd_activiteiten WHERE id = p_activiteit_id FOR UPDATE;
+  PERFORM 1 FROM public.sd_activiteiten WHERE id = p_activiteit_id FOR NO KEY UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Huisactiviteit niet gevonden.';
   END IF;

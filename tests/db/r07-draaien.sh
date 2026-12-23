@@ -20,3 +20,12 @@ echo "- migration_fix_close_month_rechten.sql, nog eens erna"; sql supabase/migr
 UIT=$(sql tests/db/r07-test.sql)
 echo "$UIT" | grep -E 'OK|FOUT|ERROR|geslaagd' || true
 case "$UIT" in *"Alle controles geslaagd"*) ;; *) echo "MISLUKT"; exit 1 ;; esac
+
+# Twee huisgenoten antwoorden precies tegelijk: allebei moet het lukken (geen "deadlock detected").
+q() { docker exec "$NAAM" psql -h 127.0.0.1 -U postgres -qXAt -v ON_ERROR_STOP=1 "$@"; }
+q -c "INSERT INTO sd_huisgenoot_accounts(huisgenoot_id, user_id, email) VALUES (p(2), '00000000-0000-0000-0000-0000000000aa', 'b@test')" \
+  -c "SELECT maak(20, current_date + 2, ARRAY[1,2,3])" >/dev/null
+q -v wie=00000000-0000-0000-0000-0000000000b1 -f /app/tests/db/r07-tegelijk.sql >/dev/null & EEN=$!
+q -v wie=00000000-0000-0000-0000-0000000000aa -f /app/tests/db/r07-tegelijk.sql >/dev/null & TWEE=$!
+wait $EEN && wait $TWEE || { echo "MISLUKT: tegelijk antwoorden"; exit 1; }
+echo " OK twee huisgenoten antwoorden tegelijk"
