@@ -1,0 +1,31 @@
+/* Kleuren van Huize Simba. Uitleg staat in DESIGN.md. Maten en vormen: Designsysteem/basis.css */
+:root{
+  color-scheme:light;
+  /* Vlakken en tekst */
+  --bg:#f5f4f1; --card:#ffffff; --mute:#ebe9e4; --line:#e2dfd7; --ink:#161618; --sub:#57575e;
+  --seg-on:#ffffff; --toggle-off:#e9e7e1; --drop:#ffffff;
+  --nav:rgba(250,249,247,.9); --scrim:rgba(22,22,24,.42); --toast:#26262c;
+  --shadow:0 1px 2px rgba(22,22,24,.05),0 4px 14px rgba(22,22,24,.05);
+  /* Betekenis: ja, nee of fout, let op en misschien */
+  --yes-bg:#bfe9cc; --yes-ink:#125a2c; --yes-dot:#2f9e57;
+  --no-bg:#f7cac7; --no-ink:#8e1717; --no-dot:#d2453f;
+  --warn-bg:#fbe7a1; --warn-ink:#6b4e00;
+  /* Van Huize Simba */
+  --accent:#f68b1f;        /* warm oranje: hoofdknop, met donkere letters */
+  --on-accent:#2a1300;
+  --accent-ink:#a04100;    /* oranje als tekst: actieve tab, zachte knop */
+  --accent-soft:#fdebd8;
+  --on-toast:#ffc285;
+  --cat-a:#a04100; --cat-a-bg:#fdebd8;   /* huis: turven, taken, boodschappen */
+  --cat-b:#0d5c68; --cat-b-bg:#dbeff1;   /* samen: eten, activiteit, woonkamer */
+  --cat-c:#6b4e00; --cat-c-bg:#fbefc4;   /* verjaardag */
+}
+:root.dark{
+  color-scheme:dark;
+  --bg:#0c0c0e; --card:#1a1a1f; --mute:#2b2b33; --line:#2f2f38; --ink:#f5f5f7; --sub:#a9a9b3;
+  --seg-on:#4a4a55; --toggle-off:#44444f; --drop:#222228;
+  --nav:rgba(20,20,24,.9); --scrim:rgba(0,0,0,.6); --toast:#3a3a44; --shadow:none;
+  --yes-bg:#1f5a3c; --yes-ink:#c9f7da; --no-bg:#6e282b; --no-ink:#ffd6d3; --warn-bg:#574408; --warn-ink:#ffe48a;
+  --accent:#f9953a; --accent-ink:#ffb068; --accent-soft:#3d2816;
+  --cat-a:#ffb068; --cat-a-bg:#3d2816; --cat-b:#86d3dd; --cat-b-bg:#12353b; --cat-c:#ffe48a; --cat-c-bg:#3d3211;
+}

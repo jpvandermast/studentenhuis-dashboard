@@ -1,20 +1,19 @@
 /* Service Worker voor Huize Simba — offline turven én webpush-meldingen */
 
-var CACHE_NAME = 'huize-simba-v9';
+var CACHE_NAME = 'huize-simba-v10';
 var APP_SHELL = [
   '/',
   '/index.html',
   '/manifest.json',
-  '/css/style.css',
-  '/fonts/bricolage-grotesque-500.woff2',
-  '/fonts/bricolage-grotesque-700.woff2',
-  '/fonts/manrope-400.woff2',
-  '/fonts/manrope-500.woff2',
-  '/fonts/manrope-600.woff2',
-  '/fonts/manrope-700.woff2',
+  '/css/thema.css',
+  '/css/basis.css',
+  '/css/app.css',
   '/vendor/supabase.min.js',
   '/js/config.js',
   '/js/utils.js',
+  '/js/ds-icons.js',
+  '/js/r06-logica.js',
+  '/js/ds-ui.js',
   '/js/rooster-engine.js',
   '/js/activiteit-kosten.js',
   '/js/product-keuze.js',
@@ -43,6 +42,7 @@ var APP_SHELL = [
   '/js/clock-wakelock.js',
   '/js/app.js',
   '/icons/icon.svg',
+  '/icons/icon-180.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png'
 ];
@@ -109,7 +109,7 @@ self.addEventListener('fetch', function (event) {
   );
 });
 
-// Webpush-melding ontvangen
+// Webpush-melding ontvangen (A4: nieuw leeuwen-icoon)
 self.addEventListener('push', function (event) {
   var data = {};
   if (event.data) {

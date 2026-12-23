@@ -1,1386 +1,697 @@
 /* ============================================================================
-   Huize Simba — Ronde 04 UI-module
-   - Verjaardag pop-up ("Wanneer ben je jarig?") & Mijn verjaardag (C1, C2)
-   - Samen eten polls: pop-up, aanmaken/bewerken, live antwoorden (D1–D6)
-   - Woonkamer reserveren: formulier met middernacht & overlap-waarschuwing (E1–E5)
-   - Boodschappenlijst: mobiel subscherm & iPad-modal via "Wie ben je?" (F1–F4, B7, B15)
-   - Agenda-weergave helpers voor verjaardagen, polls & woonkamer (B11, C3, D6, E4)
+   Huize Simba — Ronde 04/06 UI (Boodschappen, Samen eten, Woonkamer, Verjaardag, Wie ben je?)
+   - Gebruikt uitsluitend eigen kalender en tijdwiel (A3, behoudt bijv. 20:03!)
+   - Verwijderen met 6s uitgesteld "Ongedaan maken" (H1, H2)
+   - iPad "Wie ben je?" vervalt bij sluiten venster en na 60s (F6)
+   - Geen grap bij verjaardagen (B5)
    ============================================================================ */
 
 (function (global) {
   'use strict';
 
   var SD = global.SD || {};
-
   var r04State = null;
-  var loadingPromise = null;
-  var dismissedPollIds = {};
-  var ipadPickedPerson = null;
-  var ipadIdleTimer = null;
-  var IPAD_IDLE_MS = 60 * 1000;
-  var ipadBoodschappenOpen = false;
-  var phoneBoodschappenContext = null; // { container, onBack }
-  var editingBoodschapId = null;
-
-  function loadState(force) {
-    if (loadingPromise && !force) return loadingPromise;
-    if (!SD.api || !SD.api.fetchR04State) return Promise.resolve(r04State);
-    loadingPromise = SD.api
-      .fetchR04State()
-      .then(function (data) {
-        r04State = data;
-        loadingPromise = null;
-        notifyViews();
-        return data;
+  var loadPromise = null;
+  var ipadIdentity = (SD.r06Logica && SD.r06Logica.createIpadIdentityManager)
+    ? SD.r06Logica.createIpadIdentityManager({
+        timeoutMs: 60000,
+        onExpire: function (reason) {
+          if (reason === 'timeout' && SD.settings && SD.settings.getDeviceMode() === 'ipad' && SD.dsUi && SD.dsUi.isPanelOpen()) {
+            SD.dsUi.closePanel();
+            SD.dsUi.showToast('Kies opnieuw wie je bent');
+          }
+        }
       })
-      .catch(function (err) {
-        loadingPromise = null;
-        if (!r04State) return null;
-        throw err;
-      });
-    return loadingPromise;
+    : null;
+
+  function touchIpadIdentity() {
+    if (ipadIdentity && typeof ipadIdentity.touch === 'function') ipadIdentity.touch();
   }
 
-  function getState() {
-    return r04State;
+  function esc(str) { return SD.utils.escapeHtml(str); }
+  function ic(name) { return SD.dsIcons.icon(name); }
+  function tile(name, cat, extra) { return SD.dsIcons.tile(name, cat, extra); }
+  function person(naam, kleur, extra) { return SD.dsIcons.person(naam, kleur, extra); }
+  function todayIso() {
+    return (r04State && r04State.amsterdam_date) ||
+      (SD.r06Logica ? SD.r06Logica.getAmsterdamDateParts().dateStr : '2026-12-22');
   }
+  function shortDate(iso) { return SD.dsUi.formatShortDate(iso); }
 
-  function getHuisgenoten() {
-    if (r04State && Array.isArray(r04State.huisgenoten) && r04State.huisgenoten.length) {
-      return r04State.huisgenoten;
-    }
-    var ht = SD.huistaken && SD.huistaken.getState ? SD.huistaken.getState() : null;
-    if (ht && Array.isArray(ht.huisgenoten)) return ht.huisgenoten;
-    var eff = SD.offline && SD.offline.getEffectiveState ? SD.offline.getEffectiveState() : null;
-    return (eff && eff.huisgenoten) || [];
+  function getActiveHuisgenoten() {
+    var list = (r04State && r04State.huisgenoten) ||
+      (SD.huistaken && SD.huistaken.getState && SD.huistaken.getState() && SD.huistaken.getState().huisgenoten) || [];
+    return list.filter(function (h) { return h && h.actief !== false; });
   }
 
   function buildHgMap() {
     var map = {};
-    getHuisgenoten().forEach(function (h) {
-      if (h && h.id) map[h.id] = h;
-    });
+    getActiveHuisgenoten().forEach(function (h) { map[h.id] = h; });
     return map;
   }
 
-  function getTodayStr() {
-    if (r04State && r04State.amsterdam_date) return r04State.amsterdam_date;
-    if (SD.roosterEngine && SD.roosterEngine.getAmsterdamDateParts) {
-      return SD.roosterEngine.getAmsterdamDateParts().dateStr;
-    }
-    var d = new Date();
-    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  function loadState(force) {
+    if (loadPromise && !force) return loadPromise;
+    loadPromise = SD.api.fetchR04State()
+      .then(function (data) {
+        loadPromise = null;
+        r04State = data;
+        if (SD.app && SD.app.renderAll) SD.app.renderAll();
+        return data;
+      })
+      .catch(function (err) {
+        loadPromise = null;
+        throw err;
+      });
+    return loadPromise;
   }
 
-  function formatShortDate(dateStr) {
-    if (!dateStr) return '';
-    if (SD.roosterEngine && SD.roosterEngine.formatShortDutchDate) {
-      return SD.roosterEngine.formatShortDutchDate(dateStr);
-    }
-    return String(dateStr);
-  }
+  function getState() { return r04State; }
 
   function getMyBirthday() {
     var auth = SD.settings ? SD.settings.getAuthState() : {};
-    var myId = auth.huisgenootId || (r04State && r04State.mijn_huisgenoot_id);
-    if (!myId) return null;
-    var hg = buildHgMap()[myId];
-    if (!hg || hg.verjaardag_dag == null || hg.verjaardag_maand == null) return null;
-    return { dag: hg.verjaardag_dag, maand: hg.verjaardag_maand };
+    if (!auth.huisgenootId || !r04State) return null;
+    var me = (r04State.huisgenoten || []).find(function (h) { return h.id === auth.huisgenootId; });
+    if (!me || me.verjaardag_dag == null || me.verjaardag_maand == null) return null;
+    return { dag: me.verjaardag_dag, maand: me.verjaardag_maand };
   }
 
-  function notifyViews() {
-    var mode = SD.settings ? SD.settings.getDeviceMode() : 'mobiel';
-    if (mode === 'mobiel') {
-      var phoneRoot = document.getElementById('phone-huistaken-root');
-      if (phoneBoodschappenContext && phoneRoot && SD.app && SD.app.isPhoneBoodschappenOpen && SD.app.isPhoneBoodschappenOpen()) {
-        renderMobileBoodschappenView(phoneRoot, phoneBoodschappenContext.onBack);
-      } else if (phoneRoot && SD.app && SD.app.getPhoneView) {
-        var pv = SD.app.getPhoneView();
-        if (pv === 'vandaag' && SD.vandaag && SD.vandaag.render) {
-          SD.vandaag.render(phoneRoot);
-        } else if (pv === 'agenda' && SD.agenda && SD.agenda.renderAgendaPage) {
-          SD.agenda.renderAgendaPage(phoneRoot, { mode: 'mobiel' });
-        } else if (pv === 'meer' && SD.settings && SD.settings.renderSettingsPage) {
-          SD.settings.renderSettingsPage(phoneRoot, SD.huistaken ? SD.huistaken.getState() : null);
-        }
-      }
-    } else if (mode === 'ipad') {
-      if (ipadBoodschappenOpen) {
-        var modalRoot = document.getElementById('modal-root');
-        if (modalRoot && !modalRoot.classList.contains('hidden')) {
-          renderIpadBoodschappenModalBody();
-        } else {
-          ipadBoodschappenOpen = false;
-        }
-      }
-      if (SD.app && SD.app.getIpadPage && SD.app.getIpadPage() === 'agenda' && SD.agenda && SD.agenda.renderAgendaPage) {
-        var ipadRoot = document.getElementById('ipad-page-root');
-        if (ipadRoot) SD.agenda.renderAgendaPage(ipadRoot, { mode: 'ipad' });
-      }
-    }
+  function clearIpadState() {
+    if (ipadIdentity) ipadIdentity.onWindowClose();
   }
 
-  // --- iPad "Wie ben je?" + 60s auto-reset (B14–B16) ---
-
-  function clearIpadIdleTimer() {
-    if (ipadIdleTimer) {
-      clearTimeout(ipadIdleTimer);
-      ipadIdleTimer = null;
-    }
+  function getIpadPickedPerson() {
+    return ipadIdentity ? ipadIdentity.get() : null;
   }
 
-  function touchIpadIdleTimer(onExpire) {
-    clearIpadIdleTimer();
-    if (!ipadPickedPerson) return;
-    ipadIdleTimer = setTimeout(function () {
-      ipadIdleTimer = null;
-      ipadPickedPerson = null;
-      if (typeof onExpire === 'function') {
-        onExpire();
-      } else if (ipadBoodschappenOpen) {
-        renderIpadBoodschappenModalBody();
-      }
-    }, IPAD_IDLE_MS);
-  }
+  // --- F6: Wie ben je? (alleen voor toevoegen aan Agenda en Boodschappen op iPad) ---
 
-  function renderIpadWhoTilesHtml(huisgenoten) {
-    return (huisgenoten || [])
-      .filter(function (h) { return h && h.actief !== false; })
-      .map(function (h) {
-        var col = SD.utils.safeTileColor(h.kleur);
-        return (
-          '<button type="button" class="r02-who-tile" data-r04-who="' + SD.utils.escapeHtml(h.id) + '">' +
-            '<span class="turf-tile-stripe" style="background-color:' + SD.utils.escapeHtml(col) + ';"></span>' +
-            '<span class="r02-who-tile-name">' + SD.utils.escapeHtml(h.naam) + '</span>' +
-          '</button>'
-        );
-      })
-      .join('');
-  }
-
-  function openIpadWhoPicker(title, subtitle, onPick) {
-    var hgs = getHuisgenoten().filter(function (h) { return h && h.actief !== false; });
-    var html =
-      '<div class="modal-header">' +
-        '<h2 class="modal-title">' + SD.utils.escapeHtml(title || 'Wie ben je?') + '</h2>' +
-        '<button type="button" class="modal-close" id="r04-who-close">Sluiten</button>' +
-      '</div>' +
-      '<div class="modal-body">' +
-        (subtitle ? '<p class="form-help" style="margin:0 0 12px 0;">' + SD.utils.escapeHtml(subtitle) + '</p>' : '') +
-        '<div class="r02-who-grid">' + renderIpadWhoTilesHtml(hgs) + '</div>' +
-      '</div>';
-
-    SD.app.openModal(html, '');
-    document.getElementById('r04-who-close').addEventListener('click', SD.app.closeModal);
-    document.querySelectorAll('[data-r04-who]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-r04-who');
-        var found = hgs.find(function (h) { return h.id === id; });
-        if (!found) return;
-        ipadPickedPerson = found;
-        touchIpadIdleTimer(function () {
-          var modalRoot = document.getElementById('modal-root');
-          if (modalRoot && !modalRoot.classList.contains('hidden')) {
-            SD.app.closeModal();
-            SD.utils.showToast('Keuze gereset na 60 seconden.', 'info');
-          }
-        });
-        if (typeof onPick === 'function') onPick(found);
-      });
-    });
-  }
-
-  // --- C1 & C2: Verjaardag pop-up & Mijn verjaardag ---
-
-  function buildBirthdayFormFields(dagVal, maandVal, idPrefix) {
-    var esc = SD.utils.escapeHtml;
-    var dagOptions = '<option value="">Dag</option>';
-    for (var d = 1; d <= 31; d++) {
-      dagOptions += '<option value="' + d + '"' + (Number(dagVal) === d ? ' selected' : '') + '>' + d + '</option>';
-    }
-    var maandOptions = '<option value="">Maand</option>';
-    var months = SD.r04Logica ? SD.r04Logica.DUTCH_MONTHS : [];
-    for (var m = 1; m <= months.length; m++) {
-      maandOptions += '<option value="' + m + '"' + (Number(maandVal) === m ? ' selected' : '') + '>' + esc(months[m - 1]) + '</option>';
-    }
-    return (
-      '<div class="form-grid">' +
-        '<div class="form-field">' +
-          '<label class="form-label" for="' + idPrefix + '-dag">Dag</label>' +
-          '<select class="form-select" id="' + idPrefix + '-dag" required>' + dagOptions + '</select>' +
-        '</div>' +
-        '<div class="form-field">' +
-          '<label class="form-label" for="' + idPrefix + '-maand">Maand</label>' +
-          '<select class="form-select" id="' + idPrefix + '-maand" required>' + maandOptions + '</select>' +
-        '</div>' +
-      '</div>'
-    );
-  }
-
-  function openBirthdayModal(options) {
-    var opts = options || {};
-    var isMandatoryPopup = !!opts.mandatory;
-    var cur = getMyBirthday() || {};
-    var html =
-      '<div class="modal-header">' +
-        '<h2 class="modal-title">' + (isMandatoryPopup ? 'Wanneer ben je jarig?' : 'Mijn verjaardag') + '</h2>' +
-        (isMandatoryPopup
-          ? ''
-          : '<button type="button" class="modal-close" id="r04-bday-close">Sluiten</button>') +
-      '</div>' +
-      '<div class="modal-body">' +
-        '<p class="form-help" style="margin:0 0 12px 0;">' +
-          (isMandatoryPopup
-            ? 'Vul je dag en maand in (geen geboortejaar nodig). Dan zetten we je verjaardag in de huisagenda.'
-            : 'Pas je verjaardag aan voor de huisagenda en verjaardagsmeldingen.') +
-        '</p>' +
-        '<div id="r04-bday-err"></div>' +
-        '<form id="r04-bday-form">' +
-          buildBirthdayFormFields(cur.dag, cur.maand, 'r04-bday') +
-          '<button type="submit" class="btn btn-primary btn-lg btn-full" id="r04-bday-submit" style="margin-top:8px;">Opslaan</button>' +
-        '</form>' +
-      '</div>';
-
-    SD.app.openModal(html, 'modal-narrow');
-    var closeBtn = document.getElementById('r04-bday-close');
-    if (closeBtn) closeBtn.addEventListener('click', SD.app.closeModal);
-
-    document.getElementById('r04-bday-form').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var errBox = document.getElementById('r04-bday-err');
-      errBox.innerHTML = '';
-
-      if (!SD.app.isOnline()) {
-        errBox.innerHTML = '<div class="form-error">Geen internetverbinding. Probeer het later opnieuw.</div>';
-        return;
-      }
-
-      var dag = document.getElementById('r04-bday-dag').value;
-      var maand = document.getElementById('r04-bday-maand').value;
-      var check = SD.r04Logica.isValidBirthday(dag, maand);
-      if (!check.ok) {
-        errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(check.error) + '</div>';
-        return;
-      }
-
-      var submitBtn = document.getElementById('r04-bday-submit');
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'Opslaan…';
-
-      SD.api
-        .setMijnVerjaardag(check.dag, check.maand)
-        .then(function () {
-          SD.app.closeModal();
-          SD.utils.showToast('Verjaardag opgeslagen (' + SD.r04Logica.formatBirthdayDutch(check.dag, check.maand) + ')!', 'success');
-          return loadState(true);
-        })
-        .then(function () {
-          if (isMandatoryPopup) {
-            checkStartupPopups();
-          }
-        })
-        .catch(function (err) {
-          submitBtn.disabled = false;
-          submitBtn.textContent = 'Opslaan';
-          errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Opslaan mislukt.') + '</div>';
-        });
-    });
-  }
-
-  function openMijnVerjaardagModal() {
-    openBirthdayModal({ mandatory: false });
-  }
-
-  // --- D4: Startup pop-ups (verjaardag eerst, daarna open eetpolls één voor één) ---
-
-  function openEetpollPopupModal(poll, remainingCount) {
-    if (!poll) return;
-    var hgMap = buildHgMap();
-    var makerNaam = hgMap[poll.maker_id] ? hgMap[poll.maker_id].naam : 'Een huisgenoot';
-    var summary = SD.r04Logica.summarizeEetpoll(poll, getHuisgenoten(), null);
-    var countBadge = remainingCount > 1
-      ? '<span class="tag tag-orange tabular">1 van ' + remainingCount + '</span>'
-      : '<span class="tag tag-green">Samen eten</span>';
-
-    var html =
-      '<div class="modal-header">' +
-        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-          '<h2 class="modal-title">Eet je mee?</h2>' +
-          countBadge +
-        '</div>' +
-        '<button type="button" class="modal-close" id="r04-poll-popup-later">Later</button>' +
-      '</div>' +
-      '<div class="modal-body">' +
-        '<div class="r04-popup-poll-box">' +
-          '<div class="r04-popup-poll-date">' + SD.utils.escapeHtml(formatShortDate(poll.datum)) + '</div>' +
-          '<div class="r04-popup-poll-title">' + SD.utils.escapeHtml(poll.wat || 'Samen eten') + '</div>' +
-          '<div class="form-help" style="margin:4px 0 0 0;">Gevraagd door ' + SD.utils.escapeHtml(makerNaam) + ' · ' + summary.eatingCount + ' ' + (summary.eatingCount === 1 ? 'persoon eet' : 'personen eten') + ' mee</div>' +
-        '</div>' +
-        '<div id="r04-poll-popup-err"></div>' +
-        '<div class="r04-poll-btn-row" style="margin-top:14px;">' +
-          '<button type="button" class="btn btn-primary r04-poll-vote-btn" data-popup-poll-vote="ja">Ja</button>' +
-          '<button type="button" class="btn r04-poll-vote-btn" data-popup-poll-vote="misschien">Misschien</button>' +
-          '<button type="button" class="btn r04-poll-vote-btn" data-popup-poll-vote="nee">Nee</button>' +
-        '</div>' +
-      '</div>';
-
-    SD.app.openModal(html, 'modal-narrow');
-    document.getElementById('r04-poll-popup-later').addEventListener('click', function () {
-      dismissedPollIds[poll.id] = true;
-      SD.app.closeModal();
-      checkStartupPopups();
-    });
-
-    document.querySelectorAll('[data-popup-poll-vote]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var status = btn.getAttribute('data-popup-poll-vote');
-        var errBox = document.getElementById('r04-poll-popup-err');
-        if (!SD.app.isOnline()) {
-          errBox.innerHTML = '<div class="form-error">Geen internetverbinding. Probeer het later opnieuw.</div>';
-          return;
-        }
-        document.querySelectorAll('[data-popup-poll-vote]').forEach(function (b) { b.disabled = true; });
-        SD.api
-          .respondEetpoll(poll.id, status)
-          .then(function () {
-            SD.app.closeModal();
-            SD.utils.showToast('Antwoord opgeslagen: ' + status + '.', 'success');
-            return loadState(true);
-          })
-          .then(function () {
-            checkStartupPopups();
-          })
-          .catch(function (err) {
-            document.querySelectorAll('[data-popup-poll-vote]').forEach(function (b) { b.disabled = false; });
-            errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Antwoord opslaan mislukt.') + '</div>';
+  function openWieBenJeModal(onPick) {
+    var hgs = getActiveHuisgenoten();
+    SD.dsUi.openPanel({
+      title: 'Wie ben je?',
+      html:
+        '<div class="namen drie3">' +
+          hgs.map(function (h) {
+            return '<button type="button" class="ds-card" data-wb-id="' + esc(h.id) + '">' +
+              person(h.naam, h.kleur) +
+              '<span class="ds-item lijn">' + esc(h.naam) + '</span>' +
+            '</button>';
+          }).join('') +
+        '</div>',
+      onRender: function (body) {
+        body.querySelectorAll('[data-wb-id]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var id = btn.getAttribute('data-wb-id');
+            var picked = hgs.find(function (h) { return h.id === id; });
+            if (!picked) return;
+            if (ipadIdentity) ipadIdentity.select(picked);
+            if (typeof onPick === 'function') onPick(picked);
           });
-      });
+        });
+      }
     });
   }
 
-  function checkStartupPopups() {
-    if (!SD.r04Logica || !r04State) return;
-    var mode = SD.settings ? SD.settings.getDeviceMode() : 'mobiel';
-    if (mode !== 'mobiel') return;
-    var gate = document.getElementById('login-gate');
-    if (gate && !gate.classList.contains('hidden')) return;
-    var modalRoot = document.getElementById('modal-root');
-    if (modalRoot && !modalRoot.classList.contains('hidden')) return;
+  // --- Boodschappen (Telefoon & iPad) ---
 
-    var auth = SD.settings ? SD.settings.getAuthState() : {};
-    var myId = auth.huisgenootId || r04State.mijn_huisgenoot_id || null;
-    if (!myId) return;
+  function openBoodschapEditPanel(item, onUpdated) {
+    var state = { naam: item.product || '', aantal: item.aantal || 1 };
 
-    var next = SD.r04Logica.getNextStartupPopup({
-      mode: mode,
-      myId: myId,
-      todayStr: getTodayStr(),
-      huisgenoten: getHuisgenoten(),
-      eetpolls: r04State.eetpolls || [],
-      dismissedPollIds: dismissedPollIds
-    });
-
-    if (!next) return;
-    if (next.type === 'verjaardag') {
-      openBirthdayModal({ mandatory: true });
-    } else if (next.type === 'eetpoll') {
-      openEetpollPopupModal(next.poll, next.remainingCount);
-    }
-  }
-
-  // --- D1–D6: Samen eten formulier ---
-
-  function openEetpollFormFlow(mode, editingPoll, defaultDate, onDone) {
-    if (mode === 'ipad' && !editingPoll) {
-      openIpadWhoPicker(
-        'Wie ben je?',
-        'Tik op je naam om een samen-eten-poll aan te maken.',
-        function (maker) {
-          openEetpollFormModal(mode, null, defaultDate, maker, onDone);
-        }
+    function buildHtml() {
+      return (
+        '<div class="ds-field"><label for="bw-naam">Wat</label><input id="bw-naam" maxlength="60" value="' + esc(state.naam) + '" autocomplete="off"></div>' +
+        '<div class="ds-field"><label>Aantal</label>' +
+          '<div class="stap">' +
+            '<button type="button" id="bw-min" aria-label="Eén minder">' + ic('minus') + '</button>' +
+            '<output class="num" id="bw-out">' + state.aantal + '</output>' +
+            '<button type="button" id="bw-plus" aria-label="Eén meer">' + ic('plus') + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<button type="button" class="ds-btn main wide knop" id="bw-save">Opslaan</button>' +
+        '<button type="button" class="ds-btn danger wide mt" id="bw-del">Van de lijst halen</button>'
       );
-      return;
     }
-    openEetpollFormModal(mode, editingPoll, defaultDate, null, onDone);
-  }
 
-  function openEetpollFormModal(mode, editing, defaultDate, ipadMaker, onDone) {
-    var todayStr = getTodayStr();
-    var initialDate = editing ? editing.datum : (defaultDate && defaultDate >= todayStr ? defaultDate : todayStr);
-    var html =
-      '<div class="modal-header">' +
-        '<h2 class="modal-title">' + (editing ? 'Samen eten bewerken' : 'Samen eten') + '</h2>' +
-        '<button type="button" class="modal-close" id="r04-poll-close">Sluiten</button>' +
-      '</div>' +
-      '<div class="modal-body">' +
-        (ipadMaker ? '<p class="form-help" style="margin:0 0 10px 0;">Maker: <strong>' + SD.utils.escapeHtml(ipadMaker.naam) + '</strong></p>' : '') +
-        '<p class="form-help" style="margin:0 0 12px 0;">Vraag het huis wie er mee-eet. Iedereen krijgt een melding en jij staat standaard op Ja.</p>' +
-        '<div id="r04-poll-err"></div>' +
-        '<form id="r04-poll-form">' +
-          '<div class="form-field">' +
-            '<label class="form-label" for="r04-poll-datum">Datum</label>' +
-            '<input class="form-input" id="r04-poll-datum" type="date" required min="' + SD.utils.escapeHtml(todayStr) + '" value="' + SD.utils.escapeHtml(initialDate) + '">' +
-          '</div>' +
-          '<div class="form-field">' +
-            '<label class="form-label" for="r04-poll-wat">Wat eten we? (optioneel, max 80 tekens)</label>' +
-            '<input class="form-input" id="r04-poll-wat" type="text" maxlength="80" value="' + SD.utils.escapeHtml(editing && editing.wat ? editing.wat : '') + '" placeholder="Bijv. Stamppot of Pizza">' +
-          '</div>' +
-          '<button type="submit" class="btn btn-primary btn-lg btn-full" id="r04-poll-submit">' +
-            (editing ? 'Wijzigingen opslaan' : 'Poll aanmaken') +
-          '</button>' +
-        '</form>' +
-      '</div>';
-
-    SD.app.openModal(html, 'modal-narrow');
-    document.getElementById('r04-poll-close').addEventListener('click', SD.app.closeModal);
-    if (mode === 'ipad' && ipadMaker) {
-      document.getElementById('r04-poll-form').addEventListener('input', function () {
-        touchIpadIdleTimer();
+    function bind(body) {
+      var nEl = body.querySelector('#bw-naam');
+      body.querySelector('#bw-min').addEventListener('click', function () {
+        state.naam = nEl.value;
+        state.aantal = Math.max(1, state.aantal - 1);
+        body.querySelector('#bw-out').textContent = state.aantal;
       });
-    }
-
-    document.getElementById('r04-poll-form').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var errBox = document.getElementById('r04-poll-err');
-      errBox.innerHTML = '';
-
-      if (!SD.app.isOnline()) {
-        errBox.innerHTML = '<div class="form-error">Geen internetverbinding. Niets opgeslagen.</div>';
-        return;
-      }
-
-      var datum = document.getElementById('r04-poll-datum').value;
-      var wat = document.getElementById('r04-poll-wat').value;
-      var check = SD.r04Logica.validateEetpoll(datum, wat, getTodayStr());
-      if (!check.ok) {
-        errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(check.error) + '</div>';
-        return;
-      }
-
-      var btn = document.getElementById('r04-poll-submit');
-      btn.disabled = true;
-      btn.textContent = 'Opslaan…';
-
-      var promise = (mode === 'ipad' && ipadMaker && !editing)
-        ? SD.api.ipadCreateEetpoll(ipadMaker.id, check.datum, check.wat)
-        : SD.api.saveEetpoll({ id: editing ? editing.id : null, datum: check.datum, wat: check.wat });
-
-      promise
-        .then(function (res) {
-          var saved = (res && res.poll) || res;
-          if (res && res.is_nieuw && saved && saved.id) {
-            SD.api.triggerNotificationEvent({ event: 'eetpoll_nieuw', eetpoll_id: saved.id });
+      body.querySelector('#bw-plus').addEventListener('click', function () {
+        state.naam = nEl.value;
+        state.aantal = Math.min(99, state.aantal + 1);
+        body.querySelector('#bw-out').textContent = state.aantal;
+      });
+      body.querySelector('#bw-save').addEventListener('click', function () {
+        var check = SD.r04Logica.validateBoodschap(nEl.value, state.aantal);
+        if (!check.ok) {
+          SD.dsUi.showToast(check.error, { isError: true });
+          return;
+        }
+        SD.api.updateBoodschap(item.id, check.product, check.aantal)
+          .then(function () { return loadState(true); })
+          .then(function () {
+            SD.dsUi.popPanel();
+            if (typeof onUpdated === 'function') onUpdated();
+            SD.dsUi.showToast('Boodschap opgeslagen');
+          })
+          .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
+      });
+      body.querySelector('#bw-del').addEventListener('click', function () {
+        var list = (r04State && r04State.boodschappen) || [];
+        var idx = list.findIndex(function (b) { return b.id === item.id; });
+        if (idx === -1) return;
+        var removed = list.splice(idx, 1)[0];
+        SD.dsUi.popPanel();
+        if (typeof onUpdated === 'function') onUpdated();
+        SD.dsUi.showToast(removed.product + ' is van de lijst', {
+          onUndo: function () {
+            list.splice(idx, 0, removed);
+            if (typeof onUpdated === 'function') onUpdated();
+          },
+          onCommit: function () { return SD.api.deleteBoodschap(removed.id); },
+          onRollback: function () {
+            list.splice(idx, 0, removed);
+            if (typeof onUpdated === 'function') onUpdated();
           }
-          clearIpadIdleTimer();
-          ipadPickedPerson = null;
-          SD.app.closeModal();
-          SD.utils.showToast(editing ? 'Eetpoll bijgewerkt!' : 'Eetpoll aangemaakt!', 'success');
-          return loadState(true);
-        })
-        .then(function () {
-          if (typeof onDone === 'function') onDone();
-        })
-        .catch(function (err) {
-          btn.disabled = false;
-          btn.textContent = editing ? 'Wijzigingen opslaan' : 'Poll aanmaken';
-          errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Opslaan mislukt.') + '</div>';
         });
-    });
-  }
-
-  // --- E1–E5: Woonkamer reserveren formulier (incl. overlap-waarschuwing) ---
-
-  function openWoonkamerFormFlow(mode, editingRes, defaultDate, onDone) {
-    if (mode === 'ipad' && !editingRes) {
-      openIpadWhoPicker(
-        'Wie ben je?',
-        'Tik op je naam om de woonkamer te reserveren.',
-        function (maker) {
-          openWoonkamerFormModal(mode, null, defaultDate, maker, onDone);
-        }
-      );
-      return;
-    }
-    openWoonkamerFormModal(mode, editingRes, defaultDate, null, onDone);
-  }
-
-  function openWoonkamerFormModal(mode, editing, defaultDate, ipadMaker, onDone) {
-    var todayStr = getTodayStr();
-    var initialDate = editing ? editing.datum : (defaultDate && defaultDate >= todayStr ? defaultDate : todayStr);
-    var initialNextDay = editing ? !!editing.eind_volgende_dag : false;
-
-    var html =
-      '<div class="modal-header">' +
-        '<h2 class="modal-title">' + (editing ? 'Reservering bewerken' : 'Woonkamer reserveren') + '</h2>' +
-        '<button type="button" class="modal-close" id="r04-wk-close">Sluiten</button>' +
-      '</div>' +
-      '<div class="modal-body">' +
-        (ipadMaker ? '<p class="form-help" style="margin:0 0 10px 0;">Maker: <strong>' + SD.utils.escapeHtml(ipadMaker.naam) + '</strong></p>' : '') +
-        '<div id="r04-wk-err"></div>' +
-        '<div id="r04-wk-overlap-box" class="hidden"></div>' +
-        '<form id="r04-wk-form">' +
-          '<div class="form-grid">' +
-            '<div class="form-field form-field-full">' +
-              '<label class="form-label" for="r04-wk-datum">Datum</label>' +
-              '<input class="form-input" id="r04-wk-datum" type="date" required min="' + SD.utils.escapeHtml(todayStr) + '" value="' + SD.utils.escapeHtml(initialDate) + '">' +
-            '</div>' +
-            '<div class="form-field">' +
-              '<label class="form-label" for="r04-wk-start">Van</label>' +
-              '<input class="form-input" id="r04-wk-start" type="time" required value="' + SD.utils.escapeHtml(editing ? editing.start_tijd : '20:00') + '">' +
-            '</div>' +
-            '<div class="form-field">' +
-              '<label class="form-label" for="r04-wk-eind">Tot</label>' +
-              '<input class="form-input" id="r04-wk-eind" type="time" required value="' + SD.utils.escapeHtml(editing ? editing.eind_tijd : '23:00') + '">' +
-            '</div>' +
-            '<div class="form-field form-field-full">' +
-              '<label style="display:flex;align-items:center;font-size:14px;color:var(--text-secondary);">' +
-                '<input type="checkbox" id="r04-wk-nextday" style="margin-right:8px;width:18px;height:18px;"' + (initialNextDay ? ' checked' : '') + '>' +
-                'Loopt door na middernacht (eindtijd is de volgende dag)' +
-              '</label>' +
-            '</div>' +
-            '<div class="form-field form-field-full">' +
-              '<label class="form-label" for="r04-wk-omschrijving">Omschrijving (max 200 tekens)</label>' +
-              '<textarea class="form-textarea" id="r04-wk-omschrijving" rows="3" required maxlength="200" placeholder="Hoeveel mensen komen er en wat is er verder belangrijk?">' +
-                SD.utils.escapeHtml(editing ? editing.omschrijving : '') +
-              '</textarea>' +
-            '</div>' +
-          '</div>' +
-          '<button type="submit" class="btn btn-primary btn-lg btn-full" id="r04-wk-submit" style="margin-top:8px;">' +
-            (editing ? 'Wijzigingen opslaan' : 'Woonkamer reserveren') +
-          '</button>' +
-        '</form>' +
-      '</div>';
-
-    SD.app.openModal(html, '');
-    document.getElementById('r04-wk-close').addEventListener('click', SD.app.closeModal);
-
-    var startEl = document.getElementById('r04-wk-start');
-    var eindEl = document.getElementById('r04-wk-eind');
-    var nextDayEl = document.getElementById('r04-wk-nextday');
-    var overlapBox = document.getElementById('r04-wk-overlap-box');
-
-    function syncAutoNextDay() {
-      var sMin = SD.r04Logica.parseTimeToMinutes(startEl.value);
-      var eMin = SD.r04Logica.parseTimeToMinutes(eindEl.value);
-      if (sMin !== null && eMin !== null && eMin < sMin && eMin <= 360) {
-        nextDayEl.checked = true;
-      }
-      if (mode === 'ipad' && ipadMaker) touchIpadIdleTimer();
-    }
-    startEl.addEventListener('change', syncAutoNextDay);
-    startEl.addEventListener('input', syncAutoNextDay);
-    eindEl.addEventListener('change', syncAutoNextDay);
-    eindEl.addEventListener('input', syncAutoNextDay);
-
-    function persistReservation(validPayload) {
-      var btn = document.getElementById('r04-wk-submit');
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'Opslaan…';
-      }
-      var req = (mode === 'ipad' && ipadMaker && !editing)
-        ? SD.api.ipadCreateWoonkamerReservering(ipadMaker.id, validPayload)
-        : SD.api.saveWoonkamerReservering(Object.assign({ id: editing ? editing.id : null }, validPayload));
-
-      req
-        .then(function () {
-          clearIpadIdleTimer();
-          ipadPickedPerson = null;
-          SD.app.closeModal();
-          SD.utils.showToast(editing ? 'Reservering bijgewerkt!' : 'Woonkamer gereserveerd!', 'success');
-          return loadState(true);
-        })
-        .then(function () {
-          if (typeof onDone === 'function') onDone();
-        })
-        .catch(function (err) {
-          if (btn) {
-            btn.disabled = false;
-            btn.textContent = editing ? 'Wijzigingen opslaan' : 'Woonkamer reserveren';
-          }
-          document.getElementById('r04-wk-err').innerHTML =
-            '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Opslaan mislukt.') + '</div>';
-        });
+      });
     }
 
-    document.getElementById('r04-wk-form').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var errBox = document.getElementById('r04-wk-err');
-      errBox.innerHTML = '';
-      overlapBox.className = 'hidden';
-      overlapBox.innerHTML = '';
-
-      if (!SD.app.isOnline()) {
-        errBox.innerHTML = '<div class="form-error">Geen internetverbinding. Niets opgeslagen.</div>';
-        return;
-      }
-
-      var raw = {
-        datum: document.getElementById('r04-wk-datum').value,
-        start_tijd: startEl.value,
-        eind_tijd: eindEl.value,
-        eind_volgende_dag: nextDayEl.checked,
-        omschrijving: document.getElementById('r04-wk-omschrijving').value
-      };
-
-      var check = SD.r04Logica.validateWoonkamerReservering(raw, new Date());
-      if (!check.ok) {
-        errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(check.error) + '</div>';
-        return;
-      }
-
-      var existing = (r04State && r04State.woonkamer_reserveringen) || [];
-      var overlaps = SD.r04Logica.findOverlappingReserveringen(existing, check, editing ? editing.id : null);
-
-      if (overlaps.length > 0) {
-        var hgMap = buildHgMap();
-        var lines = overlaps.map(function (ov) {
-          var naam = (hgMap[ov.maker_id] && hgMap[ov.maker_id].naam) || 'een huisgenoot';
-          return 'Al gereserveerd door ' + naam + ' van ' + ov.start_tijd + ' tot ' + ov.eind_tijd + (ov.eind_volgende_dag ? ' (+1 dag)' : '');
-        });
-        overlapBox.className = 'r04-overlap-warning';
-        overlapBox.innerHTML =
-          '<div style="font-weight:700;margin-bottom:6px;">Let op: overlap in de woonkamer</div>' +
-          '<div style="font-size:13px;margin-bottom:10px;">' + lines.map(SD.utils.escapeHtml).join('<br>') + '</div>' +
-          '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-            '<button type="button" class="btn btn-primary btn-sm" id="r04-wk-force-save">Toch reserveren</button>' +
-            '<button type="button" class="btn btn-sm" id="r04-wk-back-edit">Terug</button>' +
-          '</div>';
-
-        document.getElementById('r04-wk-back-edit').addEventListener('click', function () {
-          overlapBox.className = 'hidden';
-          overlapBox.innerHTML = '';
-        });
-        document.getElementById('r04-wk-force-save').addEventListener('click', function () {
-          persistReservation(check);
-        });
-        return;
-      }
-
-      persistReservation(check);
-    });
+    SD.dsUi.pushPanel({ title: 'Boodschap wijzigen', html: buildHtml(), onRender: bind });
   }
 
-  // --- Agenda-item renderers & bindings (C3, D2, D5, D6, E4, E5, B11) ---
-
-  function renderBirthdayAgendaItem(ev) {
-    var h = ev.huisgenoot || {};
-    return (
-      '<div class="agenda-event-item">' +
-        '<span class="agenda-event-bar is-birthday"></span>' +
-        '<div style="flex:1;min-width:0;">' +
-          '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-            '<strong style="font-size:15px;color:var(--text-primary);">' + SD.utils.escapeHtml(h.naam || 'Huisgenoot') + ' is jarig</strong>' +
-            '<span class="tag tag-birthday">Verjaardag</span>' +
-          '</div>' +
-          '<div style="font-size:13px;color:var(--text-secondary);margin-top:2px;">Feliciteer ' + SD.utils.escapeHtml(h.naam || '') + '!</div>' +
-        '</div>' +
-      '</div>'
-    );
-  }
-
-  function renderEetpollAgendaItem(ev, mode) {
-    var poll = ev.raw;
-    if (!poll) return '';
-    var hgMap = buildHgMap();
-    var makerNaam = hgMap[poll.maker_id] ? hgMap[poll.maker_id].naam : 'Huisgenoot';
+  function openBoodschappenPanel() {
     var auth = SD.settings ? SD.settings.getAuthState() : {};
-    var myId = mode === 'mobiel' ? (auth.huisgenootId || (r04State && r04State.mijn_huisgenoot_id) || null) : null;
-    var summary = SD.r04Logica.summarizeEetpoll(poll, getHuisgenoten(), myId);
-    var active = SD.r04Logica.isEetpollActive(poll, getTodayStr());
-    var canManage = SD.r04Logica.canManageEetpoll(poll, auth, mode);
-
-    var voteButtonsHtml = '';
-    if (mode === 'mobiel' && myId && active) {
-      voteButtonsHtml =
-        '<div class="r04-poll-btn-row" style="margin-top:8px;">' +
-          '<button type="button" class="btn btn-sm ' + (summary.myStatus === 'ja' ? 'btn-primary' : '') + '" data-r04-poll-vote="' + SD.utils.escapeHtml(poll.id) + '" data-poll-status="ja">Ja</button>' +
-          '<button type="button" class="btn btn-sm ' + (summary.myStatus === 'misschien' ? 'btn-primary' : '') + '" data-r04-poll-vote="' + SD.utils.escapeHtml(poll.id) + '" data-poll-status="misschien">Misschien</button>' +
-          '<button type="button" class="btn btn-sm ' + (summary.myStatus === 'nee' ? 'btn-primary' : '') + '" data-r04-poll-vote="' + SD.utils.escapeHtml(poll.id) + '" data-poll-status="nee">Nee</button>' +
-        '</div>';
-    }
-
-    var manageHtml = '';
-    if (canManage) {
-      manageHtml =
-        '<div class="r02-act-manage-row">' +
-          '<button type="button" class="btn btn-sm" data-r04-edit-poll="' + SD.utils.escapeHtml(poll.id) + '">Bewerken</button>' +
-          '<button type="button" class="btn btn-sm btn-danger" data-r04-ask-del-poll="' + SD.utils.escapeHtml(poll.id) + '">Verwijderen</button>' +
-        '</div>' +
-        '<div class="r02-inline-confirm hidden" data-r04-del-poll-confirm="' + SD.utils.escapeHtml(poll.id) + '">' +
-          '<span>Eetpoll verwijderen?</span>' +
-          '<div style="display:flex;gap:6px;">' +
-            '<button type="button" class="btn btn-sm btn-danger" data-r04-confirm-del-poll="' + SD.utils.escapeHtml(poll.id) + '">Ja, verwijderen</button>' +
-            '<button type="button" class="btn btn-sm" data-r04-cancel-del-poll="' + SD.utils.escapeHtml(poll.id) + '">Annuleren</button>' +
-          '</div>' +
-        '</div>';
-    }
-
-    var jaNames = summary.ja.map(function (h) { return h.naam; });
-    var misNames = summary.misschien.map(function (h) { return h.naam; });
-    var neeNames = summary.nee.map(function (h) { return h.naam; });
-    var openNames = summary.open.map(function (h) { return h.naam; });
-
-    return (
-      '<div class="agenda-event-item">' +
-        '<span class="agenda-event-bar is-eetpoll"></span>' +
-        '<div style="flex:1;min-width:0;">' +
-          '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-            '<strong style="font-size:15px;color:var(--text-primary);">Samen eten' + (poll.wat ? ': ' + SD.utils.escapeHtml(poll.wat) : '') + '</strong>' +
-            '<span class="tag tag-green tabular">' + summary.eatingCount + ' eten mee</span>' +
-          '</div>' +
-          '<div class="r01-act-meta" style="margin-top:4px;">' +
-            '<span class="r01-act-voor">Poll · Door ' + SD.utils.escapeHtml(makerNaam) + '</span>' +
-            '<div class="r01-act-counts">' +
-              '<span class="r01-pill-ja">Ja (' + jaNames.length + ')</span>' +
-              '<span class="r01-pill-amber">Misschien (' + misNames.length + ')</span>' +
-              '<span class="r01-pill-nee">Nee (' + neeNames.length + ')</span>' +
-              '<span class="r01-pill-open">Nog niet (' + openNames.length + ')</span>' +
-            '</div>' +
-          '</div>' +
-          '<details class="r01-act-who-details">' +
-            '<summary>Wie eet er mee? (' + jaNames.length + ' ja · ' + misNames.length + ' misschien)</summary>' +
-            '<div class="r01-act-who-list">' +
-              '<div><strong>Ja:</strong> ' + SD.utils.escapeHtml(jaNames.length ? jaNames.join(', ') : 'nog niemand') + '</div>' +
-              '<div><strong>Misschien:</strong> ' + SD.utils.escapeHtml(misNames.length ? misNames.join(', ') : 'niemand') + '</div>' +
-              '<div><strong>Nee:</strong> ' + SD.utils.escapeHtml(neeNames.length ? neeNames.join(', ') : 'niemand') + '</div>' +
-              '<div><strong>Nog niets ingevuld:</strong> ' + SD.utils.escapeHtml(openNames.length ? openNames.join(', ') : 'iedereen heeft gereageerd') + '</div>' +
-            '</div>' +
-          '</details>' +
-          voteButtonsHtml +
-          manageHtml +
-        '</div>' +
-      '</div>'
-    );
-  }
-
-  function renderWoonkamerAgendaItem(ev, mode) {
-    var res = ev.raw;
-    if (!res) return '';
     var hgMap = buildHgMap();
-    var makerNaam = hgMap[res.maker_id] ? hgMap[res.maker_id].naam : 'Huisgenoot';
-    var auth = SD.settings ? SD.settings.getAuthState() : {};
-    var canManage = SD.r04Logica.canManageReservering(res, auth, mode);
-    var tijdRange = SD.r04Logica.formatReserveringTimeRange(res);
 
-    var manageHtml = '';
-    if (canManage) {
-      manageHtml =
-        '<div class="r02-act-manage-row">' +
-          '<button type="button" class="btn btn-sm" data-r04-edit-wk="' + SD.utils.escapeHtml(res.id) + '">Bewerken</button>' +
-          '<button type="button" class="btn btn-sm btn-danger" data-r04-ask-del-wk="' + SD.utils.escapeHtml(res.id) + '">Verwijderen</button>' +
-        '</div>' +
-        '<div class="r02-inline-confirm hidden" data-r04-del-wk-confirm="' + SD.utils.escapeHtml(res.id) + '">' +
-          '<span>Reservering verwijderen?</span>' +
-          '<div style="display:flex;gap:6px;">' +
-            '<button type="button" class="btn btn-sm btn-danger" data-r04-confirm-del-wk="' + SD.utils.escapeHtml(res.id) + '">Ja, verwijderen</button>' +
-            '<button type="button" class="btn btn-sm" data-r04-cancel-del-wk="' + SD.utils.escapeHtml(res.id) + '">Annuleren</button>' +
-          '</div>' +
-        '</div>';
-    }
+    function buildHtml() {
+      var list = SD.r04Logica
+        ? SD.r04Logica.getVisibleBoodschappen((r04State && r04State.boodschappen) || [])
+        : ((r04State && r04State.boodschappen) || []);
 
-    return (
-      '<div class="agenda-event-item is-woonkamer-card">' +
-        '<span class="agenda-event-bar is-woonkamer"></span>' +
-        '<div style="flex:1;min-width:0;">' +
-          '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-            '<strong style="font-size:15px;color:var(--text-primary);">Woonkamer: ' + SD.utils.escapeHtml(makerNaam) + '</strong>' +
-            '<span class="tag tag-woonkamer tabular">' + SD.utils.escapeHtml(tijdRange) + '</span>' +
-          '</div>' +
-          '<div style="font-size:13px;color:var(--text-secondary);margin-top:4px;">' + SD.utils.escapeHtml(res.omschrijving) + '</div>' +
-          manageHtml +
-        '</div>' +
-      '</div>'
-    );
-  }
-
-  function bindAgendaR04Events(container, mode, onRefresh) {
-    if (!container) return;
-
-    container.querySelectorAll('[data-r04-poll-vote]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var pollId = btn.getAttribute('data-r04-poll-vote');
-        var status = btn.getAttribute('data-poll-status');
-        if (!SD.app.isOnline()) {
-          SD.utils.showToast('Geen internetverbinding. Probeer het later opnieuw.', 'error');
-          return;
-        }
-        btn.disabled = true;
-        SD.api
-          .respondEetpoll(pollId, status)
-          .then(function () {
-            SD.utils.showToast('Antwoord opgeslagen: ' + status + '.', 'success');
-            return loadState(true);
-          })
-          .then(function () {
-            if (typeof onRefresh === 'function') onRefresh();
-          })
-          .catch(function (err) {
-            btn.disabled = false;
-            SD.utils.showToast(err.message || 'Antwoord opslaan mislukt.', 'error');
-          });
-      });
-    });
-
-    container.querySelectorAll('[data-r04-edit-poll]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-r04-edit-poll');
-        var polls = (r04State && r04State.eetpolls) || [];
-        var poll = polls.find(function (p) { return p.id === id; });
-        if (poll) openEetpollFormFlow(mode, poll, poll.datum, onRefresh);
-      });
-    });
-
-    container.querySelectorAll('[data-r04-ask-del-poll]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-r04-ask-del-poll');
-        var box = container.querySelector('[data-r04-del-poll-confirm="' + id + '"]');
-        if (box) box.classList.remove('hidden');
-      });
-    });
-    container.querySelectorAll('[data-r04-cancel-del-poll]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-r04-cancel-del-poll');
-        var box = container.querySelector('[data-r04-del-poll-confirm="' + id + '"]');
-        if (box) box.classList.add('hidden');
-      });
-    });
-    container.querySelectorAll('[data-r04-confirm-del-poll]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-r04-confirm-del-poll');
-        if (!SD.app.isOnline()) {
-          SD.utils.showToast('Geen internetverbinding.', 'error');
-          return;
-        }
-        btn.disabled = true;
-        SD.api
-          .deleteEetpoll(id)
-          .then(function () {
-            SD.utils.showToast('Eetpoll verwijderd.', 'info');
-            return loadState(true);
-          })
-          .then(function () {
-            if (typeof onRefresh === 'function') onRefresh();
-          })
-          .catch(function (err) {
-            btn.disabled = false;
-            SD.utils.showToast(err.message || 'Verwijderen mislukt.', 'error');
-          });
-      });
-    });
-
-    container.querySelectorAll('[data-r04-edit-wk]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-r04-edit-wk');
-        var list = (r04State && r04State.woonkamer_reserveringen) || [];
-        var res = list.find(function (w) { return w.id === id; });
-        if (res) openWoonkamerFormFlow(mode, res, res.datum, onRefresh);
-      });
-    });
-
-    container.querySelectorAll('[data-r04-ask-del-wk]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-r04-ask-del-wk');
-        var box = container.querySelector('[data-r04-del-wk-confirm="' + id + '"]');
-        if (box) box.classList.remove('hidden');
-      });
-    });
-    container.querySelectorAll('[data-r04-cancel-del-wk]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-r04-cancel-del-wk');
-        var box = container.querySelector('[data-r04-del-wk-confirm="' + id + '"]');
-        if (box) box.classList.add('hidden');
-      });
-    });
-    container.querySelectorAll('[data-r04-confirm-del-wk]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-r04-confirm-del-wk');
-        if (!SD.app.isOnline()) {
-          SD.utils.showToast('Geen internetverbinding.', 'error');
-          return;
-        }
-        btn.disabled = true;
-        SD.api
-          .deleteWoonkamerReservering(id)
-          .then(function () {
-            SD.utils.showToast('Reservering verwijderd.', 'info');
-            return loadState(true);
-          })
-          .then(function () {
-            if (typeof onRefresh === 'function') onRefresh();
-          })
-          .catch(function (err) {
-            btn.disabled = false;
-            SD.utils.showToast(err.message || 'Verwijderen mislukt.', 'error');
-          });
-      });
-    });
-  }
-
-  // --- F1–F4, B7: Boodschappenlijst (Mobiel subscherm) ---
-
-  function renderMobileBoodschappenView(container, onBack) {
-    if (!container) return;
-    phoneBoodschappenContext = { container: container, onBack: onBack };
-
-    if (!r04State) {
-      container.innerHTML = '<div class="loading-box">Boodschappenlijst ophalen…</div>';
-      loadState(false);
-      return;
-    }
-
-    var hgMap = buildHgMap();
-    var auth = SD.settings ? SD.settings.getAuthState() : {};
-    var items = SD.r04Logica.getVisibleBoodschappen(r04State.boodschappen || [], new Date());
-    var openItems = items.filter(function (it) { return !it.gekocht_op; });
-    var boughtItems = items.filter(function (it) { return !!it.gekocht_op; });
-
-    var openHtml = openItems.length
-      ? openItems.map(function (it) {
-          var maker = hgMap[it.toegevoegd_door_id] ? hgMap[it.toegevoegd_door_id].naam : 'Huisgenoot';
-          var canEdit = SD.r04Logica.canEditBoodschap(it, auth, 'mobiel');
-          var isEditing = editingBoodschapId === it.id;
-
-          if (isEditing) {
+      var rows = list.length
+        ? list.map(function (b) {
+            var bought = !!b.gekocht_op;
+            var owner = hgMap[b.toegevoegd_door_id];
+            var whoLabel = bought ? 'Gekocht' : (owner ? (owner.id === auth.huisgenootId ? 'Jij' : owner.naam) : '');
+            var canEdit = !bought && (auth.isAdmin || b.toegevoegd_door_id === auth.huisgenootId);
             return (
-              '<div class="r04-shop-row is-editing">' +
-                '<form class="r04-shop-edit-form" data-shop-edit-form="' + SD.utils.escapeHtml(it.id) + '">' +
-                  '<input type="text" class="form-input" data-shop-edit-name value="' + SD.utils.escapeHtml(it.product) + '" maxlength="60" required>' +
-                  '<input type="number" class="form-input tabular" data-shop-edit-qty min="1" max="99" placeholder="Aantal" value="' + (it.aantal != null ? it.aantal : '') + '">' +
-                  '<div style="display:flex;gap:6px;">' +
-                    '<button type="submit" class="btn btn-sm btn-primary">Opslaan</button>' +
-                    '<button type="button" class="btn btn-sm" data-shop-edit-cancel="1">Annuleren</button>' +
-                  '</div>' +
-                '</form>' +
+              '<div class="ds-row">' +
+                '<button type="button" class="vk" role="checkbox" aria-checked="' + (bought ? 'true' : 'false') + '" data-shop-tog="' + esc(b.id) + '">' +
+                  '<span class="vink">' + ic('check') + '</span>' +
+                  '<span class="ds-item lijn">' + esc(b.product) + '</span>' +
+                  (b.aantal > 1 ? '<span class="ds-count num" style="margin:0">' + b.aantal + '</span>' : '') +
+                '</button>' +
+                '<span class="ds-sub">' + esc(whoLabel) + '</span>' +
+                (canEdit ? '<button type="button" class="ds-icon-btn" style="margin-right:-10px" data-shop-edit="' + esc(b.id) + '" aria-label="' + esc(b.product) + ' wijzigen">' + ic('dots') + '</button>' : '') +
               '</div>'
             );
-          }
+          }).join('')
+        : '<p class="ds-sub" style="padding:18px 0">Alles in huis.</p>';
 
-          return (
-            '<div class="r04-shop-row">' +
-              '<button type="button" class="btn btn-sm r04-shop-check-btn" data-shop-buy="' + SD.utils.escapeHtml(it.id) + '" aria-label="Afvinken als gekocht">Gekocht</button>' +
-              '<div class="r04-shop-main">' +
-                '<div class="r04-shop-title">' +
-                  (it.aantal != null ? '<span class="r04-shop-qty tabular">' + it.aantal + '×</span> ' : '') +
-                  SD.utils.escapeHtml(it.product) +
-                '</div>' +
-                '<div class="r04-shop-meta">Door ' + SD.utils.escapeHtml(maker) + '</div>' +
-              '</div>' +
-              (canEdit
-                ? '<div class="r04-shop-actions">' +
-                    '<button type="button" class="btn btn-sm" data-shop-edit="' + SD.utils.escapeHtml(it.id) + '">Wijzig</button>' +
-                    '<button type="button" class="btn btn-sm btn-danger" data-shop-ask-del="' + SD.utils.escapeHtml(it.id) + '">Wis</button>' +
-                  '</div>'
-                : '') +
-            '</div>' +
-            (canEdit
-              ? '<div class="r02-inline-confirm hidden" data-shop-del-confirm="' + SD.utils.escapeHtml(it.id) + '">' +
-                  '<span>Product verwijderen?</span>' +
-                  '<div style="display:flex;gap:6px;">' +
-                    '<button type="button" class="btn btn-sm btn-danger" data-shop-confirm-del="' + SD.utils.escapeHtml(it.id) + '">Ja</button>' +
-                    '<button type="button" class="btn btn-sm" data-shop-cancel-del="' + SD.utils.escapeHtml(it.id) + '">Nee</button>' +
-                  '</div>' +
-                '</div>'
-              : '')
-          );
-        }).join('')
-      : '<div style="color:var(--text-secondary);font-size:14px;">Nog niets op de boodschappenlijst.</div>';
-
-    var boughtHtml = '';
-    if (boughtItems.length > 0) {
-      boughtHtml =
-        '<section class="section-card">' +
-          '<h2 class="section-card-title" style="margin-bottom:8px;">Afgevinkt (laatste 24 uur)</h2>' +
-          '<div class="r04-shop-list">' +
-            boughtItems.map(function (it) {
-              var maker = hgMap[it.toegevoegd_door_id] ? hgMap[it.toegevoegd_door_id].naam : 'Huisgenoot';
-              var buyer = it.gekocht_door_id && hgMap[it.gekocht_door_id] ? hgMap[it.gekocht_door_id].naam : 'huisgenoot';
-              return (
-                '<div class="r04-shop-row is-bought">' +
-                  '<div class="r04-shop-main">' +
-                    '<div class="r04-shop-title is-strikethrough">' +
-                      (it.aantal != null ? '<span class="tabular">' + it.aantal + '×</span> ' : '') +
-                      SD.utils.escapeHtml(it.product) +
-                    '</div>' +
-                    '<div class="r04-shop-meta">Door ' + SD.utils.escapeHtml(maker) + ' · Gekocht door ' + SD.utils.escapeHtml(buyer) + '</div>' +
-                  '</div>' +
-                  '<button type="button" class="btn btn-sm" data-shop-unbuy="' + SD.utils.escapeHtml(it.id) + '">Ongedaan</button>' +
-                '</div>'
-              );
-            }).join('') +
-          '</div>' +
-        '</section>';
+      return (
+        '<form class="shop" id="r04-shop-form" style="padding:8px 0 4px">' +
+          '<input id="r04-shop-inp" maxlength="60" placeholder="Wat is er op?" aria-label="Boodschap toevoegen" autocomplete="off" enterkeyhint="done">' +
+          '<button type="submit" aria-label="Zet op de lijst">' + ic('plus') + '</button>' +
+        '</form>' +
+        '<div>' + rows + '</div>'
+      );
     }
 
-    container.innerHTML =
-      '<div class="r04-shop-shell">' +
-        '<div class="r04-subview-header">' +
-          '<button type="button" class="btn btn-sm" id="r04-shop-back">&larr; Terug</button>' +
-          '<h1 class="r04-subview-title">Boodschappen</h1>' +
-          '<span class="tag ' + (openItems.length > 0 ? 'tag-orange' : 'tag-green') + ' tabular">' + openItems.length + ' open</span>' +
-        '</div>' +
-        '<section class="section-card">' +
-          '<form id="r04-shop-add-form" class="r04-shop-add-form">' +
-            '<div class="r04-shop-add-fields">' +
-              '<input type="text" class="form-input" id="r04-shop-product" maxlength="60" placeholder="Product (bijv. Afwasmiddel)" aria-label="Product">' +
-              '<input type="number" class="form-input tabular r04-shop-qty-input" id="r04-shop-aantal" min="1" max="99" placeholder="Aantal" aria-label="Aantal stuks">' +
-            '</div>' +
-            '<div id="r04-shop-add-err"></div>' +
-            '<button type="submit" class="btn btn-primary btn-full" id="r04-shop-add-btn">Toevoegen</button>' +
-          '</form>' +
-        '</section>' +
-        '<section class="section-card">' +
-          '<h2 class="section-card-title" style="margin-bottom:8px;">Nog nodig (' + openItems.length + ')</h2>' +
-          '<div class="r04-shop-list">' + openHtml + '</div>' +
-        '</section>' +
-        boughtHtml +
-      '</div>';
-
-    var backBtn = container.querySelector('#r04-shop-back');
-    if (backBtn) {
-      backBtn.addEventListener('click', function () {
-        editingBoodschapId = null;
-        if (typeof onBack === 'function') onBack();
-      });
-    }
-
-    var addForm = container.querySelector('#r04-shop-add-form');
-    if (addForm) {
-      addForm.addEventListener('submit', function (e) {
-        e.preventDefault();
-        var errBox = container.querySelector('#r04-shop-add-err');
-        errBox.innerHTML = '';
-
-        if (!SD.app.isOnline()) {
-          errBox.innerHTML = '<div class="form-error">Geen internetverbinding. Boodschap niet opgeslagen.</div>';
-          return;
-        }
-        var prodEl = container.querySelector('#r04-shop-product');
-        var qtyEl = container.querySelector('#r04-shop-aantal');
-        var check = SD.r04Logica.validateBoodschap(prodEl.value, qtyEl.value);
-        if (!check.ok) {
-          errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(check.error) + '</div>';
-          return;
-        }
-
-        var btn = container.querySelector('#r04-shop-add-btn');
-        btn.disabled = true;
-        SD.api
-          .addBoodschap(check.product, check.aantal)
-          .then(function () {
-            SD.utils.showToast(check.product + ' toegevoegd!', 'success');
-            return loadState(true);
-          })
-          .catch(function (err) {
-            btn.disabled = false;
-            errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Toevoegen mislukt.') + '</div>';
-          });
-      });
-    }
-
-    container.querySelectorAll('[data-shop-buy]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        if (!SD.app.isOnline()) {
-          SD.utils.showToast('Geen internetverbinding.', 'error');
-          return;
-        }
-        btn.disabled = true;
-        SD.api
-          .toggleBoodschapGekocht(btn.getAttribute('data-shop-buy'), true)
-          .then(function () {
-            SD.utils.showToast('Afgevinkt als gekocht.', 'success');
-            return loadState(true);
-          })
-          .catch(function (err) {
-            btn.disabled = false;
-            SD.utils.showToast(err.message || 'Afvinken mislukt.', 'error');
-          });
-      });
-    });
-
-    container.querySelectorAll('[data-shop-unbuy]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        if (!SD.app.isOnline()) {
-          SD.utils.showToast('Geen internetverbinding.', 'error');
-          return;
-        }
-        btn.disabled = true;
-        SD.api
-          .toggleBoodschapGekocht(btn.getAttribute('data-shop-unbuy'), false)
-          .then(function () {
-            SD.utils.showToast('Teruggezet op de boodschappenlijst.', 'info');
-            return loadState(true);
-          })
-          .catch(function (err) {
-            btn.disabled = false;
-            SD.utils.showToast(err.message || 'Ongedaan maken mislukt.', 'error');
-          });
-      });
-    });
-
-    container.querySelectorAll('[data-shop-edit]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        editingBoodschapId = btn.getAttribute('data-shop-edit');
-        renderMobileBoodschappenView(container, onBack);
-      });
-    });
-    container.querySelectorAll('[data-shop-edit-cancel]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        editingBoodschapId = null;
-        renderMobileBoodschappenView(container, onBack);
-      });
-    });
-    container.querySelectorAll('[data-shop-edit-form]').forEach(function (form) {
-      form.addEventListener('submit', function (e) {
-        e.preventDefault();
-        if (!SD.app.isOnline()) {
-          SD.utils.showToast('Geen internetverbinding.', 'error');
-          return;
-        }
-        var id = form.getAttribute('data-shop-edit-form');
-        var nameVal = form.querySelector('[data-shop-edit-name]').value;
-        var qtyVal = form.querySelector('[data-shop-edit-qty]').value;
-        var check = SD.r04Logica.validateBoodschap(nameVal, qtyVal);
-        if (!check.ok) {
-          SD.utils.showToast(check.error, 'error');
-          return;
-        }
-        SD.api
-          .updateBoodschap(id, check.product, check.aantal)
-          .then(function () {
-            editingBoodschapId = null;
-            SD.utils.showToast('Product bijgewerkt.', 'success');
-            return loadState(true);
-          })
-          .catch(function (err) {
-            SD.utils.showToast(err.message || 'Bijwerken mislukt.', 'error');
-          });
-      });
-    });
-
-    container.querySelectorAll('[data-shop-ask-del]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-shop-ask-del');
-        var box = container.querySelector('[data-shop-del-confirm="' + id + '"]');
-        if (box) box.classList.remove('hidden');
-      });
-    });
-    container.querySelectorAll('[data-shop-cancel-del]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-shop-cancel-del');
-        var box = container.querySelector('[data-shop-del-confirm="' + id + '"]');
-        if (box) box.classList.add('hidden');
-      });
-    });
-    container.querySelectorAll('[data-shop-confirm-del]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        if (!SD.app.isOnline()) {
-          SD.utils.showToast('Geen internetverbinding.', 'error');
-          return;
-        }
-        btn.disabled = true;
-        SD.api
-          .deleteBoodschap(btn.getAttribute('data-shop-confirm-del'))
-          .then(function () {
-            SD.utils.showToast('Product verwijderd.', 'info');
-            return loadState(true);
-          })
-          .catch(function (err) {
-            btn.disabled = false;
-            SD.utils.showToast(err.message || 'Verwijderen mislukt.', 'error');
-          });
-      });
-    });
-  }
-
-  // --- B15: iPad Boodschappen modal (alleen lezen + toevoegen via "Wie ben je?") ---
-
-  function openIpadBoodschappenModal() {
-    ipadBoodschappenOpen = true;
-    renderIpadBoodschappenModalBody();
-    if (!r04State) {
-      loadState(false);
-    }
-  }
-
-  function renderIpadBoodschappenModalBody() {
-    var hgMap = buildHgMap();
-    var hgs = getHuisgenoten().filter(function (h) { return h && h.actief !== false; });
-    var items = r04State ? SD.r04Logica.getVisibleBoodschappen(r04State.boodschappen || [], new Date()) : [];
-    var openItems = items.filter(function (it) { return !it.gekocht_op; });
-    var boughtItems = items.filter(function (it) { return !!it.gekocht_op; });
-
-    var addSectionHtml = '';
-    if (!ipadPickedPerson) {
-      addSectionHtml =
-        '<div class="admin-card" style="margin-bottom:14px;">' +
-          '<h3 class="admin-section-title" style="margin-bottom:6px;">Wie ben je?</h3>' +
-          '<p class="form-help" style="margin:0 0 10px 0;">Tik op je naam om een boodschap toe te voegen. Afvinken kan op je telefoon.</p>' +
-          '<div class="r02-who-grid">' + renderIpadWhoTilesHtml(hgs) + '</div>' +
-        '</div>';
-    } else {
-      addSectionHtml =
-        '<div class="admin-card" style="margin-bottom:14px;">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
-            '<div><strong>Toevoegen als ' + SD.utils.escapeHtml(ipadPickedPerson.naam) + '</strong></div>' +
-            '<button type="button" class="btn btn-sm" id="r04-ipad-shop-switch">Ander kiezen</button>' +
-          '</div>' +
-          '<div id="r04-ipad-shop-err"></div>' +
-          '<form id="r04-ipad-shop-form" class="r04-shop-add-form">' +
-            '<div class="r04-shop-add-fields">' +
-              '<input type="text" class="form-input" id="r04-ipad-shop-product" maxlength="60" placeholder="Product (bijv. Vuilniszakken)" aria-label="Product">' +
-              '<input type="number" class="form-input tabular r04-shop-qty-input" id="r04-ipad-shop-aantal" min="1" max="99" placeholder="Aantal" aria-label="Aantal stuks">' +
-            '</div>' +
-            '<button type="submit" class="btn btn-primary btn-lg btn-full" id="r04-ipad-shop-submit">Boodschap toevoegen</button>' +
-          '</form>' +
-        '</div>';
-    }
-
-    var listHtml = !r04State
-      ? '<div class="loading-box">Boodschappenlijst ophalen…</div>'
-      : (!items.length
-          ? '<p style="color:var(--text-secondary);margin:0;">De boodschappenlijst is leeg.</p>'
-          : '<div class="r04-shop-list">' +
-              openItems.map(function (it) {
-                var maker = hgMap[it.toegevoegd_door_id] ? hgMap[it.toegevoegd_door_id].naam : 'Huisgenoot';
-                return (
-                  '<div class="r04-shop-row">' +
-                    '<div class="r04-shop-main">' +
-                      '<div class="r04-shop-title">' +
-                        (it.aantal != null ? '<span class="r04-shop-qty tabular">' + it.aantal + '×</span> ' : '') +
-                        SD.utils.escapeHtml(it.product) +
-                      '</div>' +
-                      '<div class="r04-shop-meta">Door ' + SD.utils.escapeHtml(maker) + '</div>' +
-                    '</div>' +
-                  '</div>'
-                );
-              }).join('') +
-              boughtItems.map(function (it) {
-                var maker = hgMap[it.toegevoegd_door_id] ? hgMap[it.toegevoegd_door_id].naam : 'Huisgenoot';
-                var buyer = it.gekocht_door_id && hgMap[it.gekocht_door_id] ? hgMap[it.gekocht_door_id].naam : 'huisgenoot';
-                return (
-                  '<div class="r04-shop-row is-bought">' +
-                    '<div class="r04-shop-main">' +
-                      '<div class="r04-shop-title is-strikethrough">' +
-                        (it.aantal != null ? '<span class="tabular">' + it.aantal + '×</span> ' : '') +
-                        SD.utils.escapeHtml(it.product) +
-                      '</div>' +
-                      '<div class="r04-shop-meta">Door ' + SD.utils.escapeHtml(maker) + ' · Gekocht door ' + SD.utils.escapeHtml(buyer) + '</div>' +
-                    '</div>' +
-                  '</div>'
-                );
-              }).join('') +
-            '</div>');
-
-    var html =
-      '<div class="modal-header">' +
-        '<h2 class="modal-title">Boodschappen (' + openItems.length + ' open)</h2>' +
-        '<button type="button" class="modal-close" id="r04-ipad-shop-close">Sluiten</button>' +
-      '</div>' +
-      '<div class="modal-body">' +
-        addSectionHtml +
-        '<h3 class="admin-section-title">Huidige lijst</h3>' +
-        listHtml +
-      '</div>';
-
-    SD.app.openModal(html, '');
-    document.getElementById('r04-ipad-shop-close').addEventListener('click', function () {
-      ipadBoodschappenOpen = false;
-      clearIpadIdleTimer();
-      ipadPickedPerson = null;
-      SD.app.closeModal();
-    });
-
-    document.querySelectorAll('[data-r04-who]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-r04-who');
-        var found = hgs.find(function (h) { return h.id === id; });
-        if (!found) return;
-        ipadPickedPerson = found;
-        touchIpadIdleTimer(function () {
-          if (ipadBoodschappenOpen) renderIpadBoodschappenModalBody();
+    function bind(body) {
+      var form = body.querySelector('#r04-shop-form');
+      if (form) {
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var inp = body.querySelector('#r04-shop-inp');
+          var check = SD.r04Logica.validateBoodschap(inp.value, null);
+          if (!check.ok) { inp.focus({ preventScroll: true }); return; }
+          inp.value = '';
+          SD.api.addBoodschap(check.product, null)
+            .then(function () { return loadState(true); })
+            .then(function () {
+              SD.dsUi.updatePanelContent(buildHtml(), bind);
+              if (SD.app && SD.app.renderAll) SD.app.renderAll();
+            })
+            .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Toevoegen mislukt.', { isError: true }); });
         });
-        renderIpadBoodschappenModalBody();
-      });
-    });
-
-    var switchBtn = document.getElementById('r04-ipad-shop-switch');
-    if (switchBtn) {
-      switchBtn.addEventListener('click', function () {
-        clearIpadIdleTimer();
-        ipadPickedPerson = null;
-        renderIpadBoodschappenModalBody();
-      });
-    }
-
-    var form = document.getElementById('r04-ipad-shop-form');
-    if (form) {
-      form.addEventListener('input', function () {
-        touchIpadIdleTimer(function () {
-          if (ipadBoodschappenOpen) renderIpadBoodschappenModalBody();
-        });
-      });
-      form.addEventListener('submit', function (e) {
-        e.preventDefault();
-        var errBox = document.getElementById('r04-ipad-shop-err');
-        errBox.innerHTML = '';
-
-        if (!ipadPickedPerson) {
-          renderIpadBoodschappenModalBody();
-          return;
-        }
-        if (!SD.app.isOnline()) {
-          errBox.innerHTML = '<div class="form-error">Geen internetverbinding. Boodschap niet opgeslagen.</div>';
-          return;
-        }
-
-        var prodVal = document.getElementById('r04-ipad-shop-product').value;
-        var qtyVal = document.getElementById('r04-ipad-shop-aantal').value;
-        var check = SD.r04Logica.validateBoodschap(prodVal, qtyVal);
-        if (!check.ok) {
-          errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(check.error) + '</div>';
-          return;
-        }
-
-        var submitBtn = document.getElementById('r04-ipad-shop-submit');
-        submitBtn.disabled = true;
-        SD.api
-          .ipadAddBoodschap(ipadPickedPerson.id, check.product, check.aantal)
-          .then(function () {
-            SD.utils.showToast(check.product + ' toegevoegd namens ' + ipadPickedPerson.naam + '!', 'success');
-            touchIpadIdleTimer(function () {
-              if (ipadBoodschappenOpen) renderIpadBoodschappenModalBody();
+      }
+      body.querySelectorAll('[data-shop-tog]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var id = btn.getAttribute('data-shop-tog');
+          var item = (r04State.boodschappen || []).find(function (b) { return b.id === id; });
+          if (!item) return;
+          var nextBought = !item.gekocht_op;
+          item.gekocht_op = nextBought ? new Date().toISOString() : null;
+          SD.dsUi.updatePanelContent(buildHtml(), bind);
+          SD.api.toggleBoodschapGekocht(id, nextBought)
+            .then(function () { return loadState(true); })
+            .then(function () {
+              if (SD.app && SD.app.renderAll) SD.app.renderAll();
+            })
+            .catch(function (err) {
+              item.gekocht_op = nextBought ? null : new Date().toISOString();
+              SD.dsUi.updatePanelContent(buildHtml(), bind);
+              SD.dsUi.showToast((err && err.message) || 'Bijwerken mislukt.', { isError: true });
             });
-            return loadState(true);
+        });
+      });
+      body.querySelectorAll('[data-shop-edit]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var id = btn.getAttribute('data-shop-edit');
+          var item = (r04State.boodschappen || []).find(function (b) { return b.id === id; });
+          if (item) {
+            openBoodschapEditPanel(item, function () {
+              SD.dsUi.updatePanelContent(buildHtml(), bind);
+              if (SD.app && SD.app.renderAll) SD.app.renderAll();
+            });
+          }
+        });
+      });
+    }
+
+    SD.dsUi.openPanel({ title: 'Boodschappen', html: buildHtml(), onRender: bind });
+    if (!r04State) {
+      loadState(true).then(function () {
+        if (SD.dsUi.isPanelOpen()) SD.dsUi.updatePanelContent(buildHtml(), bind);
+      });
+    }
+  }
+
+  function openIpadBoodschappenModal(pickedInitial) {
+    var picked = pickedInitial || null;
+    if (picked && ipadIdentity) ipadIdentity.select(picked);
+    var hgMap = buildHgMap();
+
+    function buildHtml() {
+      var list = ((r04State && r04State.boodschappen) || []).filter(function (b) { return b && !b.gekocht_op; });
+      var rows = list.length
+        ? list.map(function (b) {
+            var owner = hgMap[b.toegevoegd_door_id];
+            return '<div class="ds-row">' +
+              '<span class="grow ds-item lijn">' + esc(b.product) + (b.aantal > 1 ? '<span class="ds-count num">' + b.aantal + '</span>' : '') + '</span>' +
+              '<span class="ds-sub">' + esc(owner ? owner.naam : '') + '</span>' +
+            '</div>';
+          }).join('')
+        : '<p class="ds-sub" style="padding:18px 0">Alles in huis.</p>';
+
+      return (
+        (picked
+          ? '<form class="shop" id="ipad-shop-form" style="padding:10px 0 4px">' +
+              '<input id="ipad-shop-inp" maxlength="60" placeholder="Wat is er op, ' + esc(picked.naam) + '?" aria-label="Boodschap toevoegen" autocomplete="off" enterkeyhint="done">' +
+              '<button type="submit" aria-label="Zet op de lijst">' + ic('plus') + '</button>' +
+            '</form>'
+          : '') +
+        '<div>' + rows + '</div>' +
+        (!picked ? '<button type="button" class="ds-btn main wide knop" id="ipad-shop-add">Iets toevoegen</button>' : '')
+      );
+    }
+
+    function bind(body) {
+      var addBtn = body.querySelector('#ipad-shop-add');
+      if (addBtn) {
+        addBtn.addEventListener('click', function () {
+          openWieBenJeModal(function (personObj) {
+            openIpadBoodschappenModal(personObj);
+          });
+        });
+      }
+      var form = body.querySelector('#ipad-shop-form');
+      if (form && picked) {
+        body.addEventListener('pointerdown', touchIpadIdentity, { passive: true });
+        var shopInp = body.querySelector('#ipad-shop-inp');
+        if (shopInp) shopInp.addEventListener('input', touchIpadIdentity);
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var curActor = getIpadPickedPerson();
+          if (!curActor) {
+            SD.dsUi.closePanel();
+            SD.dsUi.showToast('Kies opnieuw wie je bent');
+            return;
+          }
+          var inp = body.querySelector('#ipad-shop-inp');
+          var check = SD.r04Logica.validateBoodschap(inp.value, null);
+          if (!check.ok) return;
+          inp.value = '';
+          SD.api.ipadAddBoodschap(curActor.id, check.product, null)
+            .then(function () { return loadState(true); })
+            .then(function () {
+              SD.dsUi.updatePanelContent(buildHtml(), bind);
+              if (SD.app && SD.app.renderAll) SD.app.renderAll();
+              SD.dsUi.showToast(check.product + ' staat op de lijst');
+            })
+            .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Toevoegen mislukt.', { isError: true }); });
+        });
+      }
+    }
+
+    SD.dsUi.openPanel({
+      title: 'Boodschappen',
+      html: buildHtml(),
+      onRender: bind,
+      onClose: function () { if (ipadIdentity) ipadIdentity.onWindowClose(); }
+    });
+  }
+
+  // --- Verjaardag wiel (geen grap! B5) ---
+
+  function openMijnVerjaardagModal(onSaved) {
+    var existing = getMyBirthday() || { dag: 14, maand: 5 };
+    var sel = { dag: existing.dag, maand: existing.maand };
+    var errText = '';
+
+    function buildHtml() {
+      return '<div id="mv-wheel"></div>' +
+        (errText ? '<p class="ds-error" role="alert">' + esc(errText) + '</p>' : '') +
+        '<button type="button" class="ds-btn main wide knop" id="mv-save">Opslaan</button>';
+    }
+
+    function bind(body) {
+      var wheel = SD.dsUi.mountBirthdayWheel(body.querySelector('#mv-wheel'), sel.dag, sel.maand, function (d, m) {
+        sel = { dag: d, maand: m };
+      });
+      body.querySelector('#mv-save').addEventListener('click', function () {
+        var val = wheel ? wheel.getValue() : sel;
+        var check = SD.r04Logica.isValidBirthday(val.dag, val.maand);
+        if (!check.ok) {
+          errText = 'Die dag bestaat niet';
+          SD.dsUi.updatePanelContent(buildHtml(), bind);
+          return;
+        }
+        SD.api.setMijnVerjaardag(val.dag, val.maand)
+          .then(function () { return loadState(true); })
+          .then(function () {
+            SD.dsUi.closePanel();
+            SD.dsUi.showToast('Verjaardag opgeslagen');
+            if (typeof onSaved === 'function') onSaved();
           })
           .catch(function (err) {
-            submitBtn.disabled = false;
-            errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Toevoegen mislukt.') + '</div>';
+            errText = (err && err.message) || 'Opslaan mislukt.';
+            SD.dsUi.updatePanelContent(buildHtml(), bind);
           });
       });
     }
+
+    SD.dsUi.openPanel({ title: 'Jouw verjaardag', html: buildHtml(), onRender: bind });
+  }
+
+  // --- Samen eten formulier (A3 eigen kalender) ---
+
+  function openEetpollFormFlow(opts) {
+    var o = opts || {};
+    var isIpad = o.mode === 'ipad';
+    var existing = o.existing || null;
+    var actor = o.actor || null;
+    var auth = SD.settings ? SD.settings.getAuthState() : {};
+    var needsActor = !existing && (isIpad || (o.mode === 'macbook' && !auth.huisgenootId));
+    if (needsActor && !actor) {
+      openWieBenJeModal(function (p) {
+        openEetpollFormFlow(Object.assign({}, o, { actor: p }));
+      });
+      return;
+    }
+
+    var state = {
+      datum: existing ? existing.datum : (o.initialDate || todayIso()),
+      wat: existing ? (existing.wat || '') : '',
+      openCal: false,
+      err: ''
+    };
+
+    function buildHtml() {
+      return (
+        (isIpad && actor ? '<p class="ds-sub">Als ' + esc(actor.naam) + '</p>' : '') +
+        '<div class="ds-field"><label>Datum</label>' +
+          '<button type="button" class="ds-pick" id="ep-pick-d" aria-expanded="' + (state.openCal ? 'true' : 'false') + '">' +
+            ic('calendar-r') + '<span>' + (state.datum ? esc(shortDate(state.datum)) : 'Kies een dag') + '</span>' +
+          '</button>' +
+          (state.openCal ? '<div class="ds-drop" id="ep-cal-drop"></div>' : '') +
+        '</div>' +
+        '<div class="ds-field"><label for="ep-wat">Wat eten we <span>hoeft niet</span></label>' +
+          '<input id="ep-wat" maxlength="80" value="' + esc(state.wat) + '" placeholder="Pasta pesto" autocomplete="off">' +
+        '</div>' +
+        (state.err ? '<p class="ds-error" role="alert">' + esc(state.err) + '</p>' : '') +
+        '<button type="button" class="ds-btn main wide knop" id="ep-save">' + (existing ? 'Opslaan' : 'Vraag het huis') + '</button>'
+      );
+    }
+
+    function bind(body) {
+      var watEl = body.querySelector('#ep-wat');
+      if (isIpad) {
+        body.addEventListener('pointerdown', touchIpadIdentity, { passive: true });
+        if (watEl) watEl.addEventListener('input', touchIpadIdentity);
+      }
+      body.querySelector('#ep-pick-d').addEventListener('click', function () {
+        if (watEl) state.wat = watEl.value;
+        state.openCal = !state.openCal;
+        SD.dsUi.updatePanelContent(buildHtml(), bind);
+      });
+      if (state.openCal) {
+        SD.dsUi.mountCalendar(body.querySelector('#ep-cal-drop'), {
+          selected: state.datum,
+          minIso: todayIso(),
+          todayIso: todayIso(),
+          onChange: function (iso) {
+            state.datum = iso;
+            state.openCal = false;
+            state.err = '';
+            SD.dsUi.updatePanelContent(buildHtml(), bind);
+          }
+        });
+      }
+      body.querySelector('#ep-save').addEventListener('click', function () {
+        var curActor = isIpad ? getIpadPickedPerson() : null;
+        if (isIpad && !curActor) {
+          SD.dsUi.closePanel();
+          SD.dsUi.showToast('Kies opnieuw wie je bent');
+          return;
+        }
+        state.wat = watEl ? watEl.value.trim() : '';
+        var check = SD.r04Logica.validateEetpoll(state.datum, state.wat, todayIso());
+        if (!check.ok) {
+          state.err = check.error;
+          SD.dsUi.updatePanelContent(buildHtml(), bind);
+          return;
+        }
+        var btn = body.querySelector('#ep-save');
+        btn.disabled = true;
+        var req;
+        try {
+          req = (isIpad || (needsActor && actor))
+            ? SD.api.ipadCreateEetpoll((isIpad ? curActor : actor).id, check.datum, check.wat)
+            : SD.api.saveEetpoll({ id: existing ? existing.id : null, datum: check.datum, wat: check.wat });
+        } catch (syncErr) {
+          req = Promise.reject(syncErr);
+        }
+        Promise.resolve(req).then(function (row) {
+          var rowId = (row && row.poll && row.poll.id) || (row && row.id);
+          if (!existing && rowId && SD.api.triggerNotificationEvent) {
+            SD.api.triggerNotificationEvent({ event: 'eetpoll_nieuw', eetpoll_id: rowId }).catch(function () {});
+          }
+          return loadState(true);
+        }).then(function () {
+          SD.dsUi.closePanel();
+          if (typeof o.onSaved === 'function') o.onSaved();
+          SD.dsUi.showToast(existing ? 'Opgeslagen' : ('Samen eten staat op ' + shortDate(check.datum)));
+        }).catch(function (err) {
+          btn.disabled = false;
+          state.err = (err && err.message) || 'Opslaan mislukt.';
+          SD.dsUi.updatePanelContent(buildHtml(), bind);
+        });
+      });
+    }
+
+    var optsPanel = {
+      title: existing ? 'Samen eten wijzigen' : 'Samen eten',
+      html: buildHtml(),
+      onRender: bind,
+      onClose: function () { if (isIpad && ipadIdentity) ipadIdentity.onWindowClose(); }
+    };
+    if (existing) SD.dsUi.pushPanel(optsPanel);
+    else SD.dsUi.openPanel(optsPanel);
+  }
+
+  // --- Woonkamer reserveren (A3 eigen kalender & tijdwiel, E2 overlapwaarschuwing) ---
+
+  function openWoonkamerFormFlow(opts) {
+    var o = opts || {};
+    var isIpad = o.mode === 'ipad';
+    var existing = o.existing || null;
+    var actor = o.actor || null;
+    var auth = SD.settings ? SD.settings.getAuthState() : {};
+    var needsActor = !existing && (isIpad || (o.mode === 'macbook' && !auth.huisgenootId));
+    if (needsActor && !actor) {
+      openWieBenJeModal(function (p) {
+        openWoonkamerFormFlow(Object.assign({}, o, { actor: p }));
+      });
+      return;
+    }
+
+    var state = {
+      datum: existing ? existing.datum : (o.initialDate || todayIso()),
+      van: existing ? existing.start_tijd : '20:00',
+      tot: existing ? existing.eind_tijd : '23:00',
+      om: existing ? (existing.omschrijving || '') : '',
+      open: '', // 'datum' | 'van' | 'tot'
+      err: ''
+    };
+
+    function getOverlaps() {
+      var list = (r04State && r04State.woonkamer_reserveringen) || [];
+      if (!state.datum || !state.van || !state.tot || state.van === state.tot) return [];
+      return SD.r04Logica.findOverlappingReserveringen(list, {
+        datum: state.datum,
+        start_tijd: state.van,
+        eind_tijd: state.tot
+      }, existing ? existing.id : null);
+    }
+
+    function buildHtml() {
+      var overlaps = getOverlaps();
+      var hgMap = buildHgMap();
+      var warnHtml = overlaps.length
+        ? '<p class="ds-banner let">' + esc((hgMap[overlaps[0].maker_id] ? hgMap[overlaps[0].maker_id].naam : 'Iemand') + ' heeft de woonkamer dan van ' + overlaps[0].start_tijd + ' tot ' + overlaps[0].eind_tijd + '.') + '</p>'
+        : '';
+
+      return (
+        (isIpad && actor ? '<p class="ds-sub">Als ' + esc(actor.naam) + '</p>' : '') +
+        '<div class="ds-field"><label>Datum</label>' +
+          '<button type="button" class="ds-pick" data-wk-open="datum" aria-expanded="' + (state.open === 'datum' ? 'true' : 'false') + '">' +
+            ic('calendar-r') + '<span>' + esc(shortDate(state.datum)) + '</span>' +
+          '</button>' +
+          (state.open === 'datum' ? '<div class="ds-drop" id="wk-cal-drop"></div>' : '') +
+        '</div>' +
+        '<div class="twee">' +
+          '<div class="ds-field"><label>Van</label><button type="button" class="ds-pick" data-wk-open="van" aria-expanded="' + (state.open === 'van' ? 'true' : 'false') + '"><span class="num" id="wk-lab-van">' + esc(state.van) + '</span></button></div>' +
+          '<div class="ds-field"><label>Tot</label><button type="button" class="ds-pick" data-wk-open="tot" aria-expanded="' + (state.open === 'tot' ? 'true' : 'false') + '"><span class="num" id="wk-lab-tot">' + esc(state.tot) + '</span></button></div>' +
+        '</div>' +
+        ((state.open === 'van' || state.open === 'tot') ? '<div class="ds-drop" id="wk-wheel-drop"></div>' : '') +
+        '<div class="ds-field"><label for="wk-om">Waarvoor</label>' +
+          '<input id="wk-om" maxlength="200" value="' + esc(state.om) + '" placeholder="Hoeveel mensen komen er?" autocomplete="off">' +
+        '</div>' +
+        (state.err ? '<p class="ds-error" role="alert">' + esc(state.err) + '</p>' : '') +
+        warnHtml +
+        '<button type="button" class="ds-btn main wide knop" id="wk-save">' + (overlaps.length ? 'Toch reserveren' : (existing ? 'Opslaan' : 'Reserveren')) + '</button>'
+      );
+    }
+
+    function bind(body) {
+      var omEl = body.querySelector('#wk-om');
+      if (isIpad) {
+        body.addEventListener('pointerdown', touchIpadIdentity, { passive: true });
+        if (omEl) omEl.addEventListener('input', touchIpadIdentity);
+      }
+      body.querySelectorAll('[data-wk-open]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          if (omEl) state.om = omEl.value;
+          var target = btn.getAttribute('data-wk-open');
+          state.open = state.open === target ? '' : target;
+          SD.dsUi.updatePanelContent(buildHtml(), bind);
+        });
+      });
+
+      if (state.open === 'datum') {
+        SD.dsUi.mountCalendar(body.querySelector('#wk-cal-drop'), {
+          selected: state.datum,
+          minIso: todayIso(),
+          todayIso: todayIso(),
+          onChange: function (iso) {
+            state.datum = iso;
+            state.open = '';
+            state.err = '';
+            SD.dsUi.updatePanelContent(buildHtml(), bind);
+          }
+        });
+      }
+
+      if (state.open === 'van' || state.open === 'tot') {
+        var key = state.open;
+        SD.dsUi.mountTimeWheel(body.querySelector('#wk-wheel-drop'), state[key], function (newVal) {
+          state[key] = newVal;
+          var lab = body.querySelector('#wk-lab-' + key);
+          if (lab) lab.textContent = newVal;
+        });
+      }
+
+      body.querySelector('#wk-save').addEventListener('click', function () {
+        var curActor = isIpad ? getIpadPickedPerson() : null;
+        if (isIpad && !curActor) {
+          SD.dsUi.closePanel();
+          SD.dsUi.showToast('Kies opnieuw wie je bent');
+          return;
+        }
+        state.om = omEl ? omEl.value.trim() : '';
+        var check = SD.r04Logica.validateWoonkamerReservering({
+          datum: state.datum,
+          start_tijd: state.van,
+          eind_tijd: state.tot,
+          omschrijving: state.om
+        });
+        if (!check.ok) {
+          state.err = check.error;
+          SD.dsUi.updatePanelContent(buildHtml(), bind);
+          return;
+        }
+        var btn = body.querySelector('#wk-save');
+        btn.disabled = true;
+        var wkPayload = {
+          id: existing ? existing.id : null,
+          datum: check.datum,
+          start_tijd: check.start_tijd,
+          eind_tijd: check.eind_tijd,
+          eind_volgende_dag: check.eind_volgende_dag,
+          omschrijving: check.omschrijving
+        };
+        var req;
+        try {
+          req = (isIpad || (needsActor && actor))
+            ? SD.api.ipadCreateWoonkamerReservering((isIpad ? curActor : actor).id, wkPayload)
+            : SD.api.saveWoonkamerReservering(wkPayload);
+        } catch (syncErr) {
+          req = Promise.reject(syncErr);
+        }
+        Promise.resolve(req).then(function () { return loadState(true); })
+          .then(function () {
+            SD.dsUi.closePanel();
+            if (typeof o.onSaved === 'function') o.onSaved();
+            SD.dsUi.showToast(existing ? 'Opgeslagen' : ('Woonkamer gereserveerd op ' + shortDate(check.datum)));
+          })
+          .catch(function (err) {
+            btn.disabled = false;
+            state.err = (err && err.message) || 'Opslaan mislukt.';
+            SD.dsUi.updatePanelContent(buildHtml(), bind);
+          });
+      });
+    }
+
+    var optsPanel = {
+      title: existing ? 'Reservering wijzigen' : 'Woonkamer',
+      html: buildHtml(),
+      onRender: bind,
+      onClose: function () { if (isIpad && ipadIdentity) ipadIdentity.onWindowClose(); }
+    };
+    if (existing) SD.dsUi.pushPanel(optsPanel);
+    else SD.dsUi.openPanel(optsPanel);
   }
 
   SD.r04 = {
     loadState: loadState,
     getState: getState,
     getMyBirthday: getMyBirthday,
-    checkStartupPopups: checkStartupPopups,
+    getIpadPickedPerson: getIpadPickedPerson,
+    openWieBenJeModal: openWieBenJeModal,
+    openBoodschappenPanel: openBoodschappenPanel,
+    renderMobileBoodschappenView: openBoodschappenPanel,
+    openIpadBoodschappenModal: openIpadBoodschappenModal,
     openMijnVerjaardagModal: openMijnVerjaardagModal,
     openEetpollFormFlow: openEetpollFormFlow,
     openWoonkamerFormFlow: openWoonkamerFormFlow,
-    renderBirthdayAgendaItem: renderBirthdayAgendaItem,
-    renderEetpollAgendaItem: renderEetpollAgendaItem,
-    renderWoonkamerAgendaItem: renderWoonkamerAgendaItem,
-    bindAgendaR04Events: bindAgendaR04Events,
-    renderMobileBoodschappenView: renderMobileBoodschappenView,
-    openIpadBoodschappenModal: openIpadBoodschappenModal,
-    clearIpadState: function () {
-      ipadBoodschappenOpen = false;
-      clearIpadIdleTimer();
-      ipadPickedPerson = null;
-    }
+    touchIpadIdentity: touchIpadIdentity,
+    clearIpadState: clearIpadState
   };
 
   global.SD = SD;

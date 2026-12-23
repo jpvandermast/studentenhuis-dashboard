@@ -29,6 +29,17 @@
       window.navigator.standalone === true;
   }
 
+  var cachedStatus = {
+    supported: false,
+    iosNotInstalled: false,
+    permission: 'default',
+    configured: false,
+    publicKey: '',
+    subscribed: false,
+    endpoint: null,
+    reason: ''
+  };
+
   function getCurrentSubscription() {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
       return Promise.resolve(null);
@@ -36,6 +47,142 @@
     return navigator.serviceWorker.ready
       .then(function (reg) { return reg.pushManager.getSubscription(); })
       .catch(function () { return null; });
+  }
+
+  function getStatus() {
+    var iosNotInstalled = isIosDevice() && !isStandaloneMode();
+    var supported = ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
+    var permission = ('Notification' in window) ? Notification.permission : 'unsupported';
+
+    if (iosNotInstalled) {
+      cachedStatus = {
+        supported: supported,
+        iosNotInstalled: true,
+        permission: permission,
+        configured: false,
+        publicKey: '',
+        subscribed: false,
+        endpoint: null,
+        reason: 'Op een iPhone werken meldingen alleen als de app via Safari op je beginscherm staat.'
+      };
+      return Promise.resolve(Object.assign({}, cachedStatus));
+    }
+
+    if (!supported) {
+      cachedStatus = {
+        supported: false,
+        iosNotInstalled: false,
+        permission: permission,
+        configured: false,
+        publicKey: '',
+        subscribed: false,
+        endpoint: null,
+        reason: 'Deze browser ondersteunt geen webpush-meldingen. Open Huize Simba in Safari (iPhone, iOS 16.4+) of Chrome (Android).'
+      };
+      return Promise.resolve(Object.assign({}, cachedStatus));
+    }
+
+    return Promise.all([
+      SD.api.fetchPushConfig().catch(function () { return { configured: false, publicKey: '' }; }),
+      getCurrentSubscription()
+    ]).then(function (res) {
+      var cfg = res[0] || { configured: false, publicKey: '' };
+      var sub = res[1] || null;
+      var reason = '';
+      if (!cfg.configured || !cfg.publicKey) {
+        reason = 'Meldingen zijn op de server nog niet geactiveerd.';
+      } else if (permission === 'denied') {
+        reason = 'Meldingen zijn geblokkeerd voor deze site. Zet ze weer aan in de instellingen van je telefoon of browser.';
+      }
+      cachedStatus = {
+        supported: true,
+        iosNotInstalled: false,
+        permission: permission,
+        configured: !!(cfg.configured && cfg.publicKey),
+        publicKey: cfg.publicKey || '',
+        subscribed: !!sub,
+        endpoint: sub ? sub.endpoint : null,
+        reason: reason
+      };
+      return Object.assign({}, cachedStatus);
+    });
+  }
+
+  function isSubscribed() {
+    return !!cachedStatus.subscribed;
+  }
+
+  // Let op: Notification.requestPermission() moet direct synchroon uit de klik-handler komen (iOS Safari!)
+  function subscribe(huisgenootId, cachedPublicKey) {
+    if (isIosDevice() && !isStandaloneMode()) {
+      return Promise.reject(new Error('Zet de app eerst via Safari op je beginscherm.'));
+    }
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      return Promise.reject(new Error('Deze browser ondersteunt geen meldingen.'));
+    }
+    if (!huisgenootId) {
+      return Promise.reject(new Error('Log eerst in als huisgenoot.'));
+    }
+
+    var permPromise = Notification.requestPermission();
+    return Promise.resolve(permPromise)
+      .then(function (perm) {
+        cachedStatus.permission = perm;
+        if (perm !== 'granted') {
+          throw new Error('Geen toestemming gegeven voor meldingen.');
+        }
+        if (cachedPublicKey) return cachedPublicKey;
+        return SD.api.fetchPushConfig().then(function (cfg) {
+          if (!cfg || !cfg.configured || !cfg.publicKey) {
+            throw new Error('Meldingen zijn op de server nog niet geactiveerd.');
+          }
+          cachedStatus.configured = true;
+          cachedStatus.publicKey = cfg.publicKey;
+          return cfg.publicKey;
+        });
+      })
+      .then(function (publicKey) {
+        return navigator.serviceWorker.ready.then(function (reg) {
+          return reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(publicKey)
+          });
+        });
+      })
+      .then(function (newSub) {
+        return SD.api.savePushSubscription(huisgenootId, newSub.toJSON()).then(function () {
+          cachedStatus.subscribed = true;
+          cachedStatus.endpoint = newSub.endpoint;
+          cachedStatus.reason = '';
+          return newSub;
+        });
+      });
+  }
+
+  function unsubscribe() {
+    return getCurrentSubscription()
+      .then(function (sub) {
+        if (!sub) {
+          cachedStatus.subscribed = false;
+          cachedStatus.endpoint = null;
+          return null;
+        }
+        var endpoint = sub.endpoint;
+        return sub.unsubscribe().then(function () {
+          return SD.api.deletePushSubscription(endpoint);
+        }).then(function () {
+          cachedStatus.subscribed = false;
+          cachedStatus.endpoint = null;
+          return true;
+        });
+      });
+  }
+
+  function sendTest(huisgenootId) {
+    return getCurrentSubscription().then(function (sub) {
+      var endpoint = (sub && sub.endpoint) || cachedStatus.endpoint || null;
+      return SD.api.sendTestNotification(huisgenootId, endpoint);
+    });
   }
 
   function renderPushSection(container, state, selectedHgId) {
@@ -197,6 +344,11 @@
   }
 
   SD.pushUi = {
+    getStatus: getStatus,
+    isSubscribed: isSubscribed,
+    subscribe: subscribe,
+    unsubscribe: unsubscribe,
+    sendTest: sendTest,
     renderPushSection: renderPushSection,
     renderSettingsView: renderPushSection
   };

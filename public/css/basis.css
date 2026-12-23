@@ -1,0 +1,161 @@
+/* Algemeen designsysteem, versie 1.0
+   Maten, vormen en gedrag voor ELKE app. Hier staan geen kleuren.
+   De kleuren komen uit het thema van de app. Begin met thema-sjabloon.css.
+   Zet class="dark" op <html> voor donker. Regels: 01-regels.md */
+
+:root{
+  /* Letters: zes maten, niet meer */
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;
+  --t-title:28px;  /* naam van het scherm */
+  --t-head:22px;   /* titel van paneel of grote kaart */
+  --t-item:17px;   /* naam van een regel, kopje, invoer */
+  --t-body:15px;   /* gewone tekst */
+  --t-small:13px;  /* bijschrift */
+  --t-tab:11px;    /* alleen het menu onderaan */
+  /* Ruimte: stappen van 4 */
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:20px; --s6:28px;
+  /* Rondingen */
+  --r-inner:11px;  /* het schuivende vlak in een schakelaar */
+  --r-ctl:14px;    /* knop, veld, schakelaar */
+  --r-card:20px;   /* kaart, lijst */
+  --r-sheet:26px;  /* paneel van onderen, grote kaart, melding */
+  --tap:44px;      /* kleinste tikvlak */
+  /* Beweging */
+  --slide:cubic-bezier(.32,.72,0,1);
+  --fast:.12s; --mid:.26s; --sheet:.34s;
+}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--t-body)/1.4 var(--font);-webkit-text-size-adjust:100%}
+h1,h2,h3,p,ul{margin:0;padding:0} ul{list-style:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;transition:transform var(--fast) ease-out}
+button:active{transform:scale(.97)} button:disabled{opacity:.45;cursor:default;transform:none}
+:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+
+/* Letters */
+.ds-title{font-size:var(--t-title);line-height:1.15;letter-spacing:-.02em;font-weight:700}
+.ds-head{font-size:var(--t-head);line-height:1.2;letter-spacing:-.01em;font-weight:700}
+.ds-section{display:flex;align-items:baseline;gap:var(--s2);font-size:var(--t-item);font-weight:700;margin:22px 0 10px}
+.ds-item{font-size:var(--t-item);line-height:1.25;font-weight:600}
+.ds-sub{color:var(--sub)} .ds-small{font-size:var(--t-small);color:var(--sub)}
+.ds-count{color:var(--sub);font-weight:400;font-size:var(--t-body);margin-left:6px}
+.ds-missing{color:var(--warn-ink);font-weight:500}
+
+/* Kop van een scherm */
+.ds-top{display:flex;align-items:center;gap:2px;min-height:70px;padding:14px 0 12px} .ds-top .sp{flex:1}
+.ds-icon-btn{width:var(--tap);height:var(--tap);display:grid;place-items:center;border-radius:50%;color:var(--sub)}
+.ds-plus{width:var(--tap);height:var(--tap);display:grid;place-items:center;border-radius:50%;background:var(--accent);color:var(--on-accent)}
+
+/* Knoppen */
+.ds-btn{min-height:46px;padding:0 var(--s4);border-radius:var(--r-ctl);font-weight:600;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.ds-btn.main{min-height:52px;font-size:var(--t-item);font-weight:700;background:var(--accent);color:var(--on-accent)}
+.ds-btn.soft{background:var(--accent-soft);color:var(--accent-ink)}
+.ds-btn.calm{background:var(--mute)}
+.ds-btn.danger{min-height:50px;background:var(--no-bg);color:var(--no-ink);font-weight:700}
+.ds-btn.wide{width:100%}
+
+/* Schakelaar tussen weergaven */
+.ds-seg{display:flex;background:var(--mute);border-radius:var(--r-ctl);padding:3px}
+.ds-seg button{flex:1;min-height:var(--tap);border-radius:var(--r-inner);font-weight:500;color:var(--sub)}
+.ds-seg button[aria-pressed=true]{background:var(--seg-on);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+
+/* Ja of nee: niets gekozen, daarna groen of rood */
+.ds-choice{position:relative;display:grid;grid-template-columns:1fr 1fr;height:46px;background:var(--mute);border-radius:var(--r-ctl)}
+.ds-choice i{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:var(--r-inner);background:var(--yes-bg);opacity:0;transition:transform var(--mid) var(--slide),background-color .2s,opacity .15s}
+.ds-choice[data-v=yes] i{opacity:1} .ds-choice[data-v=no] i{opacity:1;transform:translateX(100%);background:var(--no-bg)}
+.ds-choice button{position:relative;font-weight:600;border-radius:var(--r-ctl)}
+.ds-choice[data-v=yes] button,.ds-choice[data-v=no] button{color:var(--sub);font-weight:500}
+.ds-choice[data-v=yes] button:first-of-type{color:var(--yes-ink);font-weight:700}
+.ds-choice[data-v=no] button:last-of-type{color:var(--no-ink);font-weight:700}
+.ds-choice::after{content:"";position:absolute;left:50%;top:14px;bottom:14px;width:1px;background:var(--sub);opacity:.35}
+.ds-choice[data-v=yes]::after,.ds-choice[data-v=no]::after{opacity:0}
+
+/* Aan of uit */
+.ds-toggle{flex:none;width:52px;height:32px;border-radius:16px;background:var(--toggle-off);position:relative;transition:background-color .2s}
+.ds-toggle::after{content:"";position:absolute;top:2px;left:2px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transition:transform .24s var(--slide)}
+[aria-checked=true]>.ds-toggle{background:var(--yes-dot)} [aria-checked=true]>.ds-toggle::after{transform:translateX(20px)}
+
+/* Icoonvlak en persoon */
+.ds-tile{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--mute);color:var(--sub)}
+.ds-tile.a{background:var(--cat-a-bg);color:var(--cat-a)} .ds-tile.b{background:var(--cat-b-bg);color:var(--cat-b)} .ds-tile.c{background:var(--cat-c-bg);color:var(--cat-c)}
+.ds-tile.big{width:52px;height:52px;border-radius:16px}
+.ds-person{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--cat-b-bg);color:var(--cat-b);font-weight:700;font-size:var(--t-item)}
+
+/* Kaart, lijst en regel */
+.ds-card{background:var(--card);border-radius:var(--r-card);box-shadow:var(--shadow);padding:14px}
+.ds-card.big{border-radius:var(--r-sheet);padding:18px}
+.ds-list{background:var(--card);border-radius:var(--r-card);box-shadow:var(--shadow);padding:2px 14px}
+.ds-row{display:flex;align-items:center;gap:var(--s3);width:100%;min-height:64px;padding:10px 0;text-align:left;border-bottom:1px solid var(--line)}
+.ds-row:last-child{border:0} .ds-row>.grow{flex:1} .ds-row>svg:last-child{color:var(--sub)}
+
+/* Rij met datums of soorten */
+.ds-strip{display:flex;gap:var(--s2);overflow-x:auto;scrollbar-width:none;padding:2px 0 6px}.ds-strip::-webkit-scrollbar{display:none}
+.ds-day{flex:0 0 62px;height:82px;border-radius:18px;background:var(--card);box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:var(--t-small);color:var(--sub)}
+.ds-day b{font-size:var(--t-head);line-height:1.15;color:var(--ink)}
+.ds-day.next{background:var(--accent);color:var(--on-accent)} .ds-day.next b{color:inherit}
+.ds-dot{width:8px;height:8px;border-radius:50%;margin-top:4px;border:2px solid currentColor}
+.ds-dot.yes{background:var(--yes-dot);border-color:var(--yes-dot)} .ds-dot.no{background:var(--no-dot);border-color:var(--no-dot)}
+
+/* Invoer */
+.ds-field{margin-top:14px} .ds-field label{display:block;font-weight:600;margin-bottom:6px} .ds-field label span{color:var(--sub);font-weight:400}
+.ds-field input,.ds-field textarea,.ds-field select,.ds-pick{-webkit-appearance:none;appearance:none;display:block;width:100%;min-height:50px;padding:12px 14px;margin:0;border:1px solid transparent;border-radius:var(--r-ctl);background:var(--mute);color:var(--ink);font-family:inherit;font-size:var(--t-item);line-height:1.35;text-align:left}
+.ds-field textarea{resize:none} .ds-field ::placeholder{color:var(--sub);opacity:1}
+.ds-field [aria-invalid=true]{border-color:var(--no-ink)} .ds-error{color:var(--no-ink);font-weight:500;margin-top:6px}
+.ds-pick{display:flex;align-items:center;gap:var(--s2)} .ds-pick svg{color:var(--sub)} .ds-pick[aria-expanded=true]{border-color:var(--accent-ink);color:var(--accent-ink)}
+.ds-chips{display:flex;flex-wrap:wrap;gap:var(--s2)} .ds-chips button{min-height:var(--tap);min-width:var(--tap);padding:0 14px;border-radius:22px;background:var(--mute);font-weight:500}
+.ds-chips.one [aria-pressed=true]{background:var(--accent);color:var(--on-accent);font-weight:600}
+.ds-chips.many [aria-pressed=true]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+
+/* Kalender en tijdwiel: klappen open onder het veld */
+.ds-drop{background:var(--drop);border:1px solid var(--line);border-radius:var(--r-card);padding:6px 10px 10px;margin-top:10px;box-shadow:var(--shadow)}
+.ds-cal-head{display:flex;align-items:center;justify-content:space-between;font-size:var(--t-item);font-weight:700;padding-left:var(--s2)} .ds-cal-head div{display:flex} .ds-cal-head .ds-icon-btn{color:var(--accent-ink)}
+.ds-cal{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;gap:2px 0} .ds-cal span{font-size:var(--t-small);color:var(--sub);padding:4px 0}
+.ds-cal button{width:100%;max-width:44px;height:44px;margin:0 auto;border-radius:50%;font-size:var(--t-item)} .ds-cal .today{color:var(--accent-ink);font-weight:700}
+.ds-cal button[aria-pressed=true]{background:var(--accent);color:var(--on-accent);font-weight:600} .ds-cal button:disabled{opacity:.32}
+.ds-wheel{position:relative;display:flex;justify-content:center;align-items:center;gap:14px;font-size:var(--t-head)}
+.ds-wheel::before{content:"";position:absolute;inset:50% 0 auto;height:44px;margin-top:-22px;border-radius:12px;background:var(--mute)}
+.ds-wheel>b{position:relative} .ds-wheel>div{position:relative;height:220px;width:76px;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;padding:88px 0;overscroll-behavior:contain}
+.ds-wheel>div::-webkit-scrollbar{display:none} .ds-wheel button{display:block;width:100%;height:44px;scroll-snap-align:center;color:var(--sub);font-variant-numeric:tabular-nums} .ds-wheel .on{color:var(--ink);font-weight:700}
+
+/* Paneel van onderen */
+.ds-scrim{background:var(--scrim)}
+.ds-sheet{background:var(--card);border-radius:var(--r-sheet) var(--r-sheet) 0 0;padding:10px 20px 28px}
+.ds-sheet::before{content:"";display:block;width:36px;height:5px;border-radius:3px;background:var(--mute);margin:0 auto 6px}
+.ds-sheet-head{display:flex;align-items:center} .ds-sheet-head>:first-child{flex:1}
+
+/* Menu onderaan */
+.ds-tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--nav);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid var(--line);padding:6px 4px calc(8px + env(safe-area-inset-bottom,0px))}
+.ds-tabs button{min-height:50px;font-size:var(--t-tab);font-weight:500;color:var(--sub);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px} .ds-tabs [aria-current]{color:var(--accent-ink);font-weight:700}
+
+/* Meldingen en toestanden */
+.ds-toast{min-height:52px;padding:4px 6px 4px 18px;border-radius:var(--r-sheet);background:var(--toast);color:#fff;font-weight:500;display:flex;align-items:center;gap:var(--s2)} .ds-toast span{flex:1} .ds-toast button{min-height:44px;padding:0 14px;font-weight:700;color:var(--on-toast)}
+.ds-banner{display:flex;gap:var(--s3);align-items:center;background:var(--warn-bg);color:var(--warn-ink);border-radius:18px;padding:12px 14px}
+.ds-badge{display:inline-block;font-size:var(--t-small);font-weight:600;background:var(--cat-b-bg);color:var(--cat-b);border-radius:8px;padding:2px 8px}
+.ds-empty{text-align:center;padding:44px 20px} .ds-empty .ds-tile{width:64px;height:64px;border-radius:20px;margin:0 auto 14px} .ds-empty .ds-btn{margin-top:20px;padding:0 24px}
+.ds-skel{border-radius:var(--r-card);background:var(--mute);animation:ds-skel 1.3s ease-in-out infinite alternate} @keyframes ds-skel{to{opacity:.45}}
+
+/* Grotere schermen. Zet de klasse op <html>: ds-wall (tablet of scherm aan de muur) of ds-desk (laptop met muis) */
+.ds-wall{--t-title:34px;--t-head:26px;--t-item:20px;--t-body:17px;--t-small:15px;--t-tab:13px;--tap:56px}
+.ds-desk{--t-title:28px;--t-head:20px;--t-item:15px;--t-body:14px;--t-small:13px;--tap:36px}
+.ds-wall .ds-top{min-height:96px} .ds-desk .ds-top{min-height:84px}
+.ds-wall .ds-btn{min-height:56px;padding:0 24px} .ds-desk .ds-btn{min-height:38px;border-radius:11px}
+.ds-wall .ds-row{min-height:72px} .ds-desk .ds-row{min-height:52px;padding:7px 0}
+.ds-wall .ds-tile,.ds-wall .ds-person{width:48px;height:48px} .ds-desk .ds-tile,.ds-desk .ds-person{width:32px;height:32px;border-radius:10px} .ds-desk .ds-person{border-radius:50%;font-size:14px}
+.ds-desk .ds-field input,.ds-desk .ds-field textarea,.ds-desk .ds-pick{min-height:42px;font-size:15px;padding:9px 12px}
+/* Balk links */
+.ds-rail{position:fixed;inset:0 auto 0 0;background:var(--nav);border-right:1px solid var(--line);overflow-y:auto}
+.ds-wall .ds-rail{width:104px;display:grid;align-content:center;gap:10px;padding:16px 8px}
+.ds-wall .ds-rail button{min-height:82px;border-radius:20px;font-size:var(--t-tab);font-weight:600;color:var(--sub);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.ds-desk .ds-rail{width:236px;padding:18px 12px} .ds-desk .ds-rail h3{font-size:var(--t-small);color:var(--sub);font-weight:600;margin:16px 10px 4px}
+.ds-desk .ds-rail button{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:0 10px;border-radius:10px;font-size:var(--t-item);text-align:left}
+.ds-rail button[aria-current]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+/* Venster in het midden, en zijpaneel */
+.ds-window{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(560px,calc(100vw - 48px));max-height:calc(100dvh - 48px);overflow-y:auto;background:var(--card);border-radius:var(--r-sheet);padding:20px 28px 28px}
+.ds-side{position:fixed;inset:0 0 0 auto;width:400px;overflow-y:auto;background:var(--card);border-left:1px solid var(--line);padding:18px 24px 28px}
+/* Tabel, alleen op de laptop. De knop in de eerste cel maakt de hele regel klikbaar */
+.ds-table{width:100%;border-collapse:collapse;text-align:left} .ds-table th{font-size:var(--t-small);font-weight:600;color:var(--sub);padding:10px 18px}
+.ds-table td{height:46px;padding:0 18px;border-top:1px solid var(--line)} .ds-table tr{position:relative}
+.ds-table .ds-open{font-weight:600;text-align:left} .ds-table .ds-open::after{content:"";position:absolute;inset:0} .ds-table td .ds-icon-btn{position:relative;z-index:1}
+@media (hover:hover) and (pointer:fine){.ds-table tbody tr:has(.ds-open):hover,.ds-desk .ds-rail button:not([aria-current]):hover{background:var(--mute)}}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

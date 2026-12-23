@@ -4,6 +4,20 @@
   var SD = global.SD || {};
   var client = null;
   var realtimeChannel = null;
+  var useKeepalive = false;
+
+  function keepaliveFetch(input, init) {
+    if (useKeepalive) {
+      var opts = init ? Object.assign({}, init) : {};
+      opts.keepalive = true;
+      return fetch(input, opts);
+    }
+    return fetch(input, init);
+  }
+
+  function setKeepalive(val) {
+    useKeepalive = !!val;
+  }
 
   function getClient() {
     if (!client) {
@@ -14,6 +28,9 @@
         SD.CONFIG.SUPABASE_URL,
         SD.CONFIG.SUPABASE_ANON_KEY,
         {
+          global: {
+            fetch: keepaliveFetch
+          },
           auth: {
             persistSession: true,
             autoRefreshToken: true,
@@ -260,7 +277,7 @@
   function adminFetchRecentTurven(limit) {
     return getClient()
       .from('sd_turven')
-      .select('id, aantal, prijs_centen, bron, notitie, created_at, ongedaan_op, sd_huisgenoten!sd_turven_huisgenoot_id_fkey(naam), sd_producten(naam)')
+      .select('id, huisgenoot_id, activiteit_id, aantal, prijs_centen, bron, notitie, created_at, ongedaan_op, sd_huisgenoten!sd_turven_huisgenoot_id_fkey(naam), sd_producten(naam), sd_activiteiten(titel)')
       .order('created_at', { ascending: false })
       .limit(limit || 25)
       .then(unwrap);
@@ -278,7 +295,7 @@
   function adminFetchMaandoverzichten() {
     return getClient()
       .from('sd_maandoverzichten')
-      .select('*')
+      .select('*, sd_maandoverzicht_regels(huisgenoot_id, huisgenoot_naam, totaal_aantal, totaal_centen)')
       .order('jaar', { ascending: false })
       .order('maand', { ascending: false })
       .limit(24)
@@ -1118,6 +1135,73 @@
       .then(unwrap);
   }
 
+  // --- Ronde 06: nieuwe RPC's (bestaande functies blijven ongemoeid voor live app, eis I2) ---
+
+  function isMissingRpcError(err) {
+    if (!err) return false;
+    var code = String(err.code || '');
+    var msg = String(err.message || err).toLowerCase();
+    return (
+      code === '42883' ||
+      code === 'PGRST202' ||
+      msg.indexOf('could not find the function') !== -1 ||
+      (msg.indexOf('function') !== -1 && msg.indexOf('does not exist') !== -1)
+    );
+  }
+
+  function r06BakDeleteTijd(tijdId) {
+    return getClient()
+      .rpc('sd_r06_bak_delete_tijd', { p_tijd_id: tijdId })
+      .then(unwrap);
+  }
+
+  function r06AdminGetDeletedBakTijden() {
+    return getClient()
+      .rpc('sd_r06_admin_get_deleted_bak_tijden')
+      .then(unwrap);
+  }
+
+  function r06AdminRestoreBakTijd(tijdId) {
+    return getClient()
+      .rpc('sd_r06_admin_restore_bak_tijd', { p_tijd_id: tijdId })
+      .then(unwrap);
+  }
+
+  function r06GetRuilAanpassingen() {
+    return getClient()
+      .rpc('sd_r06_get_ruil_aanpassingen')
+      .then(unwrap);
+  }
+
+  function r06RequestRuilAanpassing(bronType, bronId, actie, nieuweItems) {
+    return getClient()
+      .rpc('sd_r06_request_ruil_aanpassing', {
+        p_bron_type: bronType,
+        p_bron_id: bronId,
+        p_actie: actie,
+        p_nieuwe_items: nieuweItems || null
+      })
+      .then(unwrap);
+  }
+
+  function r06RespondRuilAanpassing(aanpassingId, actie) {
+    return getClient()
+      .rpc('sd_r06_respond_ruil_aanpassing', {
+        p_aanpassing_id: aanpassingId,
+        p_actie: actie
+      })
+      .then(unwrap);
+  }
+
+  function r06AdminUndoRuil(bronType, bronId) {
+    return getClient()
+      .rpc('sd_r06_admin_undo_ruil', {
+        p_bron_type: bronType,
+        p_bron_id: bronId
+      })
+      .then(unwrap);
+  }
+
   SD.api = {
     getClient: getClient,
     fetchDashboardState: fetchDashboardState,
@@ -1225,7 +1309,16 @@
     fetchMijnMeldingen: fetchMijnMeldingen,
     markMeldingGelezen: markMeldingGelezen,
     markAlleMeldingenGelezen: markAlleMeldingenGelezen,
-    setAgendaVoorkeuren: setAgendaVoorkeuren
+    setAgendaVoorkeuren: setAgendaVoorkeuren,
+    isMissingRpcError: isMissingRpcError,
+    r06BakDeleteTijd: r06BakDeleteTijd,
+    r06AdminGetDeletedBakTijden: r06AdminGetDeletedBakTijden,
+    r06AdminRestoreBakTijd: r06AdminRestoreBakTijd,
+    r06GetRuilAanpassingen: r06GetRuilAanpassingen,
+    r06RequestRuilAanpassing: r06RequestRuilAanpassing,
+    r06RespondRuilAanpassing: r06RespondRuilAanpassing,
+    r06AdminUndoRuil: r06AdminUndoRuil,
+    setKeepalive: setKeepalive
   };
 
   global.SD = SD;

@@ -26,7 +26,8 @@ test('instellingen: agenda-sectie voor elke ingelogde huisgenoot, met webcal- en
   assert.doesNotMatch(src, /isJosse/);
   assert.match(src, /'webcal:\/\/' \+ window\.location\.host/);
   assert.match(src, /calendar\.google\.com\/calendar\/r\?cid=/);
-  assert.match(src, /Voeg agenda-abonnement toe/);
+  assert.match(src, /Zet in Apple Agenda/);
+  assert.match(src, /Google Agenda/);
 });
 
 function mockResp(status, data) {

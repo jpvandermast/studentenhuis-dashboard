@@ -1,11 +1,6 @@
 /* ============================================================================
-   Huize Simba — Apparaattype, Thema (Donker/Licht), Inlogscherm & Instellingen
-   - Standaard apparaat: Mobiel (opgeslagen per toestel in localStorage)
-   - MacBook-weergave alleen zichtbaar en te kiezen na admin login
-   - Standaard thema: Donker; lichte modus via vinkje in Instellingen
-   - Eerste keer openen (niet-iPad) -> inlogscherm op naam (zonder e-mail typen)
-   - "Dit is de huis-iPad" onderaan inlogscherm -> 1x admin login -> iPad-modus + uitloggen
-   - Op iPad vervalt admin-sessie automatisch na 10 minuten inactiviteit
+   Huize Simba — Toestel, Thema (incl. iPad auto-donker 20:00–08:00),
+                 Inlogscherm (E4) & Meer/Instellingen (E3, F8, G1)
    ============================================================================ */
 
 (function (global) {
@@ -15,11 +10,16 @@
 
   var DEVICE_KEY = 'sd_device_mode_v2';
   var THEME_KEY = 'sd_theme_v2';
+  var IPAD_AUTO_DARK_KEY = 'sd_ipad_auto_dark_v1';
   var LEGACY_HG_KEY = 'sd_selected_huisgenoot_v1';
-  var IPAD_ADMIN_TIMEOUT_MS = 10 * 60 * 1000; // 10 minuten
+  var IPAD_ADMIN_TIMEOUT_MS = 10 * 60 * 1000;
 
   var deviceMode = 'mobiel';
   var themeMode = 'dark';
+  var ipadAutoDark = true;
+  var ipadThemeTimer = null;
+  var ipadThemeInterval = null;
+  var ipadAdminTimer = null;
   var authState = {
     checked: false,
     session: null,
@@ -28,18 +28,24 @@
     huisgenootNaam: null,
     email: null
   };
-  var ipadAdminTimer = null;
   var loginRosterCache = null;
   var isPasswordRecoveryMode = false;
+  var pickedLoginPerson = null;
+  var showLoginAdmin = false;
+  var showLoginIpad = false;
+  var ipadBeheerReturn = false;
+
+  function esc(str) { return SD.utils.escapeHtml(str); }
+  function ic(name) { return SD.dsIcons ? SD.dsIcons.icon(name) : ''; }
+  function tile(name, cat, extra) { return SD.dsIcons ? SD.dsIcons.tile(name, cat, extra) : ''; }
+  function person(naam, kleur, extra) { return SD.dsIcons ? SD.dsIcons.person(naam, kleur, extra) : ''; }
 
   function urlIndicatesRecovery() {
     try {
       var hash = String(window.location.hash || '');
       var search = String(window.location.search || '');
       return hash.indexOf('type=recovery') !== -1 || search.indexOf('type=recovery') !== -1;
-    } catch (e) {
-      return false;
-    }
+    } catch (e) { return false; }
   }
 
   function clearRecoveryUrlParams() {
@@ -51,9 +57,7 @@
   }
 
   function bindRecoveryListener() {
-    if (urlIndicatesRecovery()) {
-      isPasswordRecoveryMode = true;
-    }
+    if (urlIndicatesRecovery()) isPasswordRecoveryMode = true;
     if (SD.api && SD.api.onAuthStateChange) {
       SD.api.onAuthStateChange(function (event) {
         if (event === 'PASSWORD_RECOVERY') {
@@ -67,46 +71,81 @@
   function loadStoredPreferences() {
     try {
       var d = localStorage.getItem(DEVICE_KEY);
-      if (d === 'mobiel' || d === 'ipad' || d === 'macbook') {
-        deviceMode = d;
-      } else {
-        deviceMode = 'mobiel';
-      }
+      deviceMode = (d === 'mobiel' || d === 'ipad' || d === 'macbook') ? d : 'mobiel';
       var t = localStorage.getItem(THEME_KEY);
       themeMode = t === 'light' ? 'light' : 'dark';
+      var ad = localStorage.getItem(IPAD_AUTO_DARK_KEY);
+      ipadAutoDark = ad !== '0';
     } catch (e) {
       deviceMode = 'mobiel';
       themeMode = 'dark';
+      ipadAutoDark = true;
     }
-    applyTheme(themeMode, false);
     applyDeviceClass();
+    applyEffectiveTheme();
+    scheduleIpadAutoTheme();
+  }
+
+  function getEffectiveDeviceMode() {
+    if (deviceMode === 'macbook' && !authState.isAdmin) return 'mobiel';
+    return deviceMode;
   }
 
   function applyTheme(theme, persist) {
     themeMode = theme === 'light' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', themeMode);
-    var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      meta.setAttribute('content', themeMode === 'light' ? '#EFEAE2' : '#181512');
-    }
+    var root = document.documentElement;
+    root.classList.toggle('dark', themeMode === 'dark');
+    root.setAttribute('data-theme', themeMode);
     if (persist !== false) {
       try { localStorage.setItem(THEME_KEY, themeMode); } catch (e) {}
     }
   }
 
-  function getTheme() {
-    return themeMode;
+  function applyEffectiveTheme() {
+    if (getEffectiveDeviceMode() === 'ipad' && ipadAutoDark && SD.r06Logica) {
+      var autoDark = SD.r06Logica.shouldIpadBeDark(new Date());
+      applyTheme(autoDark ? 'dark' : 'light', false);
+    } else {
+      applyTheme(themeMode, false);
+    }
   }
 
-  function getEffectiveDeviceMode() {
-    if (deviceMode === 'macbook' && !authState.isAdmin) {
-      return 'mobiel';
-    }
-    return deviceMode;
+  // F8: Live wisselen op 20:00 en 08:00 NL-tijd zonder verversen
+  function scheduleIpadAutoTheme() {
+    if (ipadThemeTimer) { clearTimeout(ipadThemeTimer); ipadThemeTimer = null; }
+    if (ipadThemeInterval) { clearInterval(ipadThemeInterval); ipadThemeInterval = null; }
+    if (getEffectiveDeviceMode() !== 'ipad' || !ipadAutoDark || !SD.r06Logica) return;
+
+    var ms = SD.r06Logica.msUntilNextIpadThemeBoundary(new Date());
+    ipadThemeTimer = setTimeout(function () {
+      applyEffectiveTheme();
+      scheduleIpadAutoTheme();
+    }, ms);
+    if (ipadThemeTimer && typeof ipadThemeTimer.unref === 'function') ipadThemeTimer.unref();
+
+    // Backup-check elke 30s (bijv. als iPad uit slaap komt)
+    ipadThemeInterval = setInterval(function () {
+      applyEffectiveTheme();
+    }, 30000);
+    if (ipadThemeInterval && typeof ipadThemeInterval.unref === 'function') ipadThemeInterval.unref();
   }
+
+  function setIpadAutoDark(enabled) {
+    ipadAutoDark = !!enabled;
+    try { localStorage.setItem(IPAD_AUTO_DARK_KEY, ipadAutoDark ? '1' : '0'); } catch (e) {}
+    applyEffectiveTheme();
+    scheduleIpadAutoTheme();
+  }
+
+  function getTheme() { return themeMode; }
+  function isIpadAutoDark() { return ipadAutoDark; }
 
   function applyDeviceClass() {
     var eff = getEffectiveDeviceMode();
+    var root = document.documentElement;
+    root.classList.remove('ds-wall', 'ds-desk');
+    if (eff === 'ipad') root.classList.add('ds-wall');
+    if (eff === 'macbook') root.classList.add('ds-desk');
     document.body.classList.remove('device-mobiel', 'device-ipad', 'device-macbook');
     document.body.classList.add('device-' + eff);
   }
@@ -114,37 +153,77 @@
   function setDeviceMode(mode) {
     if (mode !== 'mobiel' && mode !== 'ipad' && mode !== 'macbook') return;
     if (mode === 'macbook' && !authState.isAdmin) {
-      SD.utils.showToast('De MacBook-versie is alleen beschikbaar na admin login.', 'error');
+      SD.dsUi.showToast('De MacBook-versie is alleen beschikbaar na admin login.', { isError: true });
       return;
     }
+    if (mode !== 'macbook') ipadBeheerReturn = false;
     deviceMode = mode;
     try { localStorage.setItem(DEVICE_KEY, mode); } catch (e) {}
     applyDeviceClass();
-
+    applyEffectiveTheme();
+    scheduleIpadAutoTheme();
     if (SD.app && SD.app.onDeviceModeChanged) {
       SD.app.onDeviceModeChanged(getEffectiveDeviceMode());
     }
   }
 
-  // --- iPad Admin 10-minuten auto-uitloggen ---
+  function openBeheerFromIpad() {
+    if (!authState.isAdmin) {
+      SD.dsUi.showToast('Beheer is alleen beschikbaar na admin login.', { isError: true });
+      return;
+    }
+    ipadBeheerReturn = true;
+    deviceMode = 'macbook';
+    applyDeviceClass();
+    applyEffectiveTheme();
+    resetIpadAdminTimer();
+    if (SD.app && SD.app.onDeviceModeChanged) {
+      SD.app.onDeviceModeChanged(getEffectiveDeviceMode());
+    }
+  }
+
+  function closeBeheerToIpad() {
+    ipadBeheerReturn = false;
+    clearIpadAdminTimer();
+    deviceMode = 'ipad';
+    try { localStorage.setItem(DEVICE_KEY, 'ipad'); } catch (e) {}
+    applyDeviceClass();
+    applyEffectiveTheme();
+    scheduleIpadAutoTheme();
+    if (SD.app && SD.app.onDeviceModeChanged) {
+      SD.app.onDeviceModeChanged(getEffectiveDeviceMode());
+    }
+  }
+
+  // --- iPad Admin 10-minuten auto-uitloggen (F7) ---
+
+  function isIpadAdminActive() {
+    return authState.isAdmin && (getEffectiveDeviceMode() === 'ipad' || ipadBeheerReturn);
+  }
 
   function clearIpadAdminTimer() {
-    if (ipadAdminTimer) {
-      clearTimeout(ipadAdminTimer);
-      ipadAdminTimer = null;
-    }
+    if (ipadAdminTimer) { clearTimeout(ipadAdminTimer); ipadAdminTimer = null; }
   }
 
   function resetIpadAdminTimer() {
     clearIpadAdminTimer();
-    if (getEffectiveDeviceMode() !== 'ipad' || !authState.isAdmin) return;
+    if (!isIpadAdminActive()) return;
     ipadAdminTimer = setTimeout(function () {
       ipadAdminTimer = null;
-      if (getEffectiveDeviceMode() === 'ipad' && authState.isAdmin) {
+      if (isIpadAdminActive()) {
+        var wasInBeheer = ipadBeheerReturn;
         SD.api.signOutAdmin().then(function () {
           authState.session = null;
           authState.isAdmin = false;
-          SD.utils.showToast('Admin op de huis-iPad automatisch uitgelogd na 10 minuten.', 'info');
+          ipadBeheerReturn = false;
+          if (wasInBeheer) {
+            deviceMode = 'ipad';
+            try { localStorage.setItem(DEVICE_KEY, 'ipad'); } catch (e) {}
+            applyDeviceClass();
+            applyEffectiveTheme();
+            scheduleIpadAutoTheme();
+          }
+          SD.dsUi.showToast('Beheer op de huis-iPad is na 10 minuten gesloten.');
           if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
         }).catch(function () {});
       }
@@ -154,34 +233,23 @@
   function bindIpadActivityListeners() {
     ['pointerdown', 'keydown'].forEach(function (ev) {
       document.addEventListener(ev, function () {
-        if (getEffectiveDeviceMode() === 'ipad' && authState.isAdmin) {
-          resetIpadAdminTimer();
-        }
+        if (isIpadAdminActive()) resetIpadAdminTimer();
       }, { passive: true });
     });
   }
 
-  // --- Sessie-controle & Inlogscherm ---
+  // --- Auth state ---
 
   function refreshAuthState() {
-    return SD.api
-      .getSession()
+    return SD.api.getSession()
       .then(function (session) {
         if (!session) {
-          // Ruim legacy "Wie ben ik?" zonder login op voor mobiele toestellen
           try { localStorage.removeItem(LEGACY_HG_KEY); } catch (e) {}
-          authState = {
-            checked: true,
-            session: null,
-            isAdmin: false,
-            huisgenootId: null,
-            huisgenootNaam: null,
-            email: null
-          };
+          authState = { checked: true, session: null, isAdmin: false, huisgenootId: null, huisgenootNaam: null, email: null };
           applyDeviceClass();
+          applyEffectiveTheme();
           return authState;
         }
-
         return Promise.all([
           SD.api.checkIsAdmin().catch(function () { return false; }),
           SD.api.linkMyAccount().catch(function () { return null; })
@@ -197,11 +265,9 @@
             email: (link && link.email) || (session.user && session.user.email) || null
           };
           applyDeviceClass();
-          if (getEffectiveDeviceMode() === 'ipad' && isAdmin) {
-            resetIpadAdminTimer();
-          } else {
-            clearIpadAdminTimer();
-          }
+          applyEffectiveTheme();
+          if (isIpadAdminActive()) resetIpadAdminTimer();
+          else clearIpadAdminTimer();
           return authState;
         });
       })
@@ -214,999 +280,647 @@
 
   function needsLoginGate() {
     if (getEffectiveDeviceMode() === 'ipad') return false;
-    if (authState.huisgenootId) return false;
-    if (authState.isAdmin) return false;
+    if (authState.huisgenootId || authState.isAdmin) return false;
     return true;
   }
 
   function showOrHideLoginGate() {
     var gate = document.getElementById('login-gate');
     if (!gate) return;
-
     if (isPasswordRecoveryMode) {
       document.body.classList.add('is-login-gate');
       gate.classList.remove('hidden');
       renderPasswordRecoveryScreen(gate);
       return;
     }
-
     if (!needsLoginGate()) {
       gate.classList.add('hidden');
       gate.innerHTML = '';
       document.body.classList.remove('is-login-gate');
       return;
     }
-
     document.body.classList.add('is-login-gate');
     gate.classList.remove('hidden');
-    renderLoginGateStep1(gate);
+    renderLoginGate(gate);
   }
 
   function renderPasswordRecoveryScreen(gate) {
     gate.innerHTML =
-      '<div class="login-card">' +
-        '<div class="login-brand-row">' +
-          '<h1 class="login-title">Nieuw wachtwoord instellen</h1>' +
-          '<span class="tag tag-orange">Herstel</span>' +
-        '</div>' +
-        '<p class="form-help" style="margin:0 0 16px 0;">Kies een nieuw wachtwoord (minimaal 6 tekens). Daarna kun je direct met dit wachtwoord inloggen.</p>' +
-        '<div id="recovery-pw-msg"></div>' +
-        '<form id="recovery-pw-form">' +
-          '<div class="form-field">' +
-            '<label class="form-label" for="recovery-pw-1">Nieuw wachtwoord</label>' +
-            '<input class="form-input" id="recovery-pw-1" type="password" minlength="6" autocomplete="new-password" required placeholder="Minimaal 6 tekens">' +
-          '</div>' +
-          '<div class="form-field">' +
-            '<label class="form-label" for="recovery-pw-2">Herhaal nieuw wachtwoord</label>' +
-            '<input class="form-input" id="recovery-pw-2" type="password" minlength="6" autocomplete="new-password" required placeholder="Nog een keer invullen">' +
-          '</div>' +
-          '<button type="submit" class="btn btn-primary btn-lg btn-full" id="recovery-pw-submit">Wachtwoord opslaan</button>' +
-        '</form>' +
-        '<div class="login-footer-actions" style="margin-top:14px;">' +
-          '<button type="button" class="btn btn-sm" id="recovery-pw-cancel">Terug naar inloggen</button>' +
+      '<div class="login-inner">' +
+        '<h1 class="ds-title">Nieuw wachtwoord</h1>' +
+        '<div class="ds-card big mt">' +
+          '<div class="ds-field"><label for="rec-pw">Nieuw wachtwoord</label><input id="rec-pw" type="password" autocomplete="new-password" placeholder="Minstens 6 tekens"></div>' +
+          '<div id="rec-err"></div>' +
+          '<button type="button" class="ds-btn main wide knop" id="rec-save">Wachtwoord opslaan</button>' +
+          '<button type="button" class="meer" id="rec-back">Terug naar inloggen</button>' +
         '</div>' +
       '</div>';
-
-    var pw1 = gate.querySelector('#recovery-pw-1');
-    if (pw1) pw1.focus();
-
-    gate.querySelector('#recovery-pw-cancel').addEventListener('click', function () {
+    gate.querySelector('#rec-back').addEventListener('click', function () {
       isPasswordRecoveryMode = false;
       clearRecoveryUrlParams();
-      refreshAuthState().then(function () {
-        showOrHideLoginGate();
-        if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
-      });
+      showOrHideLoginGate();
     });
-
-    gate.querySelector('#recovery-pw-form').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var v1 = gate.querySelector('#recovery-pw-1').value;
-      var v2 = gate.querySelector('#recovery-pw-2').value;
-      var msgBox = gate.querySelector('#recovery-pw-msg');
-      var btn = gate.querySelector('#recovery-pw-submit');
-      msgBox.innerHTML = '';
-
-      if (v1.length < 6) {
-        msgBox.innerHTML = '<div class="form-error">Gebruik minimaal 6 tekens.</div>';
+    gate.querySelector('#rec-save').addEventListener('click', function () {
+      var pw = gate.querySelector('#rec-pw').value;
+      if (pw.length < 6) {
+        gate.querySelector('#rec-err').innerHTML = '<p class="ds-error">Gebruik minstens 6 tekens.</p>';
         return;
       }
-      if (v1 !== v2) {
-        msgBox.innerHTML = '<div class="form-error">De twee wachtwoorden zijn niet gelijk.</div>';
-        return;
-      }
-
-      btn.disabled = true;
-      btn.textContent = 'Opslaan…';
-
-      SD.api
-        .updateMyPassword(v1)
+      SD.api.updateMyPassword(pw)
         .then(function () {
           isPasswordRecoveryMode = false;
           clearRecoveryUrlParams();
+          SD.dsUi.showToast('Wachtwoord gewijzigd');
           return refreshAuthState();
         })
         .then(function () {
           showOrHideLoginGate();
-          SD.utils.showToast('Nieuw wachtwoord opgeslagen!', 'success');
           if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
         })
         .catch(function (err) {
-          btn.disabled = false;
-          btn.textContent = 'Wachtwoord opslaan';
-          msgBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Kon nieuw wachtwoord niet opslaan. Vraag eventueel een nieuwe herstellink aan.') + '</div>';
+          gate.querySelector('#rec-err').innerHTML = '<p class="ds-error">' + esc((err && err.message) || 'Opslaan mislukt.') + '</p>';
         });
     });
   }
 
   function loadLoginRoster() {
-    return SD.api
-      .fetchLoginRoster()
-      .then(function (rows) {
-        if (Array.isArray(rows) && rows.length > 0) {
-          loginRosterCache = rows;
-          return rows;
-        }
-        throw new Error('empty');
-      })
-      .catch(function () {
-        // Fallback als migratie nog niet gedraaid is
-        var eff = SD.offline && SD.offline.getEffectiveState ? SD.offline.getEffectiveState() : null;
-        var hgs = (eff && eff.huisgenoten) || [];
-        return hgs.map(function (h) {
-          return { id: h.id, naam: h.naam, kleur: h.kleur, volgorde: h.volgorde, has_account: false };
-        });
+    if (loginRosterCache) return Promise.resolve(loginRosterCache);
+    return SD.api.fetchLoginRoster().then(function (list) {
+      loginRosterCache = Array.isArray(list) ? list : [];
+      return loginRosterCache;
+    });
+  }
+
+  // --- E4: Inlogscherm (namen in 2 kolommen, daarna wachtwoord, Beheer & Huis-iPad) ---
+
+  function renderLoginGate(gate) {
+    if (showLoginAdmin || showLoginIpad) {
+      var isIpadSetup = showLoginIpad;
+      gate.innerHTML =
+        '<div class="login-inner">' +
+          '<h1 class="ds-title">' + (isIpadSetup ? 'Huis-iPad instellen' : 'Beheer') + '</h1>' +
+          '<div class="ds-card big mt">' +
+            '<p class="ds-sub">' + (isIpadSetup ? 'Log één keer in als admin om dit toestel als huis-iPad in te stellen.' : 'Log in met het beheeraccount.') + '</p>' +
+            '<div class="ds-field"><label for="lg-adm-email">E-mail</label><input id="lg-adm-email" type="email" value="huizesimba1@gmail.com" autocomplete="username"></div>' +
+            '<div class="ds-field"><label for="lg-adm-pw">Wachtwoord</label><input id="lg-adm-pw" type="password" autocomplete="current-password"></div>' +
+            '<div id="lg-adm-err"></div>' +
+            '<button type="button" class="ds-btn main wide knop" id="lg-adm-submit">Inloggen</button>' +
+            '<button type="button" class="meer" id="lg-adm-back">Terug</button>' +
+          '</div>' +
+        '</div>';
+      gate.querySelector('#lg-adm-back').addEventListener('click', function () {
+        showLoginAdmin = false;
+        showLoginIpad = false;
+        renderLoginGate(gate);
       });
-  }
-
-  function renderLoginGateStep1(gate) {
-    gate.innerHTML =
-      '<div class="login-card">' +
-        '<div class="login-brand-row">' +
-          '<h1 class="login-title">Huize Simba</h1>' +
-          '<span class="tag tag-orange">Inloggen</span>' +
-        '</div>' +
-        '<p class="form-help" style="margin:0 0 16px 0;">Kies welke huisgenoot je bent om in te loggen. Huisgenoten zonder account staan grijs.</p>' +
-        '<div id="login-roster-grid" class="login-roster-grid"><div class="loading-box" style="grid-column:1/-1;">Huisgenoten laden…</div></div>' +
-        '<div class="login-footer-actions">' +
-          '<button type="button" class="btn btn-sm" id="btn-gate-admin">Admin login (MacBook)</button>' +
-          '<button type="button" class="btn btn-sm" id="btn-gate-ipad">Dit is de huis-iPad</button>' +
-        '</div>' +
-      '</div>';
-
-    gate.querySelector('#btn-gate-ipad').addEventListener('click', function () {
-      renderLoginGateAdminForm(gate, 'ipad');
-    });
-    gate.querySelector('#btn-gate-admin').addEventListener('click', function () {
-      renderLoginGateAdminForm(gate, 'macbook');
-    });
-
-    loadLoginRoster().then(function (roster) {
-      var grid = gate.querySelector('#login-roster-grid');
-      if (!grid) return;
-      if (!roster.length) {
-        grid.innerHTML = '<div class="form-error" style="grid-column:1/-1;">Geen huisgenoten gevonden. Controleer je internetverbinding.</div>';
-        return;
-      }
-      var html = '';
-      for (var i = 0; i < roster.length; i++) {
-        var h = roster[i];
-        var hasAcc = !!h.has_account;
-        html +=
-          '<button type="button" class="login-person-btn' + (hasAcc ? '' : ' is-no-account') + '"' +
-          (hasAcc ? ' data-login-hg="' + SD.utils.escapeHtml(h.id) + '"' : ' disabled') + '>' +
-            '<span class="login-person-head">' +
-              '<span class="tablet-person-dot" style="background-color:' + SD.utils.escapeHtml(SD.utils.safeTileColor(h.kleur)) + ';"></span>' +
-              '<span>' + SD.utils.escapeHtml(h.naam) + '</span>' +
-            '</span>' +
-            (!hasAcc ? '<span class="login-no-acc-label">nog geen account</span>' : '') +
-          '</button>';
-      }
-      grid.innerHTML = html;
-
-      grid.querySelectorAll('[data-login-hg]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var id = btn.getAttribute('data-login-hg');
-          var found = roster.find(function (r) { return r.id === id; });
-          if (found) renderLoginGateStep2(gate, found);
-        });
+      gate.querySelector('#lg-adm-submit').addEventListener('click', function () {
+        var em = gate.querySelector('#lg-adm-email').value.trim();
+        var pw = gate.querySelector('#lg-adm-pw').value;
+        SD.api.signInAdmin(em, pw)
+          .then(function () { return refreshAuthState(); })
+          .then(function () {
+            if (isIpadSetup) {
+              setDeviceMode('ipad');
+              return SD.api.signOutAdmin().then(function () { return refreshAuthState(); });
+            }
+            setDeviceMode('macbook');
+          })
+          .then(function () {
+            showLoginAdmin = false;
+            showLoginIpad = false;
+            showOrHideLoginGate();
+            if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
+          })
+          .catch(function (err) {
+            gate.querySelector('#lg-adm-err').innerHTML = '<p class="ds-error">' + esc((err && err.message) || 'Inloggen mislukt.') + '</p>';
+          });
       });
-    });
-  }
-
-  function renderLoginGateStep2(gate, person) {
-    gate.innerHTML =
-      '<div class="login-card">' +
-        '<div class="login-brand-row">' +
-          '<h1 class="login-title">Hoi ' + SD.utils.escapeHtml(person.naam) + '</h1>' +
-          '<button type="button" class="btn btn-sm" id="btn-login-back">Ander kiezen</button>' +
-        '</div>' +
-        '<p class="form-help" style="margin:0 0 16px 0;">Vul je wachtwoord in om in te loggen op dit toestel. Je hoeft geen e-mailadres in te vullen.</p>' +
-        '<div id="login-step2-err"></div>' +
-        '<form id="login-step2-form">' +
-          '<div class="form-field">' +
-            '<label class="form-label" for="login-hg-pw">Wachtwoord</label>' +
-            '<input class="form-input" id="login-hg-pw" type="password" autocomplete="current-password" required placeholder="Wachtwoord">' +
-          '</div>' +
-          '<button type="submit" class="btn btn-primary btn-lg btn-full" id="login-step2-submit">Inloggen als ' + SD.utils.escapeHtml(person.naam) + '</button>' +
-        '</form>' +
-        '<div style="margin-top:12px;text-align:center;">' +
-          '<button type="button" class="btn btn-sm" id="btn-login-forgot" style="background:transparent;border-color:transparent;color:var(--accent);">Wachtwoord vergeten?</button>' +
-        '</div>' +
-      '</div>';
-
-    gate.querySelector('#btn-login-back').addEventListener('click', function () {
-      renderLoginGateStep1(gate);
-    });
-    var pwEl = gate.querySelector('#login-hg-pw');
-    if (pwEl) pwEl.focus();
-
-    gate.querySelector('#btn-login-forgot').addEventListener('click', function () {
-      var forgotBtn = gate.querySelector('#btn-login-forgot');
-      var errBox = gate.querySelector('#login-step2-err');
-      forgotBtn.disabled = true;
-      forgotBtn.textContent = 'Herstellink versturen…';
-      errBox.innerHTML = '';
-
-      var redirectTo = window.location.origin + window.location.pathname;
-      SD.api
-        .requestHousematePasswordReset(person.id, redirectTo)
-        .then(function (res) {
-          forgotBtn.disabled = false;
-          forgotBtn.textContent = 'Wachtwoord vergeten?';
-          errBox.innerHTML = '<div class="form-success">' + SD.utils.escapeHtml((res && res.message) || 'Herstellink verstuurd naar je e-mailadres.') + '</div>';
-        })
-        .catch(function (err) {
-          forgotBtn.disabled = false;
-          forgotBtn.textContent = 'Wachtwoord vergeten?';
-          errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Herstelmail versturen mislukt.') + '</div>';
-        });
-    });
-
-    gate.querySelector('#login-step2-form').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var pw = pwEl.value;
-      var btn = gate.querySelector('#login-step2-submit');
-      var errBox = gate.querySelector('#login-step2-err');
-      btn.disabled = true;
-      btn.textContent = 'Bezig met inloggen…';
-      errBox.innerHTML = '';
-
-      SD.api
-        .signInByHuisgenootId(person.id, pw)
-        .then(function () {
-          return refreshAuthState();
-        })
-        .then(function () {
-          showOrHideLoginGate();
-          SD.utils.showToast('Welkom ' + person.naam + '!', 'success');
-          if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
-        })
-        .catch(function (err) {
-          btn.disabled = false;
-          btn.textContent = 'Inloggen als ' + person.naam;
-          errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Inloggen mislukt.') + '</div>';
-        });
-    });
-  }
-
-  function renderLoginGateAdminForm(gate, purpose) {
-    var isIpadSetup = purpose === 'ipad';
-    gate.innerHTML =
-      '<div class="login-card">' +
-        '<div class="login-brand-row">' +
-          '<h1 class="login-title">' + (isIpadSetup ? 'Huis-iPad instellen' : 'Admin inloggen') + '</h1>' +
-          '<button type="button" class="btn btn-sm" id="btn-admin-gate-back">Terug</button>' +
-        '</div>' +
-        '<p class="form-help" style="margin:0 0 16px 0;">' +
-          (isIpadSetup
-            ? 'Log één keer in als admin (huizesimba1@gmail.com). Daarna wordt dit toestel ingesteld als huis-iPad en automatisch weer uitgelogd als admin.'
-            : 'Log in met het admin-account van Huize Simba (huizesimba1@gmail.com) voor de MacBook-beheerweergave.') +
-        '</p>' +
-        '<div id="admin-gate-err"></div>' +
-        '<form id="admin-gate-form">' +
-          '<div class="form-field">' +
-            '<label class="form-label" for="gate-admin-email">Admin e-mailadres</label>' +
-            '<input class="form-input" id="gate-admin-email" type="email" autocomplete="username" required value="huizesimba1@gmail.com">' +
-          '</div>' +
-          '<div class="form-field">' +
-            '<label class="form-label" for="gate-admin-pw">Wachtwoord</label>' +
-            '<input class="form-input" id="gate-admin-pw" type="password" autocomplete="current-password" required>' +
-          '</div>' +
-          '<button type="submit" class="btn btn-primary btn-lg btn-full" id="gate-admin-submit">' +
-            (isIpadSetup ? 'Instellen als huis-iPad' : 'Inloggen als admin') +
-          '</button>' +
-        '</form>' +
-        '<div style="margin-top:12px;text-align:center;">' +
-          '<button type="button" class="btn btn-sm" id="btn-admin-gate-forgot" style="background:transparent;border-color:transparent;color:var(--accent);">Wachtwoord vergeten?</button>' +
-        '</div>' +
-      '</div>';
-
-    gate.querySelector('#btn-admin-gate-back').addEventListener('click', function () {
-      renderLoginGateStep1(gate);
-    });
-    var pwInput = gate.querySelector('#gate-admin-pw');
-    if (pwInput) pwInput.focus();
-
-    gate.querySelector('#btn-admin-gate-forgot').addEventListener('click', function () {
-      var email = gate.querySelector('#gate-admin-email').value.trim();
-      var errBox = gate.querySelector('#admin-gate-err');
-      var forgotBtn = gate.querySelector('#btn-admin-gate-forgot');
-      if (!email || email.indexOf('@') === -1) {
-        errBox.innerHTML = '<div class="form-error">Vul eerst een geldig e-mailadres in.</div>';
-        return;
-      }
-      forgotBtn.disabled = true;
-      forgotBtn.textContent = 'Herstellink versturen…';
-      errBox.innerHTML = '';
-      var redirectTo = window.location.origin + window.location.pathname;
-      SD.api
-        .requestEmailPasswordReset(email, redirectTo)
-        .then(function (res) {
-          forgotBtn.disabled = false;
-          forgotBtn.textContent = 'Wachtwoord vergeten?';
-          errBox.innerHTML = '<div class="form-success">' + SD.utils.escapeHtml((res && res.message) || 'Herstellink verstuurd.') + '</div>';
-        })
-        .catch(function (err) {
-          forgotBtn.disabled = false;
-          forgotBtn.textContent = 'Wachtwoord vergeten?';
-          errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Herstelmail versturen mislukt.') + '</div>';
-        });
-    });
-
-    gate.querySelector('#admin-gate-form').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var email = gate.querySelector('#gate-admin-email').value.trim();
-      var pw = pwInput.value;
-      var btn = gate.querySelector('#gate-admin-submit');
-      var errBox = gate.querySelector('#admin-gate-err');
-      btn.disabled = true;
-      btn.textContent = 'Controleren…';
-      errBox.innerHTML = '';
-
-      SD.api
-        .signInAdmin(email, pw)
-        .then(function () {
-          if (isIpadSetup) {
-            // Zet op iPad en log direct weer uit als admin
-            deviceMode = 'ipad';
-            try { localStorage.setItem(DEVICE_KEY, 'ipad'); } catch (e2) {}
-            return SD.api.signOutAdmin().then(function () {
-              return refreshAuthState();
-            }).then(function () {
-              showOrHideLoginGate();
-              SD.utils.showToast('Huis-iPad ingesteld (admin uitgelogd).', 'success');
-              if (SD.app && SD.app.onDeviceModeChanged) SD.app.onDeviceModeChanged('ipad');
-            });
-          } else {
-            return refreshAuthState().then(function () {
-              deviceMode = 'macbook';
-              try { localStorage.setItem(DEVICE_KEY, 'macbook'); } catch (e2) {}
-              applyDeviceClass();
-              showOrHideLoginGate();
-              SD.utils.showToast('Ingelogd als admin.', 'success');
-              if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
-            });
-          }
-        })
-        .catch(function (err) {
-          btn.disabled = false;
-          btn.textContent = isIpadSetup ? 'Instellen als huis-iPad' : 'Inloggen als admin';
-          errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Inloggen mislukt.') + '</div>';
-        });
-    });
-  }
-
-  // --- Gezamenlijke Instellingen-pagina (Mobiel, iPad en MacBook) ---
-
-  function renderDeviceChoicesHtml(effMode, isAdmin) {
-    return (
-      '<div class="device-choice-grid">' +
-        '<button type="button" class="device-choice-btn' + (effMode === 'mobiel' ? ' is-active' : '') + '" data-set-device="mobiel">' +
-          '<strong>Mobiel</strong><span>Standaard · Vandaag, turven, taken &amp; agenda</span>' +
-        '</button>' +
-        '<button type="button" class="device-choice-btn' + (effMode === 'ipad' ? ' is-active' : '') + '" data-set-device="ipad">' +
-          '<strong>iPad</strong><span>Huis-iPad · gedeeld turven, huistaken &amp; activiteiten</span>' +
-        '</button>' +
-        (isAdmin
-          ? '<button type="button" class="device-choice-btn' + (effMode === 'macbook' ? ' is-active' : '') + '" data-set-device="macbook">' +
-              '<strong>MacBook</strong><span>Alleen admin · brede beheerweergave</span>' +
-            '</button>'
-          : '') +
-      '</div>'
-    );
-  }
-
-  function renderSettingsPage(container, huistakenState) {
-    if (!container) return;
-
-    var effMode = getEffectiveDeviceMode();
-    var isAdmin = authState.isAdmin;
-    var isLoggedInHg = !!authState.huisgenootId;
-    var isLight = themeMode === 'light';
-
-    if (effMode === 'mobiel') {
-      var modeLabel = effMode === 'mobiel' ? 'Mobiel' : (effMode === 'ipad' ? 'iPad' : 'MacBook');
-
-      var jouwAppHtml =
-        '<div class="meer-group">' +
-          '<div class="meer-group-title">Jouw app</div>' +
-          '<section class="section-card meer-card">' +
-            '<details class="meer-accordion">' +
-              '<summary class="meer-row-summary">' +
-                '<div><strong>Pushmeldingen</strong><span>Taakmeldingen, ruilverzoeken &amp; agenda</span></div>' +
-                '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
-              '</summary>' +
-              '<div class="meer-accordion-body"><div id="settings-push-slot"></div></div>' +
-            '</details>' +
-            (isLoggedInHg
-              ? '<details class="meer-accordion">' +
-                  '<summary class="meer-row-summary">' +
-                    '<div><strong>Agenda op je telefoon</strong><span>Koppel met iPhone of Google Agenda</span></div>' +
-                    '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
-                  '</summary>' +
-                  '<div class="meer-accordion-body agenda-sync">' +
-                    '<p class="form-help" style="margin:0 0 12px 0;">Kies zelf wat er in je eigen agenda komt (iPhone of Android). Je bestaande link past zich vanzelf aan.</p>' +
-                    '<div id="ics-feed-box" style="color:var(--text-secondary);font-size:14px;">Link ophalen…</div>' +
-                  '</div>' +
-                '</details>'
-              : '') +
-            '<label class="meer-row-toggle" for="toggle-light-theme">' +
-              '<div><strong>Lichte modus</strong><span>Donker is standaard op dit toestel</span></div>' +
-              '<input type="checkbox" id="toggle-light-theme" class="theme-checkbox"' + (isLight ? ' checked' : '') + '>' +
-            '</label>' +
-            '<details class="meer-accordion">' +
-              '<summary class="meer-row-summary">' +
-                '<div><strong>Apparaatkeuze</strong><span>Nu: ' + SD.utils.escapeHtml(modeLabel) + '</span></div>' +
-                '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
-              '</summary>' +
-              '<div class="meer-accordion-body">' +
-                '<p class="form-help" style="margin:0 0 10px 0;">Kies welk type toestel dit is. De indeling past zich hierop aan en wordt op dit toestel onthouden.</p>' +
-                renderDeviceChoicesHtml(effMode, isAdmin) +
-              '</div>' +
-            '</details>' +
-          '</section>' +
-        '</div>';
-
-      var accountGroupHtml = '';
-      if (isLoggedInHg) {
-        accountGroupHtml =
-          '<div class="meer-group">' +
-            '<div class="meer-group-title">Account</div>' +
-            '<section class="section-card meer-card">' +
-              '<div class="meer-row-static">' +
-                '<div><strong>' + SD.utils.escapeHtml(authState.huisgenootNaam || 'Huisgenoot') + '</strong>' +
-                  (authState.email ? '<span>' + SD.utils.escapeHtml(authState.email) + '</span>' : '') +
-                '</div>' +
-                '<span class="tag tag-green">Ingelogd</span>' +
-              '</div>' +
-              '<details class="meer-accordion">' +
-                '<summary class="meer-row-summary">' +
-                  '<div><strong>Wachtwoord wijzigen</strong><span>Nieuw wachtwoord instellen</span></div>' +
-                  '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
-                '</summary>' +
-                '<div class="meer-accordion-body">' +
-                  '<form id="settings-pw-form">' +
-                    '<div class="form-field">' +
-                      '<label class="form-label" for="settings-new-pw">Nieuw wachtwoord</label>' +
-                      '<input class="form-input" id="settings-new-pw" type="password" minlength="6" required placeholder="Minimaal 6 tekens">' +
-                    '</div>' +
-                    '<button type="submit" class="btn btn-sm btn-primary" id="settings-pw-btn">Wachtwoord wijzigen</button>' +
-                  '</form>' +
-                '</div>' +
-              '</details>' +
-              '<button type="button" class="meer-row-btn" id="settings-logout-btn">' +
-                '<div><strong>Uitloggen</strong><span>Afmelden op deze telefoon</span></div>' +
-                '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
-              '</button>' +
-            '</section>' +
-          '</div>';
-      }
-
-      var r04State = SD.r04 && SD.r04.getState ? SD.r04.getState() : null;
-      var openShopCount = (r04State && SD.r04Logica) ? SD.r04Logica.countOpenBoodschappen(r04State.boodschappen || []) : 0;
-      var myBday = SD.r04 && SD.r04.getMyBirthday ? SD.r04.getMyBirthday() : null;
-      var bdayLabel = (myBday && SD.r04Logica)
-        ? SD.r04Logica.formatBirthdayDutch(myBday.dag, myBday.maand)
-        : 'Nog niet ingevuld';
-
-      var overzichtenHtml =
-        '<div class="meer-group">' +
-          '<div class="meer-group-title">Overzichten</div>' +
-          '<section class="section-card meer-card">' +
-            '<button type="button" class="meer-row-btn" id="meer-open-boodschappen">' +
-              '<div><strong>Boodschappenlijst</strong><span>' + (openShopCount > 0 ? openShopCount + ' open ' + (openShopCount === 1 ? 'product' : 'producten') : 'Gezamenlijke boodschappenlijst') + '</span></div>' +
-              '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
-            '</button>' +
-            (isLoggedInHg
-              ? '<button type="button" class="meer-row-btn" id="meer-open-verjaardag">' +
-                  '<div><strong>Mijn verjaardag</strong><span>' + SD.utils.escapeHtml(bdayLabel) + '</span></div>' +
-                  '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
-                '</button>'
-              : '') +
-            '<button type="button" class="meer-row-btn" id="meer-open-jaar">' +
-              '<div><strong>Jaaroverzicht</strong><span>Maandtotalen van het hele huis</span></div>' +
-              '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
-            '</button>' +
-            '<button type="button" class="meer-row-btn" id="meer-open-taakdesc">' +
-              '<div><strong>Alle taakbeschrijvingen</strong><span>Volledige checklists per huistaak</span></div>' +
-              '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
-            '</button>' +
-          '</section>' +
-        '</div>';
-
-      var beheerHtml =
-        '<div class="meer-group">' +
-          '<div class="meer-group-title">Beheer</div>' +
-          '<section class="section-card meer-card">' +
-            (isAdmin
-              ? '<div class="meer-row-static">' +
-                  '<div><strong>Admin actief</strong><span>' + SD.utils.escapeHtml(authState.email || 'huizesimba1@gmail.com') + '</span></div>' +
-                  '<span class="tag tag-orange">Admin</span>' +
-                '</div>' +
-                '<button type="button" class="meer-row-btn" id="settings-open-admin-btn">' +
-                  '<div><strong>Adminpaneel openen</strong><span>Huisgenoten, rooster &amp; standen</span></div>' +
-                  '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
-                '</button>' +
-                '<button type="button" class="meer-row-btn" id="settings-admin-logout-btn">' +
-                  '<div><strong>Uitloggen als admin</strong><span>Terug naar normale toegang</span></div>' +
-                  '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
-                '</button>'
-              : '<details class="meer-accordion">' +
-                  '<summary class="meer-row-summary">' +
-                    '<div><strong>Admin-login</strong><span>Alleen voor huisbeheer</span></div>' +
-                    '<span class="meer-row-chevron" aria-hidden="true">' + SD.utils.ICONS.chevronRight + '</span>' +
-                  '</summary>' +
-                  '<div class="meer-accordion-body">' +
-                    '<p class="form-help" style="margin:0 0 12px 0;">Alleen voor het huisbeheer (<code>huizesimba1@gmail.com</code>). Na inloggen kun je ook de MacBook-weergave kiezen.</p>' +
-                    '<div id="settings-admin-err"></div>' +
-                    '<form id="settings-admin-login-form">' +
-                      '<div class="form-field">' +
-                        '<label class="form-label" for="settings-admin-email">E-mailadres</label>' +
-                        '<input class="form-input" id="settings-admin-email" type="email" autocomplete="username" required value="huizesimba1@gmail.com">' +
-                      '</div>' +
-                      '<div class="form-field">' +
-                        '<label class="form-label" for="settings-admin-pw">Wachtwoord</label>' +
-                        '<input class="form-input" id="settings-admin-pw" type="password" autocomplete="current-password" required>' +
-                      '</div>' +
-                      '<button type="submit" class="btn btn-primary btn-full" id="settings-admin-submit">Inloggen als admin</button>' +
-                    '</form>' +
-                  '</div>' +
-                '</details>') +
-          '</section>' +
-        '</div>';
-
-      container.innerHTML =
-        '<div class="settings-stack">' +
-          '<h1 class="meer-page-title">Instellingen &amp; meer</h1>' +
-          jouwAppHtml +
-          accountGroupHtml +
-          overzichtenHtml +
-          beheerHtml +
-        '</div>';
-
-      var openShopBtn = container.querySelector('#meer-open-boodschappen');
-      if (openShopBtn) {
-        openShopBtn.addEventListener('click', function () {
-          if (SD.app && SD.app.openPhoneBoodschappen) SD.app.openPhoneBoodschappen('meer');
-        });
-      }
-      var openVerjaardagBtn = container.querySelector('#meer-open-verjaardag');
-      if (openVerjaardagBtn) {
-        openVerjaardagBtn.addEventListener('click', function () {
-          if (SD.r04 && SD.r04.openMijnVerjaardagModal) SD.r04.openMijnVerjaardagModal();
-        });
-      }
-      var openJaarBtn = container.querySelector('#meer-open-jaar');
-      if (openJaarBtn) {
-        openJaarBtn.addEventListener('click', function () {
-          if (SD.jaaroverzicht && SD.jaaroverzicht.open) SD.jaaroverzicht.open();
-        });
-      }
-      var openTaakDescBtn = container.querySelector('#meer-open-taakdesc');
-      if (openTaakDescBtn) {
-        openTaakDescBtn.addEventListener('click', function () {
-          if (SD.huistaken && SD.huistaken.openAllDescriptionsModal) {
-            SD.huistaken.openAllDescriptionsModal();
-          }
-        });
-      }
-
-      bindSettingsCommonEvents(container, huistakenState, isLoggedInHg);
       return;
     }
 
-    var deviceHtml =
-      '<section class="section-card">' +
-        '<h2 class="section-card-title">Apparaat</h2>' +
-        '<p class="form-help" style="margin:0 0 12px 0;">Kies welk type toestel dit is. De indeling past zich hierop aan en wordt op dit toestel onthouden.</p>' +
-        renderDeviceChoicesHtml(effMode, isAdmin) +
-      '</section>';
-
-    var themeHtml =
-      '<section class="section-card">' +
-        '<h2 class="section-card-title">Weergave &amp; thema</h2>' +
-        '<label class="theme-toggle-row" for="toggle-light-theme">' +
-          '<div>' +
-            '<div class="admin-item-title">Lichte modus gebruiken</div>' +
-            '<div class="admin-item-meta">Donker is standaard; vink aan voor een licht thema op dit toestel.</div>' +
+    if (pickedLoginPerson) {
+      var p = pickedLoginPerson;
+      gate.innerHTML =
+        '<div class="login-inner">' +
+          '<h1 class="ds-title">Huize Simba</h1>' +
+          '<div class="ds-card big mt" style="margin-top:20px">' +
+            '<div class="kop">' + person(p.naam, p.kleur) + '<div class="grow ds-item">Hoi ' + esc(p.naam) + '</div><button type="button" class="ds-btn calm" id="lg-switch">Wissel</button></div>' +
+            '<form id="lg-pw-form">' +
+              '<div class="ds-field"><label for="lg-pw">Wachtwoord</label><input id="lg-pw" type="password" autocomplete="current-password"></div>' +
+              '<div id="lg-err"></div>' +
+              '<button type="submit" class="ds-btn main wide knop" id="lg-submit">Inloggen</button>' +
+            '</form>' +
+            '<button type="button" class="meer" style="margin:6px 0 -8px" id="lg-forgot">Wachtwoord vergeten</button>' +
           '</div>' +
-          '<input type="checkbox" id="toggle-light-theme" class="theme-checkbox"' + (isLight ? ' checked' : '') + '>' +
-        '</label>' +
-      '</section>';
-
-    var pushPlaceholder = '';
-
-    var icsHtml = '';
-    if (isLoggedInHg) {
-      icsHtml =
-        '<section class="section-card agenda-sync">' +
-          '<h2 class="section-card-title">Agenda op je telefoon</h2>' +
-          '<p class="form-help" style="margin:0 0 12px 0;">Zet je huistaken en de huisactiviteiten waarvoor je bent uitgenodigd in je eigen agenda (iPhone of Android). Ruil je een taak of komt er een huisavond bij, dan past je agenda zich vanzelf aan.</p>' +
-          '<div id="ics-feed-box" style="color:var(--text-secondary);font-size:14px;">Link ophalen…</div>' +
-        '</section>';
-    }
-
-    var accountHtml = '';
-    if (isLoggedInHg) {
-      accountHtml =
-        '<section class="section-card">' +
-          '<h2 class="section-card-title">Jouw account</h2>' +
-          '<div class="form-success" style="margin-bottom:12px;">Ingelogd als <strong>' + SD.utils.escapeHtml(authState.huisgenootNaam || 'Huisgenoot') + '</strong>' +
-            (authState.email ? ' (' + SD.utils.escapeHtml(authState.email) + ')' : '') + '</div>' +
-          '<form id="settings-pw-form">' +
-            '<div class="form-field">' +
-              '<label class="form-label" for="settings-new-pw">Nieuw wachtwoord instellen</label>' +
-              '<input class="form-input" id="settings-new-pw" type="password" minlength="6" required placeholder="Minimaal 6 tekens">' +
-            '</div>' +
-            '<button type="submit" class="btn btn-sm btn-primary" id="settings-pw-btn">Wachtwoord wijzigen</button>' +
-          '</form>' +
-          '<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle);">' +
-            '<button type="button" class="btn btn-full" id="settings-logout-btn">Uitloggen</button>' +
-          '</div>' +
-        '</section>';
-    }
-
-    var adminHtml =
-      '<section class="section-card">' +
-        '<h2 class="section-card-title">Admin</h2>' +
-        (isAdmin
-          ? '<div class="form-success" style="margin-bottom:12px;">Ingelogd als admin (' + SD.utils.escapeHtml(authState.email || 'huizesimba1@gmail.com') + ').' +
-              (effMode === 'ipad' ? ' Op de huis-iPad word je na 10 minuten zonder activiteit automatisch uitgelogd.' : '') +
-            '</div>' +
-            '<div class="task-actions-stack">' +
-              (effMode !== 'macbook'
-                ? '<button type="button" class="btn btn-primary btn-full" id="settings-open-admin-btn">Adminpaneel openen</button>'
-                : '') +
-              '<button type="button" class="btn btn-full" id="settings-admin-logout-btn">Uitloggen als admin</button>' +
-            '</div>'
-          : '<p class="form-help" style="margin:0 0 12px 0;">Alleen voor het huisbeheer (<code>huizesimba1@gmail.com</code>). Na inloggen kun je ook de MacBook-weergave kiezen.</p>' +
-            '<div id="settings-admin-err"></div>' +
-            '<form id="settings-admin-login-form">' +
-              '<div class="form-field">' +
-                '<label class="form-label" for="settings-admin-email">E-mailadres</label>' +
-                '<input class="form-input" id="settings-admin-email" type="email" autocomplete="username" required value="huizesimba1@gmail.com">' +
-              '</div>' +
-              '<div class="form-field">' +
-                '<label class="form-label" for="settings-admin-pw">Wachtwoord</label>' +
-                '<input class="form-input" id="settings-admin-pw" type="password" autocomplete="current-password" required>' +
-              '</div>' +
-              '<button type="submit" class="btn btn-primary btn-full" id="settings-admin-submit">Inloggen als admin</button>' +
-            '</form>') +
-      '</section>';
-
-    container.innerHTML =
-      '<div class="settings-stack">' +
-        deviceHtml +
-        themeHtml +
-        pushPlaceholder +
-        icsHtml +
-        accountHtml +
-        adminHtml +
-      '</div>';
-
-    bindSettingsCommonEvents(container, huistakenState, isLoggedInHg);
-  }
-
-  function bindSettingsCommonEvents(container, huistakenState, isLoggedInHg) {
-
-    // 1. Apparaatkeuze
-    container.querySelectorAll('[data-set-device]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var nextMode = btn.getAttribute('data-set-device');
-        setDeviceMode(nextMode);
+        '</div>';
+      gate.querySelector('#lg-switch').addEventListener('click', function () {
+        pickedLoginPerson = null;
+        renderLoginGate(gate);
       });
-    });
-
-    // 2. Thema
-    var lightToggle = container.querySelector('#toggle-light-theme');
-    if (lightToggle) {
-      lightToggle.addEventListener('change', function () {
-        applyTheme(lightToggle.checked ? 'light' : 'dark', true);
+      gate.querySelector('#lg-forgot').addEventListener('click', function () {
+        SD.api.requestHousematePasswordReset(p.id)
+          .then(function () { SD.dsUi.showToast('Je krijgt een mail met een link'); })
+          .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Kon resetmail niet sturen.', { isError: true }); });
       });
-    }
-
-    // 3. Push-sectie op Mobiel
-    var pushSlot = container.querySelector('#settings-push-slot');
-    if (pushSlot && SD.pushUi && SD.pushUi.renderPushSection) {
-      SD.pushUi.renderPushSection(pushSlot, huistakenState, authState.huisgenootId);
-    }
-
-    // 4. Agenda-koppeling (alle ingelogde huisgenoten)
-    if (isLoggedInHg) {
-      loadIcsFeedBox(container.querySelector('#ics-feed-box'), false);
-    }
-
-    // 5. Wachtwoord wijzigen & Uitloggen
-    var pwForm = container.querySelector('#settings-pw-form');
-    if (pwForm) {
-      pwForm.addEventListener('submit', function (e) {
+      gate.querySelector('#lg-pw-form').addEventListener('submit', function (e) {
         e.preventDefault();
-        var newPw = container.querySelector('#settings-new-pw').value;
-        var btn = container.querySelector('#settings-pw-btn');
+        var pw = gate.querySelector('#lg-pw').value;
+        var btn = gate.querySelector('#lg-submit');
         btn.disabled = true;
-        btn.textContent = 'Opslaan…';
-        SD.api
-          .updateMyPassword(newPw)
+        SD.api.signInByHuisgenootId(p.id, pw)
+          .then(function () { return refreshAuthState(); })
           .then(function () {
-            container.querySelector('#settings-new-pw').value = '';
-            btn.disabled = false;
-            btn.textContent = 'Wachtwoord wijzigen';
-            SD.utils.showToast('Wachtwoord gewijzigd.', 'success');
-          })
-          .catch(function (err) {
-            btn.disabled = false;
-            btn.textContent = 'Wachtwoord wijzigen';
-            SD.utils.showToast(err.message || 'Wachtwoord wijzigen mislukt.', 'error');
-          });
-      });
-    }
-
-    var logoutBtn = container.querySelector('#settings-logout-btn');
-    if (logoutBtn) {
-      logoutBtn.addEventListener('click', function () {
-        SD.api.signOutAdmin().then(function () {
-          return refreshAuthState();
-        }).then(function () {
-          SD.utils.showToast('Uitgelogd.', 'info');
-          showOrHideLoginGate();
-          if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
-        });
-      });
-    }
-
-    // 6. Admin login / open / logout
-    var openAdminBtn = container.querySelector('#settings-open-admin-btn');
-    if (openAdminBtn) {
-      openAdminBtn.addEventListener('click', function () {
-        if (SD.admin && SD.admin.open) SD.admin.open();
-      });
-    }
-
-    var adminLogoutBtn = container.querySelector('#settings-admin-logout-btn');
-    if (adminLogoutBtn) {
-      adminLogoutBtn.addEventListener('click', function () {
-        clearIpadAdminTimer();
-        SD.api.signOutAdmin().then(function () {
-          if (deviceMode === 'macbook') {
-            deviceMode = 'mobiel';
-            try { localStorage.setItem(DEVICE_KEY, 'mobiel'); } catch (e) {}
-          }
-          return refreshAuthState();
-        }).then(function () {
-          SD.utils.showToast('Uitgelogd als admin.', 'info');
-          showOrHideLoginGate();
-          if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
-        });
-      });
-    }
-
-    var adminLoginForm = container.querySelector('#settings-admin-login-form');
-    if (adminLoginForm) {
-      adminLoginForm.addEventListener('submit', function (e) {
-        e.preventDefault();
-        var email = container.querySelector('#settings-admin-email').value.trim();
-        var pw = container.querySelector('#settings-admin-pw').value;
-        var btn = container.querySelector('#settings-admin-submit');
-        var errBox = container.querySelector('#settings-admin-err');
-        btn.disabled = true;
-        btn.textContent = 'Bezig met inloggen…';
-        errBox.innerHTML = '';
-
-        SD.api
-          .signInAdmin(email, pw)
-          .then(function () {
-            return refreshAuthState();
-          })
-          .then(function () {
-            SD.utils.showToast('Ingelogd als admin.', 'success');
+            pickedLoginPerson = null;
+            showOrHideLoginGate();
             if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
           })
           .catch(function (err) {
             btn.disabled = false;
-            btn.textContent = 'Inloggen als admin';
-            errBox.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Inloggen mislukt.') + '</div>';
+            gate.querySelector('#lg-err').innerHTML = '<p class="ds-error">' + esc((err && err.message) || 'Wachtwoord klopt niet.') + '</p>';
           });
       });
+      return;
     }
-  }
 
-  function detectPhoneOs() {
-    var ua = (navigator.userAgent || '').toLowerCase();
-    if (/android/.test(ua)) return 'android';
-    // iPadOS meldt zich als Mac; het aanraakscherm verraadt het
-    if (/iphone|ipad|ipod/.test(ua) || (/macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'ios';
-    return 'other';
-  }
-
-  function copyAgendaLink(text, inputEl) {
-    function fallbackCopy() {
-      if (!inputEl) return;
-      inputEl.select();
-      try { document.execCommand('copy'); } catch (e) { /* niets */ }
-      SD.utils.showToast('Agenda-link gekopieerd!', 'success');
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () {
-        SD.utils.showToast('Agenda-link gekopieerd!', 'success');
-      }, fallbackCopy);
-    } else {
-      fallbackCopy();
-    }
-  }
-
-  function renderAgendaPrefSwitchHtml(id, prefKey, title, subtitle, checked) {
-    var esc = SD.utils.escapeHtml;
-    return (
-      '<label class="r05-switch-row" for="' + esc(id) + '">' +
-        '<div class="r05-switch-text">' +
-          '<strong>' + esc(title) + '</strong>' +
-          '<span>' + esc(subtitle) + '</span>' +
+    gate.innerHTML =
+      '<div class="login-inner">' +
+        '<h1 class="ds-title">Huize Simba</h1>' +
+        '<p class="ds-sub" style="margin:4px 0 20px">Wie ben je?</p>' +
+        '<div id="lg-roster"><div class="ds-skel" style="height:260px"></div></div>' +
+        '<div class="half" style="margin-top:20px">' +
+          '<button type="button" class="ds-btn calm" id="lg-beheer">Beheer</button>' +
+          '<button type="button" class="ds-btn calm" id="lg-ipad">Huis-iPad</button>' +
         '</div>' +
-        '<span class="r05-switch">' +
-          '<input type="checkbox" id="' + esc(id) + '" data-ics-pref="' + esc(prefKey) + '"' + (checked ? ' checked' : '') + '>' +
-          '<span class="r05-switch-slider" aria-hidden="true"></span>' +
-        '</span>' +
-      '</label>'
-    );
-  }
-
-  function buildAgendaSyncHtml(httpsUrl, webcalUrl, googleUrl, os, voorkeuren) {
-    var esc = SD.utils.escapeHtml;
-    var prefs = SD.r05Logica
-      ? SD.r05Logica.normalizeAgendaPrefs(voorkeuren)
-      : { huisactiviteiten: true, samen_eten_woonkamer: false, verjaardagen: false, huistaak: true };
-
-    var prefsHtml =
-      '<div class="r05-ics-prefs">' +
-        '<div class="r05-ics-group">' +
-          '<div class="r05-ics-group-title">Huis</div>' +
-          '<div class="r05-ics-card">' +
-            renderAgendaPrefSwitchHtml('ics-pref-huisactiviteiten', 'huisactiviteiten', 'Huisactiviteiten', 'Uitgenodigde huisavonden en activiteiten', prefs.huisactiviteiten) +
-            renderAgendaPrefSwitchHtml('ics-pref-samen-eten', 'samen_eten_woonkamer', 'Samen eten en woonkamer', 'Eetpolls en woonkamerreserveringen', prefs.samen_eten_woonkamer) +
-            renderAgendaPrefSwitchHtml('ics-pref-verjaardagen', 'verjaardagen', 'Verjaardagen', 'Verjaardagen van huisgenoten', prefs.verjaardagen) +
-          '</div>' +
-        '</div>' +
-        '<div class="r05-ics-group">' +
-          '<div class="r05-ics-group-title">Persoonlijk</div>' +
-          '<div class="r05-ics-card">' +
-            renderAgendaPrefSwitchHtml('ics-pref-huistaak', 'huistaak', 'Mijn huistaak', 'Jouw huistaken op de uitvoerdagen', prefs.huistaak) +
-          '</div>' +
-        '</div>' +
-        '<p class="form-help" style="margin:8px 0 12px 0;">Wijzigingen werken direct in je bestaande agenda-link; je hoeft geen nieuwe link toe te voegen. Agenda-apps verversen zelf met vertraging (iPhone meestal elk uur, Google Agenda soms na een paar uur tot een dag).</p>' +
       '</div>';
 
-    var iosBtn =
-      '<a class="btn' + (os !== 'android' ? ' btn-primary' : '') + ' agenda-sync-btn" id="btn-ics-apple" href="' + esc(webcalUrl) + '">' +
-        'iPhone / Apple Agenda' +
-      '</a>';
-    var googleBtn =
-      '<a class="btn' + (os === 'android' ? ' btn-primary' : '') + ' agenda-sync-btn" id="btn-ics-google" href="' + esc(googleUrl) + '" target="_blank" rel="noopener">' +
-        'Android / Google Agenda' +
-      '</a>';
+    gate.querySelector('#lg-beheer').addEventListener('click', function () { showLoginAdmin = true; renderLoginGate(gate); });
+    gate.querySelector('#lg-ipad').addEventListener('click', function () { showLoginIpad = true; renderLoginGate(gate); });
 
-    var iosSteps =
-      '<div class="agenda-sync-steps">' +
-        '<strong>iPhone</strong>' +
-        '<ol>' +
-          '<li>Tik hierboven op <b>iPhone / Apple Agenda</b> en kies <b>Abonneer</b>. Tik daarna op <b>Voeg toe</b> en dan op <b>Gereed</b>.</li>' +
-          '<li>Krijg je een lijst met afspraken en de knop <b>Voeg alle toe</b>? Tik daar <b>niet</b> op: dan krijg je een kopie die nooit meer wordt bijgewerkt. Doe dan stap 3.</li>' +
-          '<li>Tik op <b>Kopieer link</b>. Ga naar <b>Instellingen → Apps → Agenda → Agenda-accounts → Voeg account toe → Andere → Voeg agenda-abonnement toe</b>. Plak de link, tik op <b>Volgende</b> en dan op <b>Bewaar</b>.</li>' +
-        '</ol>' +
-        '<p class="form-help" style="margin:6px 0 0 0;">Je iPhone ververst meestal ongeveer elk uur.</p>' +
+    loadLoginRoster().then(function (list) {
+      var box = gate.querySelector('#lg-roster');
+      if (!box) return;
+      box.innerHTML = '<div class="namen">' +
+        list.map(function (h) {
+          return '<button type="button" class="ds-card" data-lg-id="' + esc(h.id) + '">' +
+            person(h.naam, h.kleur) + '<span class="ds-item lijn">' + esc(h.naam) + '</span>' +
+          '</button>';
+        }).join('') +
       '</div>';
-
-    var androidSteps =
-      '<div class="agenda-sync-steps">' +
-        '<strong>Android (Google Agenda)</strong>' +
-        '<ol>' +
-          '<li>Tik hierboven op <b>Android / Google Agenda</b>. Kies het Google-account waarmee je Google Agenda gebruikt en tik op <b>Toevoegen</b>.</li>' +
-          '<li>Lukt dat niet op je telefoon? De app Google Agenda kan zelf geen link toevoegen. Doe het dan één keer op een computer: tik op <b>Kopieer link</b> en stuur de link naar jezelf. Open op de computer <b>calendar.google.com</b>, klik links bij <b>Andere agenda\'s</b> op <b>+</b> en dan op <b>Via URL</b>. Plak de link en klik op <b>Agenda toevoegen</b>.</li>' +
-          '<li>Zie je de agenda daarna niet op je telefoon? Open de app <b>Google Agenda</b>, tik op <b>☰ → Instellingen</b>, tik op <b>Huize Simba</b> en zet <b>Synchroniseren</b> aan.</li>' +
-        '</ol>' +
-        '<p class="form-help" style="margin:6px 0 0 0;">Google ververst traag: een wijziging kan een paar uur duren, soms tot een dag. Dat kun je niet sneller zetten.</p>' +
-      '</div>';
-
-    return (
-      prefsHtml +
-      '<div class="agenda-sync-actions">' +
-        (os === 'android' ? googleBtn + iosBtn : iosBtn + googleBtn) +
-      '</div>' +
-      '<input type="text" class="form-input" id="ics-url-input" readonly value="' + esc(httpsUrl) + '" style="font-size:13px;margin:10px 0 8px 0;">' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-        '<button type="button" class="btn btn-sm" id="btn-copy-ics">Kopieer link</button>' +
-        '<button type="button" class="btn btn-sm" id="btn-regen-ics">Nieuwe link maken</button>' +
-      '</div>' +
-      '<details class="agenda-sync-help">' +
-        '<summary>Lukt het niet? Stap voor stap</summary>' +
-        (os === 'android' ? androidSteps + iosSteps : iosSteps + androidSteps) +
-        '<div class="agenda-sync-steps">' +
-          '<strong>Goed om te weten</strong>' +
-          '<ul>' +
-            '<li>De agenda werkt één kant op: wat je in je eigen agenda verandert, komt niet terug in de app.</li>' +
-            '<li>Deze link is alleen van jou. Deel hem niet: wie hem heeft, ziet jouw huistaken.</li>' +
-            '<li><b>Nieuwe link maken</b> zet de oude link uit. Voeg daarna de nieuwe link opnieuw toe en verwijder de oude agenda.</li>' +
-          '</ul>' +
-        '</div>' +
-      '</details>'
-    );
+      box.querySelectorAll('[data-lg-id]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var id = btn.getAttribute('data-lg-id');
+          pickedLoginPerson = list.find(function (x) { return x.id === id; }) || null;
+          renderLoginGate(gate);
+        });
+      });
+    }).catch(function () {
+      var box = gate.querySelector('#lg-roster');
+      if (box) box.innerHTML = '<p class="ds-error">Kon namenlijst niet laden.</p>';
+    });
   }
 
-  function loadIcsFeedBox(box, regenerate) {
-    if (!box) return;
-    box.innerHTML = '<span style="color:var(--text-secondary);">Link ' + (regenerate ? 'vernieuwen' : 'ophalen') + '…</span>';
-    SD.api
-      .getOrCreateAgendaToken(regenerate)
-      .then(function (res) {
+  // --- Subpanelen voor Meer ---
+
+  function openMeldingenInstellingenPanel() {
+    var showHelp = false;
+    var status = {
+      loading: true,
+      supported: true,
+      iosNotInstalled: false,
+      permission: 'default',
+      configured: false,
+      publicKey: '',
+      subscribed: (SD.pushUi && SD.pushUi.isSubscribed) ? SD.pushUi.isSubscribed() : false,
+      reason: ''
+    };
+    var busy = false;
+
+    function buildHtml() {
+      var enabled = !!status.subscribed;
+      var canToggle = !status.loading && !status.iosNotInstalled && status.supported && status.configured && status.permission !== 'denied';
+      var subText = status.loading
+        ? 'Stand controleren…'
+        : (status.reason || 'Je taak, ruilen, eten en activiteiten');
+      return (
+        '<button type="button" class="i-btn" id="mi-info" aria-expanded="' + (showHelp ? 'true' : 'false') + '" aria-label="Uitleg" style="margin:0 0 8px">' + ic('info') + '</button>' +
+        (showHelp ? '<p class="uitleg">Op een iPhone werken meldingen alleen als de app op je beginscherm staat. Open hem in Safari, tik op het deelicoon en kies Zet op beginscherm. Op Android: open Chrome, tik op de drie puntjes en kies App installeren.</p>' : '') +
+        '<div>' +
+          '<button type="button" class="ds-row" role="switch" aria-checked="' + (enabled ? 'true' : 'false') + '" id="mi-tog"' + (busy ? ' disabled' : '') + '>' +
+            '<span class="grow"><span class="ds-item lijn">Meldingen op dit toestel</span><span class="ds-sub">' + esc(subText) + '</span></span>' +
+            '<span class="ds-toggle"></span>' +
+          '</button>' +
+        '</div>' +
+        (!status.loading && status.reason
+          ? '<p class="ds-sub" style="margin:10px 4px 0">' + esc(status.reason) + '</p>'
+          : '') +
+        (enabled && !status.loading
+          ? '<button type="button" class="ds-btn calm wide mt" id="mi-test">Stuur een testmelding</button>'
+          : '')
+      );
+    }
+
+    function refreshStatus() {
+      if (!SD.pushUi || typeof SD.pushUi.getStatus !== 'function') {
+        status.loading = false;
+        status.supported = false;
+        status.reason = 'Meldingen zijn op dit toestel nog niet beschikbaar.';
+        if (SD.dsUi.isPanelOpen()) SD.dsUi.updatePanelContent(buildHtml(), bind);
+        return;
+      }
+      SD.pushUi.getStatus().then(function (st) {
+        status = Object.assign({ loading: false }, st);
+        if (st.iosNotInstalled || !st.supported || st.permission === 'denied') showHelp = true;
+        if (SD.dsUi.isPanelOpen()) SD.dsUi.updatePanelContent(buildHtml(), bind);
+      }).catch(function () {
+        status.loading = false;
+        status.reason = 'Kon de status van meldingen niet ophalen.';
+        if (SD.dsUi.isPanelOpen()) SD.dsUi.updatePanelContent(buildHtml(), bind);
+      });
+    }
+
+    function bind(body) {
+      body.querySelector('#mi-info').addEventListener('click', function () {
+        showHelp = !showHelp;
+        SD.dsUi.updatePanelContent(buildHtml(), bind);
+      });
+      body.querySelector('#mi-tog').addEventListener('click', function () {
+        if (busy) return;
+        if (!SD.pushUi) { SD.dsUi.showToast('Meldingen zijn op dit toestel nog niet beschikbaar.'); return; }
+        if (status.loading) return;
+        if (status.subscribed) {
+          busy = true;
+          SD.dsUi.updatePanelContent(buildHtml(), bind);
+          SD.pushUi.unsubscribe().then(function () {
+            busy = false;
+            SD.dsUi.showToast('Meldingen uitgezet op dit toestel');
+            refreshStatus();
+          }).catch(function (err) {
+            busy = false;
+            SD.dsUi.showToast((err && err.message) || 'Uitzetten mislukt.', { isError: true });
+            SD.dsUi.updatePanelContent(buildHtml(), bind);
+          });
+          return;
+        }
+        if (status.iosNotInstalled || !status.supported || !status.configured || status.permission === 'denied') {
+          showHelp = true;
+          SD.dsUi.showToast(status.reason || 'Meldingen kunnen op dit toestel niet aan.', { isError: true });
+          SD.dsUi.updatePanelContent(buildHtml(), bind);
+          return;
+        }
+        // Belangrijk: roep subscribe() direct in de tik-handler aan zodat iOS Safari de toestemmingsvraag toont
+        busy = true;
+        var prom = SD.pushUi.subscribe(authState.huisgenootId, status.publicKey);
+        prom.then(function () {
+          busy = false;
+          SD.dsUi.showToast('Meldingen staan aan');
+          refreshStatus();
+        }).catch(function (err) {
+          busy = false;
+          showHelp = true;
+          SD.dsUi.showToast((err && err.message) || 'Meldingen aanzetten lukt nog niet.', { isError: true });
+          refreshStatus();
+        });
+      });
+      var testBtn = body.querySelector('#mi-test');
+      if (testBtn) {
+        testBtn.addEventListener('click', function () {
+          testBtn.disabled = true;
+          var sendFn = (SD.pushUi && SD.pushUi.sendTest)
+            ? SD.pushUi.sendTest(authState.huisgenootId)
+            : SD.api.sendTestNotification(authState.huisgenootId);
+          sendFn
+            .then(function () { testBtn.disabled = false; SD.dsUi.showToast('Testmelding verstuurd'); })
+            .catch(function (err) { testBtn.disabled = false; SD.dsUi.showToast((err && err.message) || 'Testmelding mislukt.', { isError: true }); });
+        });
+      }
+    }
+
+    SD.dsUi.openPanel({ title: 'Meldingen', html: buildHtml(), onRender: bind });
+    refreshStatus();
+  }
+
+  function openAgendaSyncPanel() {
+    var showHelp = false;
+    var loaded = null;
+    var errMsg = '';
+
+    function buildHtml() {
+      if (errMsg) return '<p class="ds-error">' + esc(errMsg) + '</p>';
+      if (!loaded) return '<div class="ds-skel" style="height:220px"></div>';
+      var p = loaded.prefs;
+      var togRow = function (key, label) {
+        return '<button type="button" class="ds-row" role="switch" aria-checked="' + (p[key] ? 'true' : 'false') + '" data-sync-k="' + key + '">' +
+          '<span class="grow"><span class="ds-item lijn">' + label + '</span></span>' +
+          '<span class="ds-toggle"></span>' +
+        '</button>';
+      };
+      return (
+        '<button type="button" class="i-btn" id="sy-info" aria-expanded="' + (showHelp ? 'true' : 'false') + '" aria-label="Uitleg" style="margin:0 0 6px">' + ic('info') + '</button>' +
+        (showHelp ? '<p class="uitleg">iPhone: tik op Zet in Apple Agenda en kies Abonneer. Android: kies je Google-account en tik op Toevoegen. Agenda-apps verversen zelf met vertraging (iPhone meestal elk uur, Google soms na een dag). Wijzigingen werken direct in je bestaande link.</p>' : '') +
+        '<p class="ds-sub">Huis</p>' +
+        '<div>' +
+          togRow('huisactiviteiten', 'Huisactiviteiten') +
+          togRow('samen_eten_woonkamer', 'Samen eten en woonkamer') +
+          togRow('verjaardagen', 'Verjaardagen') +
+        '</div>' +
+        '<p class="ds-sub mt">Persoonlijk</p>' +
+        '<div>' + togRow('huistaak', 'Mijn huistaak') + '</div>' +
+        '<a class="ds-btn main wide knop" href="' + esc(loaded.webcalUrl) + '">Zet in Apple Agenda</a>' +
+        '<div class="half">' +
+          '<a class="ds-btn calm" href="' + esc(loaded.googleUrl) + '" target="_blank" rel="noopener">Google Agenda</a>' +
+          '<button type="button" class="ds-btn calm" id="sy-copy">Kopieer link</button>' +
+        '</div>' +
+        '<button type="button" class="meer" style="margin:8px 0 -12px" id="sy-regen">Nieuwe link maken</button>'
+      );
+    }
+
+    function fetchToken(regen) {
+      loaded = null;
+      errMsg = '';
+      SD.api.getOrCreateAgendaToken(regen).then(function (res) {
         var token = res && res.token;
         if (!token) throw new Error('Geen token ontvangen.');
-        var prefs = SD.r05Logica
-          ? SD.r05Logica.normalizeAgendaPrefs(res && res.voorkeuren)
-          : { huisactiviteiten: true, samen_eten_woonkamer: false, verjaardagen: false, huistaak: true };
         var path = '/api/agenda/' + token + '.ics';
         var httpsUrl = window.location.origin + path;
         var webcalUrl = 'webcal://' + window.location.host + path;
         var googleUrl = 'https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(webcalUrl);
-        box.innerHTML = buildAgendaSyncHtml(httpsUrl, webcalUrl, googleUrl, detectPhoneOs(), prefs);
-
-        var prefInputs = box.querySelectorAll('[data-ics-pref]');
-        function syncInputsToPrefs(targetPrefs) {
-          prefInputs.forEach(function (inp) {
-            var k = inp.getAttribute('data-ics-pref');
-            if (k in targetPrefs) inp.checked = !!targetPrefs[k];
-          });
-        }
-
-        prefInputs.forEach(function (inp) {
-          inp.addEventListener('change', function () {
-            if (SD.app && SD.app.isOnline && !SD.app.isOnline()) {
-              syncInputsToPrefs(prefs);
-              SD.utils.showToast('Geen internetverbinding. Voorkeuren niet opgeslagen.', 'error');
-              return;
-            }
-            var nextPrefs = {
-              huisactiviteiten: prefs.huisactiviteiten,
-              samen_eten_woonkamer: prefs.samen_eten_woonkamer,
-              verjaardagen: prefs.verjaardagen,
-              huistaak: prefs.huistaak
-            };
-            prefInputs.forEach(function (el) {
-              var k = el.getAttribute('data-ics-pref');
-              if (k in nextPrefs) nextPrefs[k] = !!el.checked;
-              el.disabled = true;
-            });
-
-            SD.api
-              .setAgendaVoorkeuren(nextPrefs)
-              .then(function (saveRes) {
-                prefs = (SD.r05Logica && saveRes && saveRes.voorkeuren)
-                  ? SD.r05Logica.normalizeAgendaPrefs(saveRes.voorkeuren)
-                  : nextPrefs;
-                syncInputsToPrefs(prefs);
-                SD.utils.showToast('Agenda-voorkeuren opgeslagen.', 'success');
-              })
-              .catch(function (err) {
-                syncInputsToPrefs(prefs);
-                SD.utils.showToast((err && err.message) || 'Kon agenda-voorkeuren niet opslaan.', 'error');
-              })
-              .then(function () {
-                prefInputs.forEach(function (el) { el.disabled = false; });
-              });
-          });
-        });
-
-        box.querySelector('#btn-copy-ics').addEventListener('click', function () {
-          copyAgendaLink(httpsUrl, box.querySelector('#ics-url-input'));
-        });
-
-        box.querySelector('#btn-regen-ics').addEventListener('click', function () {
-          var ok = window.confirm('Weet je het zeker? De huidige link stopt dan met werken. Je moet de nieuwe link daarna opnieuw aan je agenda toevoegen.');
-          if (ok) loadIcsFeedBox(box, true);
-        });
-      })
-      .catch(function (err) {
-        box.innerHTML = '<div class="form-error" style="margin:0;">' + SD.utils.escapeHtml(err.message || 'Kon agenda-link niet ophalen.') + '</div>';
+        var prefs = SD.r05Logica ? SD.r05Logica.normalizeAgendaPrefs(res && res.voorkeuren) : { huisactiviteiten: true, samen_eten_woonkamer: false, verjaardagen: false, huistaak: true };
+        loaded = { httpsUrl: httpsUrl, webcalUrl: webcalUrl, googleUrl: googleUrl, prefs: prefs };
+        if (SD.dsUi.isPanelOpen()) SD.dsUi.updatePanelContent(buildHtml(), bind);
+      }).catch(function (err) {
+        errMsg = (err && err.message) || 'Kon agenda-link niet ophalen.';
+        if (SD.dsUi.isPanelOpen()) SD.dsUi.updatePanelContent(buildHtml(), bind);
       });
+    }
+
+    function bind(body) {
+      var infoBtn = body.querySelector('#sy-info');
+      if (infoBtn) infoBtn.addEventListener('click', function () { showHelp = !showHelp; SD.dsUi.updatePanelContent(buildHtml(), bind); });
+      body.querySelectorAll('[data-sync-k]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var k = btn.getAttribute('data-sync-k');
+          var next = Object.assign({}, loaded.prefs);
+          next[k] = !next[k];
+          loaded.prefs = next;
+          btn.setAttribute('aria-checked', next[k] ? 'true' : 'false');
+          SD.api.setAgendaVoorkeuren(next).catch(function (err) {
+            loaded.prefs[k] = !next[k];
+            btn.setAttribute('aria-checked', loaded.prefs[k] ? 'true' : 'false');
+            SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true });
+          });
+        });
+      });
+      var copyBtn = body.querySelector('#sy-copy');
+      if (copyBtn) copyBtn.addEventListener('click', function () {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(loaded.httpsUrl).then(function () { SD.dsUi.showToast('Link gekopieerd'); });
+        } else {
+          SD.dsUi.showToast(loaded.httpsUrl);
+        }
+      });
+      var regenBtn = body.querySelector('#sy-regen');
+      if (regenBtn) regenBtn.addEventListener('click', function () {
+        // H3: bevestiging vooraf bij onomkeerbare actie
+        SD.dsUi.confirmIrreversible({
+          title: 'Nieuwe link maken?',
+          body: 'Je oude link stopt dan. Je moet de nieuwe zelf weer in je agenda zetten.',
+          confirmLabel: 'Nieuwe link maken',
+          danger: true,
+          onConfirm: function () {
+            fetchToken(true);
+            SD.dsUi.showToast('Nieuwe link gemaakt');
+          }
+        });
+      });
+    }
+
+    SD.dsUi.openPanel({ title: 'Agenda op je telefoon', html: buildHtml(), onRender: bind });
+    fetchToken(false);
+  }
+
+  function openDevicePanel() {
+    var eff = getEffectiveDeviceMode();
+    var choices = [
+      ['mobiel', 'Telefoon', 'device-mobile'],
+      ['ipad', 'Huis-iPad', 'device-tablet']
+    ];
+    if (authState.isAdmin) choices.push(['macbook', 'MacBook, beheer', 'laptop']);
+    SD.dsUi.openPanel({
+      title: 'Dit toestel',
+      html: '<div class="vakjes">' +
+        choices.map(function (c) {
+          return '<button type="button" class="ds-row" role="radio" aria-checked="' + (eff === c[0] ? 'true' : 'false') + '" data-dev-pick="' + c[0] + '">' +
+            tile(c[2], '') + '<span class="grow ds-item">' + c[1] + '</span><span class="vink">' + ic('check') + '</span>' +
+          '</button>';
+        }).join('') +
+      '</div>',
+      onRender: function (body) {
+        body.querySelectorAll('[data-dev-pick]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            setDeviceMode(btn.getAttribute('data-dev-pick'));
+            SD.dsUi.closePanel();
+          });
+        });
+      }
+    });
+  }
+
+  function openPasswordPanel() {
+    SD.dsUi.openPanel({
+      title: 'Wachtwoord wijzigen',
+      html:
+        '<div class="ds-field"><label for="pw-new">Nieuw wachtwoord</label><input id="pw-new" type="password" autocomplete="new-password"></div>' +
+        '<div id="pw-err"></div>' +
+        '<button type="button" class="ds-btn main wide knop" id="pw-save">Opslaan</button>',
+      onRender: function (body) {
+        body.querySelector('#pw-save').addEventListener('click', function () {
+          var val = body.querySelector('#pw-new').value;
+          if (val.length < 6) {
+            body.querySelector('#pw-err').innerHTML = '<p class="ds-error">Gebruik minstens 6 tekens</p>';
+            return;
+          }
+          SD.api.updateMyPassword(val).then(function () {
+            SD.dsUi.closePanel();
+            SD.dsUi.showToast('Wachtwoord gewijzigd');
+          }).catch(function (err) {
+            body.querySelector('#pw-err').innerHTML = '<p class="ds-error">' + esc((err && err.message) || 'Opslaan mislukt.') + '</p>';
+          });
+        });
+      }
+    });
+  }
+
+  function openBeheerLoginPanel() {
+    if (authState.isAdmin) {
+      if (getEffectiveDeviceMode() === 'ipad') {
+        openBeheerFromIpad();
+      } else {
+        setDeviceMode('macbook');
+      }
+      return;
+    }
+    SD.dsUi.openPanel({
+      title: 'Beheer openen',
+      html:
+        '<p class="ds-sub">Alleen met de beheerlogin.</p>' +
+        '<div class="ds-field"><label for="bh-email">E-mail</label><input id="bh-email" type="email" value="huizesimba1@gmail.com"></div>' +
+        '<div class="ds-field"><label for="bh-pw">Wachtwoord</label><input id="bh-pw" type="password" autocomplete="current-password"></div>' +
+        '<div id="bh-err"></div>' +
+        '<button type="button" class="ds-btn main wide knop" id="bh-submit">Inloggen</button>',
+      onRender: function (body) {
+        body.querySelector('#bh-submit').addEventListener('click', function () {
+          SD.api.signInAdmin(body.querySelector('#bh-email').value.trim(), body.querySelector('#bh-pw').value)
+            .then(function () { return refreshAuthState(); })
+            .then(function () {
+              SD.dsUi.closePanel();
+              if (getEffectiveDeviceMode() === 'ipad') {
+                openBeheerFromIpad();
+              } else {
+                setDeviceMode('macbook');
+              }
+            })
+            .catch(function (err) {
+              body.querySelector('#bh-err').innerHTML = '<p class="ds-error">' + esc((err && err.message) || 'Inloggen mislukt.') + '</p>';
+            });
+        });
+      }
+    });
+  }
+
+  // --- E3 / F / G1: Meer / Instellingen renderen ---
+
+  function renderSettingsPage(container) {
+    if (!container) return;
+    var eff = getEffectiveDeviceMode();
+    var isDark = document.documentElement.classList.contains('dark');
+    var devLabel = eff === 'ipad' ? 'Huis-iPad' : (eff === 'macbook' ? 'MacBook, beheer' : 'Telefoon');
+
+    if (eff === 'macbook') {
+      container.innerHTML =
+        '<header class="ds-top"><h1 class="ds-title">Instellingen</h1></header>' +
+        '<div style="max-width:560px"><div class="ds-list">' +
+          (ipadBeheerReturn
+            ? '<button type="button" class="ds-row" id="st-back-ipad">' +
+                tile('device-tablet', 'a') + '<span class="grow"><span class="ds-item lijn">Terug naar Huis-iPad</span><span class="ds-sub">Beheer sluiten en terug naar turven</span></span>' + ic('caret-right') +
+              '</button>'
+            : '') +
+          '<button type="button" class="ds-row" role="switch" aria-checked="' + (isDark ? 'true' : 'false') + '" id="st-dark">' +
+            tile('moon', '') + '<span class="grow"><span class="ds-item lijn">Donker</span></span><span class="ds-toggle"></span>' +
+          '</button>' +
+          '<button type="button" class="ds-row" id="st-device">' +
+            tile('laptop', '') + '<span class="grow"><span class="ds-item lijn">Dit toestel</span><span class="ds-sub">' + esc(devLabel) + '</span></span>' + ic('caret-right') +
+          '</button>' +
+          '<button type="button" class="ds-row" id="st-logout">' +
+            tile('sign-out', '') + '<span class="grow"><span class="ds-item lijn">Uitloggen</span><span class="ds-sub">' + esc(authState.email || 'Admin') + '</span></span>' + ic('caret-right') +
+          '</button>' +
+        '</div></div>';
+    } else if (eff === 'ipad') {
+      container.innerHTML =
+        '<header class="ds-top"><h1 class="ds-title">Meer</h1></header>' +
+        '<div style="max-width:640px"><div class="ds-list">' +
+          '<button type="button" class="ds-row" id="st-jaar">' +
+            tile('chart-bar', 'a') + '<span class="grow"><span class="ds-item lijn">Jaaroverzicht</span></span>' + ic('caret-right') +
+          '</button>' +
+          '<button type="button" class="ds-row" role="switch" aria-checked="' + (ipadAutoDark ? 'true' : 'false') + '" id="st-autodark">' +
+            tile('moon', '') + '<span class="grow"><span class="ds-item lijn">\'s Avonds donker</span><span class="ds-sub">Van 20:00 tot 08:00</span></span><span class="ds-toggle"></span>' +
+          '</button>' +
+          (!ipadAutoDark
+            ? '<button type="button" class="ds-row" role="switch" aria-checked="' + (isDark ? 'true' : 'false') + '" id="st-dark">' +
+                tile('moon', '') + '<span class="grow"><span class="ds-item lijn">Donker</span></span><span class="ds-toggle"></span>' +
+              '</button>'
+            : '') +
+          '<button type="button" class="ds-row" id="st-device">' +
+            tile('device-tablet', '') + '<span class="grow"><span class="ds-item lijn">Dit toestel</span><span class="ds-sub">Huis-iPad</span></span>' + ic('caret-right') +
+          '</button>' +
+          '<button type="button" class="ds-row" id="st-beheer">' +
+            tile('shield', '') + '<span class="grow"><span class="ds-item lijn">Beheer openen</span><span class="ds-sub">Gaat na 10 minuten vanzelf dicht</span></span>' + ic('caret-right') +
+          '</button>' +
+        '</div></div>';
+    } else {
+      // Telefoon (E3)
+      var r04 = SD.r04 && SD.r04.getState ? SD.r04.getState() : null;
+      var shopCount = r04 ? (r04.boodschappen || []).filter(function (b) { return !b.gekocht_op; }).length : 0;
+      var bday = SD.r04 && SD.r04.getMyBirthday ? SD.r04.getMyBirthday() : null;
+      var bdayLabel = bday && SD.r04Logica ? SD.r04Logica.formatBirthdayDutch(bday.dag, bday.maand) : 'Nog niet ingevuld';
+      var meColor = '#3F83A8';
+      var ht = SD.huistaken && SD.huistaken.getState ? SD.huistaken.getState() : null;
+      var meRow = ht && (ht.huisgenoten || []).find(function (h) { return h.id === authState.huisgenootId; });
+      if (meRow && meRow.kleur) meColor = meRow.kleur;
+
+      container.innerHTML =
+        '<header class="ds-top"><h1 class="ds-title">Meer</h1></header>' +
+        '<div class="ds-list">' +
+          '<div class="ds-row">' + person(authState.huisgenootNaam || '?', meColor) +
+            '<span class="grow"><span class="ds-item lijn">' + esc(authState.huisgenootNaam || 'Huisgenoot') + '</span>' +
+            (authState.email ? '<span class="ds-sub wrap-anywhere">' + esc(authState.email) + '</span>' : '') + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<h2 class="ds-section">Van het huis</h2><div class="ds-list">' +
+          '<button type="button" class="ds-row" id="st-shop">' + tile('basket', 'a') + '<span class="grow"><span class="ds-item lijn">Boodschappen</span><span class="ds-sub">' + (shopCount ? (shopCount + ' op de lijst') : 'Alles in huis') + '</span></span>' + ic('caret-right') + '</button>' +
+          '<button type="button" class="ds-row" id="st-jaar">' + tile('chart-bar', 'a') + '<span class="grow"><span class="ds-item lijn">Jaaroverzicht</span></span>' + ic('caret-right') + '</button>' +
+        '</div>' +
+        '<h2 class="ds-section">Deze app</h2><div class="ds-list">' +
+          '<button type="button" class="ds-row" id="st-meld">' + tile('bell-f', '') + '<span class="grow"><span class="ds-item lijn">Meldingen</span></span>' + ic('caret-right') + '</button>' +
+          '<button type="button" class="ds-row" id="st-sync">' + tile('calendar-blank', '') + '<span class="grow"><span class="ds-item lijn">Agenda op je telefoon</span></span>' + ic('caret-right') + '</button>' +
+          '<button type="button" class="ds-row" role="switch" aria-checked="' + (isDark ? 'true' : 'false') + '" id="st-dark">' + tile('moon', '') + '<span class="grow"><span class="ds-item lijn">Donker</span></span><span class="ds-toggle"></span></button>' +
+          '<button type="button" class="ds-row" id="st-device">' + tile('device-mobile', '') + '<span class="grow"><span class="ds-item lijn">Dit toestel</span><span class="ds-sub">' + esc(devLabel) + '</span></span>' + ic('caret-right') + '</button>' +
+        '</div>' +
+        '<h2 class="ds-section">Account</h2><div class="ds-list">' +
+          '<button type="button" class="ds-row" id="st-bday">' + tile('cake', 'c') + '<span class="grow"><span class="ds-item lijn">Jouw verjaardag</span><span class="ds-sub">' + esc(bdayLabel) + '</span></span>' + ic('caret-right') + '</button>' +
+          '<button type="button" class="ds-row" id="st-pw">' + tile('lock', '') + '<span class="grow"><span class="ds-item lijn">Wachtwoord wijzigen</span></span>' + ic('caret-right') + '</button>' +
+          '<button type="button" class="ds-row" id="st-logout">' + tile('sign-out', '') + '<span class="grow"><span class="ds-item lijn">Uitloggen</span></span>' + ic('caret-right') + '</button>' +
+        '</div>' +
+        '<h2 class="ds-section">Beheer</h2><div class="ds-list">' +
+          '<button type="button" class="ds-row" id="st-beheer">' + tile('shield', '') + '<span class="grow"><span class="ds-item lijn">Beheer openen</span><span class="ds-sub">Alleen met de beheerlogin</span></span>' + ic('caret-right') + '</button>' +
+        '</div>';
+    }
+
+    var backIpadBtn = container.querySelector('#st-back-ipad');
+    if (backIpadBtn) backIpadBtn.addEventListener('click', closeBeheerToIpad);
+    var darkBtn = container.querySelector('#st-dark');
+    if (darkBtn) darkBtn.addEventListener('click', function () {
+      var next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+      applyTheme(next, true);
+      renderSettingsPage(container);
+    });
+    var autoDarkBtn = container.querySelector('#st-autodark');
+    if (autoDarkBtn) autoDarkBtn.addEventListener('click', function () {
+      setIpadAutoDark(!ipadAutoDark);
+      renderSettingsPage(container);
+    });
+    var devBtn = container.querySelector('#st-device');
+    if (devBtn) devBtn.addEventListener('click', openDevicePanel);
+    var jaarBtn = container.querySelector('#st-jaar');
+    if (jaarBtn) jaarBtn.addEventListener('click', function () { SD.jaaroverzicht.open(); });
+    var shopBtn = container.querySelector('#st-shop');
+    if (shopBtn) shopBtn.addEventListener('click', function () { SD.r04.openBoodschappenPanel(); });
+    var meldBtn = container.querySelector('#st-meld');
+    if (meldBtn) meldBtn.addEventListener('click', openMeldingenInstellingenPanel);
+    var syncBtn = container.querySelector('#st-sync');
+    if (syncBtn) syncBtn.addEventListener('click', openAgendaSyncPanel);
+    var bdayBtn = container.querySelector('#st-bday');
+    if (bdayBtn) bdayBtn.addEventListener('click', function () {
+      SD.r04.openMijnVerjaardagModal(function () { if (SD.app && SD.app.renderAll) SD.app.renderAll(); });
+    });
+    var pwBtn = container.querySelector('#st-pw');
+    if (pwBtn) pwBtn.addEventListener('click', openPasswordPanel);
+    var beheerBtn = container.querySelector('#st-beheer');
+    if (beheerBtn) beheerBtn.addEventListener('click', openBeheerLoginPanel);
+    var logoutBtn = container.querySelector('#st-logout');
+    if (logoutBtn) logoutBtn.addEventListener('click', function () {
+      clearIpadAdminTimer();
+      SD.api.signOutAdmin().then(function () {
+        if (deviceMode === 'macbook') {
+          deviceMode = 'mobiel';
+          try { localStorage.setItem(DEVICE_KEY, 'mobiel'); } catch (e) {}
+        }
+        return refreshAuthState();
+      }).then(function () {
+        if (SD.vandaag && SD.vandaag.resetPopupCheck) SD.vandaag.resetPopupCheck();
+        showOrHideLoginGate();
+        if (SD.app && SD.app.onAuthChanged) SD.app.onAuthChanged();
+      });
+    });
   }
 
   loadStoredPreferences();
@@ -1216,8 +930,12 @@
   SD.settings = {
     getDeviceMode: getEffectiveDeviceMode,
     setDeviceMode: setDeviceMode,
+    openBeheerFromIpad: openBeheerFromIpad,
+    closeBeheerToIpad: closeBeheerToIpad,
     getTheme: getTheme,
     applyTheme: applyTheme,
+    isIpadAutoDark: isIpadAutoDark,
+    setIpadAutoDark: setIpadAutoDark,
     getAuthState: function () { return authState; },
     refreshAuthState: refreshAuthState,
     needsLoginGate: needsLoginGate,

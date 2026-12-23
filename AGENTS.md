@@ -3,10 +3,14 @@
 Gelezen door Antigravity (Gemini) en Claude Code. Werkwijze: Claude chat schrijft eisen en opdrachten in `docs/`, Antigravity bouwt op een branch, Claude Code controleert en merget.
 
 ## Project
-- Dashboard en huisapp voor studentenhuis Huize Simba (turven, huistaken, agenda, meldingen, verjaardagen, samen eten, woonkamer reserveren en boodschappenlijst; mobiel, huis-iPad en MacBook-admin).
-- Indeling (r03 Fase 1 + r04 Fase 2): Mobiel heeft 5 hoofdtabs (**Vandaag | Turven | Taken | Agenda | Meer**, max. 3 segmenten per onderdeel; Boodschappenlijst opent als subscherm vanaf Vandaag en Meer); Huis-iPad heeft **Turven | Huistaken | Agenda** + tandwiel rechts (`Instellingen`) zonder Vandaag, plus knop `Boodschappen` op Turven en `+ Toevoegen` in Agenda via "Wie ben je?"; MacBook-admin heeft 4 zijbalkgroepen (*Algemeen* incl. Boodschappenlijst, *Turven & huis*, *Rooster & agenda*, *Systeem*).
-- Ronde 04 modules: `public/js/r04-logica.js` (pure logica), `public/js/r04-ui.js` (pop-ups, formulieren, agenda-items en boodschappenlijst), `supabase/migration_r04.sql` en lokale testserver `tests/mock/server.js`.
-- Ronde 05 modules: `public/js/r05-logica.js` (meldingen-routering, voorkeuren en push-TTL), `public/js/r05-ui.js` (belletje in mobiele bovenbalk en meldingenlijst), agenda-schakelaars in `public/js/settings.js` + `api/agenda/[token].js`, push-TTL in `api/_push-helper.js` + `api/_notify-channel.js`, en `supabase/migration_r05.sql`.
+- Dashboard en huisapp voor studentenhuis Huize Simba (turven, huistaken, agenda, meldingen, verjaardagen, samen eten, woonkamer reserveren en boodschappenlijst; mobiel, huis-iPad en MacBook-beheer).
+- Designsysteem: volg altijd [`DESIGN.md`](DESIGN.md) en daarna `../../Designsysteem/01-regels.md` (bij verschil gaat `DESIGN.md` voor). Kleuren en maten staan op één plek: `public/css/thema.css`, `public/css/basis.css` en `public/css/app.css`.
+- Indeling (ronde 06):
+  - **Telefoon:** 5 hoofdtabs (**Vandaag | Turven | Taken | Agenda | Meer**, max. 3 segmenten per tab). Belletje rechtsboven op Vandaag. Boodschappen en Jaaroverzicht openen als paneel vanuit Vandaag of Meer.
+  - **Huis-iPad (liggend):** balk links met 6 onderdelen (**Turven | Bak tijden | Anytimers | Taken | Agenda | Meer**). Turven is het beginscherm. "Wie ben je?" alleen bij toevoegen aan agenda/boodschappen (vervalt bij sluiten of na 60s). Automatisch donker 20:00–08:00 NL.
+  - **MacBook (beheer):** balk links in 5 groepen (*Overzicht*, *Huis*, *Turven*, *Planning*, *App*; 12 onderdelen). Tabellen met 400px zijpaneel rechts (`public/js/macbook.js`; `public/js/admin.js` is een dunne brug).
+- Ronde 06 modules: `public/js/ds-icons.js`, `public/js/ds-ui.js`, `public/js/r06-logica.js`, `public/js/macbook.js`, `public/css/thema.css`, `public/css/basis.css`, `public/css/app.css`, `supabase/migration_r06.sql` en `supabase/migration_r06_na_live.sql`.
+- Eerdere modules (nog actief in r06-stijl): `public/js/r04-logica.js`, `public/js/r04-ui.js`, `public/js/r05-logica.js`, `public/js/r05-ui.js`, `public/js/bak-tijden.js`, `public/js/anytimers.js`, `public/js/huistaken.js`, `public/js/agenda.js`, `public/js/datumprikker.js`, `public/js/vandaag.js`, `public/js/settings.js`, `public/js/nav-ui.js`, `public/js/clock-wakelock.js` en lokale testserver `tests/mock/server.js`.
 - Stack: statische HTML/CSS/JS in `public/` (geen build-stap), serverfuncties in `api/` (Node, CommonJS) · Hosting: Vercel · Database: Supabase (gedeeld).
 - Taal: alles in het Nederlands (interface, teksten, commits, documenten).
 - Josse is geen programmeur: leg keuzes kort uit in gewone taal.

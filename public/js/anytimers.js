@@ -1,581 +1,479 @@
 /* ============================================================================
-   Huize Simba — Anytimers UI (Telefoon & Huis-iPad)
+   Huize Simba — Anytimers (Telefoon C5–C6, Huis-iPad F3 & MacBook whiteboard)
+   - Telefoon: Van jou (direct Inzetten, geen "Afgerond"-knop), Op jou,
+     Laatst ingezet (max 3 nieuwste incl. oude afgerond zonder undo)
+   - Huis-iPad: 11x11 whiteboard (kolom = van, rij = op) + Laatst ingezet
+   - MacBook: hergebruikt exact hetzelfde whiteboard met +/- aantal aanpassen
    ============================================================================ */
 
 (function (global) {
   'use strict';
 
   var SD = global.SD || {};
-
   var cachedState = null;
   var loadingPromise = null;
-  var expandedOpId = null;
-  var pendingDeleteId = null;
-  var ipadSelectedHouderId = null;
-  var ipadInactivityTimer = null;
-  var IPAD_IDLE_MS = 60 * 1000;
+  var loadError = false;
+  var showInfo = false;
+  var lastRenderOpts = null;
+
+  function esc(str) { return SD.utils.escapeHtml(str); }
+  function ic(name) { return SD.dsIcons.icon(name); }
+  function tile(name, cat, extra) { return SD.dsIcons.tile(name, cat, extra); }
+  function person(naam, kleur, extra) { return SD.dsIcons.person(naam, kleur, extra); }
+
+  function shortDate(iso) {
+    if (!iso) return '';
+    return SD.dsUi.formatShortDate(String(iso).slice(0, 10));
+  }
+
+  function buildHgMap(st) {
+    var map = {};
+    ((st && st.huisgenoten) || []).forEach(function (h) { map[h.id] = h; });
+    return map;
+  }
 
   function loadState(force) {
     if (loadingPromise && !force) return loadingPromise;
-    if (!SD.api || !SD.api.fetchAnytimersState) return Promise.resolve(cachedState);
-    loadingPromise = SD.api
-      .fetchAnytimersState()
+    loadError = false;
+    loadingPromise = SD.api.fetchAnytimersState()
       .then(function (data) {
-        cachedState = data;
         loadingPromise = null;
+        cachedState = data;
+        loadError = false;
+        if (SD.app && SD.app.renderAll) SD.app.renderAll();
         return data;
       })
       .catch(function (err) {
         loadingPromise = null;
+        loadError = true;
+        if (SD.app && SD.app.renderAll) SD.app.renderAll();
         throw err;
       });
     return loadingPromise;
   }
 
-  function getState() {
-    return cachedState;
-  }
-
-  function buildHgMap(huisgenoten) {
-    var map = {};
-    (huisgenoten || []).forEach(function (h) {
-      map[h.id] = h;
-    });
-    return map;
-  }
-
-  function clearIpadIdleTimer() {
-    if (ipadInactivityTimer) {
-      clearTimeout(ipadInactivityTimer);
-      ipadInactivityTimer = null;
-    }
-  }
-
-  function resetIpadIdleTimer(onExpire) {
-    clearIpadIdleTimer();
-    if (!ipadSelectedHouderId) return;
-    ipadInactivityTimer = setTimeout(function () {
-      ipadInactivityTimer = null;
-      ipadSelectedHouderId = null;
-      expandedOpId = null;
-      pendingDeleteId = null;
-      if (typeof onExpire === 'function') onExpire();
-    }, IPAD_IDLE_MS);
-  }
-
-  function renderMijnAnytimersHtml(state, houderId, options) {
-    var opts = options || {};
-    var huisgenoten = (state && state.huisgenoten) || [];
-    var actieveHgs = huisgenoten.filter(function (h) { return h.actief !== false; });
-    var hgMap = buildHgMap(huisgenoten);
-    var anytimers = (state && state.anytimers) || [];
-
-    var mijn = SD.anytimerLogica
-      ? SD.anytimerLogica.berekenMijnAnytimers(anytimers, houderId, hgMap)
-      : { beschikbaarPerPersoon: [], ingezetLijst: [] };
-
-    var andereActieve = actieveHgs.filter(function (h) { return h.id !== houderId; });
-
-    // 0. "Op mij": wie heeft een anytimer op mij (F4), alleen lezen
-    var opMij = SD.anytimerLogica ? SD.anytimerLogica.berekenOpMij(anytimers, houderId, hgMap) : [];
-    var opMijTotaal = opMij.reduce(function (t, g) { return t + g.aantal; }, 0);
-    var opMijHtml = !opMij.length
-      ? '<p style="margin:0;color:var(--text-secondary);">Niemand heeft een anytimer op jou.</p>'
-      : opMij.map(function (g) {
-          var kl = SD.utils.safeTileColor(g.houder_kleur);
-          return (
-            '<div class="r02-any-row"><div class="r02-any-row-main"><div class="r02-any-person">' +
-              '<span class="r02-color-dot" style="background-color:' + SD.utils.escapeHtml(kl) + ';"></span>' +
-              '<span class="r02-any-name">' + SD.utils.escapeHtml(g.houder_naam) + ' &middot; <strong class="tabular">' + g.aantal + '</strong></span>' +
-            '</div></div></div>'
-          );
-        }).join('');
-    var opMijCardHtml =
-      '<section class="section-card" id="any-op-mij">' +
-        '<h2 class="section-card-title" style="margin-bottom:4px;">Op mij (' + opMijTotaal + ')</h2>' +
-        '<p class="form-help" style="margin:0 0 10px 0;">Wie heeft een anytimer op ' + (opts.showIpadHeader ? SD.utils.escapeHtml(opts.houderNaam || 'deze persoon') : 'jou') + '.</p>' +
-        opMijHtml +
-      '</section>';
-
-    // 1. Overzicht "Mijn anytimers" (I1, I3, I4)
-    var lijstHtml = '';
-    if (!mijn.beschikbaarPerPersoon.length) {
-      lijstHtml =
-        '<div class="r02-empty-state">' +
-          '<p style="margin:0 0 10px 0;color:var(--text-secondary);">Je hebt nog geen anytimers.</p>' +
-          '<button type="button" class="btn btn-primary btn-sm" id="any-jump-add">Anytimer erbij</button>' +
-        '</div>';
-    } else {
-      lijstHtml = mijn.beschikbaarPerPersoon.map(function (grp) {
-        var isExp = expandedOpId === grp.op_id;
-        var col = SD.utils.safeTileColor(grp.op_kleur);
-        var itemsHtml = '';
-        if (isExp) {
-          itemsHtml =
-            '<div class="r02-any-sublist">' +
-              grp.items.map(function (it) {
-                var isDel = pendingDeleteId === it.id;
-                return (
-                  '<div class="r02-any-subitem">' +
-                    '<div style="min-width:0;flex:1;">' +
-                      '<div style="font-size:13px;font-weight:600;color:var(--text-primary);">' +
-                        SD.utils.escapeHtml(it.reden ? it.reden : 'Anytimer') +
-                      '</div>' +
-                      '<div style="font-size:11px;color:var(--text-muted);">' +
-                        SD.utils.escapeHtml(SD.utils.formatDutchDateTime(it.aangemaakt_op)) +
-                      '</div>' +
-                    '</div>' +
-                    (!isDel
-                      ? '<button type="button" class="btn btn-sm btn-danger" data-any-ask-del="' + SD.utils.escapeHtml(it.id) + '">Verwijderen</button>'
-                      : '<div style="display:flex;gap:6px;">' +
-                          '<button type="button" class="btn btn-sm btn-danger" data-any-confirm-del="' + SD.utils.escapeHtml(it.id) + '">Ja</button>' +
-                          '<button type="button" class="btn btn-sm" data-any-cancel-del="' + SD.utils.escapeHtml(it.id) + '">Nee</button>' +
-                        '</div>') +
-                  '</div>'
-                );
-              }).join('') +
-            '</div>';
-        }
-
-        return (
-          '<div class="r02-any-row">' +
-            '<div class="r02-any-row-main">' +
-              '<div class="r02-any-person">' +
-                '<span class="r02-color-dot" style="background-color:' + SD.utils.escapeHtml(col) + ';"></span>' +
-                '<span class="r02-any-name">' + SD.utils.escapeHtml(grp.op_naam) + ' &middot; <strong class="tabular">' + grp.aantal + '</strong></span>' +
-              '</div>' +
-              '<div class="r02-any-actions">' +
-                '<button type="button" class="btn btn-sm" data-any-toggle-exp="' + SD.utils.escapeHtml(grp.op_id) + '">' + (isExp ? 'Sluit' : 'Details') + '</button>' +
-                '<button type="button" class="btn btn-sm btn-primary" data-any-inzetten="' + SD.utils.escapeHtml(grp.op_id) + '">Inzetten</button>' +
-              '</div>' +
-            '</div>' +
-            itemsHtml +
-          '</div>'
-        );
-      }).join('');
-    }
-
-    // 2. "Ingezet, nog af te ronden" (I4, I5)
-    var ingezetHtml = '';
-    if (mijn.ingezetLijst.length > 0) {
-      ingezetHtml =
-        '<section class="section-card">' +
-          '<h2 class="section-card-title" style="margin-bottom:10px;">Ingezet, nog af te ronden (' + mijn.ingezetLijst.length + ')</h2>' +
-          mijn.ingezetLijst.map(function (it) {
-            return (
-              '<div class="r02-any-row">' +
-                '<div class="r02-any-row-main">' +
-                  '<div style="min-width:0;flex:1;">' +
-                    '<div style="font-size:15px;font-weight:700;color:var(--text-primary);">' + SD.utils.escapeHtml(it.op_naam) + '</div>' +
-                    '<div style="font-size:12px;color:var(--text-secondary);">' +
-                      'Ingezet op ' + SD.utils.escapeHtml(SD.utils.formatDutchDateTime(it.ingezet_op)) +
-                      (it.reden ? ' · ' + SD.utils.escapeHtml(it.reden) : '') +
-                    '</div>' +
-                  '</div>' +
-                  '<div class="r02-any-actions">' +
-                    '<button type="button" class="btn btn-sm btn-primary" data-any-afronden="' + SD.utils.escapeHtml(it.id) + '">Afgerond</button>' +
-                    '<button type="button" class="btn btn-sm" data-any-annuleren="' + SD.utils.escapeHtml(it.id) + '">Annuleren</button>' +
-                  '</div>' +
-                '</div>' +
-              '</div>'
-            );
-          }).join('') +
-        '</section>';
-    }
-
-    // 3. Formulier "Anytimer erbij" (I2)
-    var opOptions = andereActieve.map(function (h) {
-      return '<option value="' + SD.utils.escapeHtml(h.id) + '">' + SD.utils.escapeHtml(h.naam) + '</option>';
-    }).join('');
-
-    var addCardHtml =
-      '<section class="section-card" id="any-add-card">' +
-        '<h2 class="section-card-title" style="margin-bottom:10px;">Anytimer erbij</h2>' +
-        (andereActieve.length === 0
-          ? '<p class="form-help" style="margin:0;">Geen andere actieve huisgenoten gevonden.</p>'
-          : '<form id="any-add-form">' +
-              '<div class="form-field">' +
-                '<label class="form-label" for="any-op-select">Op wie heb je een anytimer?</label>' +
-                '<select class="form-select" id="any-op-select" required>' + opOptions + '</select>' +
-              '</div>' +
-              '<div class="form-field">' +
-                '<label class="form-label" for="any-reden-input">Reden (optioneel, max 60 tekens)</label>' +
-                '<input class="form-input" id="any-reden-input" type="text" maxlength="60" placeholder="Bijv. gewonnen met pokeren">' +
-              '</div>' +
-              '<button type="submit" class="btn btn-primary btn-full" id="any-add-submit">Anytimer erbij</button>' +
-            '</form>') +
-      '</section>';
-
-    var headerRow = opts.showIpadHeader
-      ? '<div class="r02-ipad-panel-head">' +
-          '<div>' +
-            '<div style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);font-weight:700;">Mijn anytimers</div>' +
-            '<h2 style="margin:2px 0 0 0;font-family:var(--font-display);font-size:22px;">' + SD.utils.escapeHtml(opts.houderNaam || '') + '</h2>' +
-          '</div>' +
-          '<button type="button" class="btn btn-sm" id="any-ipad-done">Klaar</button>' +
-        '</div>'
-      : '';
+  function buildWhiteboardHtml(state) {
+    var hgs = ((state && state.huisgenoten) || []).filter(function (h) { return h.actief !== false; });
+    var matrix = SD.anytimerLogica
+      ? SD.anytimerLogica.berekenHuisMatrix((state && state.anytimers) || [], hgs)
+      : { huisgenoten: hgs, rows: [] };
 
     return (
-      headerRow +
-      '<div id="any-error-box"></div>' +
-      opMijCardHtml +
-      '<section class="section-card" id="any-van-mij">' +
-        '<h2 class="section-card-title" style="margin-bottom:4px;">Van mij</h2>' +
-        '<p class="form-help" style="margin:0 0 10px 0;">Op wie ' + (opts.showIpadHeader ? SD.utils.escapeHtml(opts.houderNaam || 'deze persoon') + ' een anytimer heeft' : 'heb jij een anytimer') + '.</p>' +
-        lijstHtml +
-      '</section>' +
-      ingezetHtml +
-      addCardHtml
+      '<div class="ds-card bord">' +
+        '<table>' +
+          '<thead><tr>' +
+            '<th><span class="ds-sub">van</span></th>' +
+            matrix.huisgenoten.map(function (h) {
+              return '<th scope="col">' + person(h.naam, h.kleur, 'kl') + '<span>' + esc(h.naam) + '</span></th>';
+            }).join('') +
+          '</tr></thead>' +
+          '<tbody>' +
+            matrix.rows.map(function (row) {
+              return '<tr>' +
+                '<th scope="row">op ' + esc(row.op.naam) + '</th>' +
+                row.cells.map(function (c) {
+                  if (c.isSelf) return '<td class="zelf"></td>';
+                  var houder = matrix.huisgenoten.find(function (x) { return x.id === c.houder_id; });
+                  var lbl = (houder ? houder.naam : '?') + ' heeft er ' + c.aantal + ' op ' + row.op.naam;
+                  return '<td><button type="button" data-any-cel="' + esc(c.houder_id) + ':' + esc(c.op_id) + '" class="num' + (!c.aantal ? ' nul' : '') + '" aria-label="' + esc(lbl) + '">' + (c.aantal || '') + '</button></td>';
+                }).join('') +
+              '</tr>';
+            }).join('') +
+          '</tbody>' +
+        '</table>' +
+      '</div>'
     );
   }
 
-  function bindMijnAnytimersEvents(container, houderId, isIpad, rerenderFn) {
-    function showErr(msg) {
-      var box = container.querySelector('#any-error-box');
-      if (box) {
-        box.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(msg) + '</div>';
+  function openCellModal(houderId, opId, isIpad, onChanged) {
+    if (!cachedState) return;
+    var hgMap = buildHgMap(cachedState);
+    var houder = hgMap[houderId];
+    var op = hgMap[opId];
+    if (!houder || !op) return;
+
+    var count = (cachedState.anytimers || []).filter(function (a) {
+      return a && a.houder_id === houderId && a.op_id === opId && a.status === 'beschikbaar';
+    }).length;
+
+    SD.dsUi.openPanel({
+      title: houder.naam + ' op ' + op.naam,
+      html:
+        '<p class="ds-sub">' + (count ? (esc(houder.naam) + ' heeft er ' + count) : (esc(houder.naam) + ' heeft er nog geen')) + '</p>' +
+        (count ? '<button type="button" class="ds-btn main wide knop" id="any-cel-inzet">Inzetten</button>' : '') +
+        '<button type="button" class="ds-btn ' + (count ? 'calm mt' : 'main knop') + ' wide" id="any-cel-plus">Er een bij</button>',
+      onRender: function (body) {
+        var inzetBtn = body.querySelector('#any-cel-inzet');
+        if (inzetBtn) {
+          inzetBtn.addEventListener('click', function () {
+            inzetBtn.disabled = true;
+            var req = isIpad ? SD.api.ipadAnytimerInzettenOp(houderId, opId) : SD.api.anytimerInzettenOp(opId);
+            req.then(function (row) {
+              SD.dsUi.closePanel();
+              return loadState(true).then(function () {
+                if (typeof onChanged === 'function') onChanged();
+                SD.dsUi.showToast(op.naam + ' moet drinken van ' + houder.naam, {
+                  onUndo: row && row.id ? function () {
+                    var undoReq = isIpad ? SD.api.ipadAnytimerSetStatus(houderId, row.id, 'annuleren') : SD.api.anytimerSetStatus(row.id, 'annuleren');
+                    undoReq.then(function () { return loadState(true); }).then(function () { if (typeof onChanged === 'function') onChanged(); });
+                  } : null
+                });
+              });
+            }).catch(function (err) {
+              inzetBtn.disabled = false;
+              SD.dsUi.showToast((err && err.message) || 'Inzetten mislukt.', { isError: true });
+            });
+          });
+        }
+
+        body.querySelector('#any-cel-plus').addEventListener('click', function () {
+          var plusBtn = body.querySelector('#any-cel-plus');
+          plusBtn.disabled = true;
+          var req = isIpad ? SD.api.ipadAnytimerAdd(houderId, opId, null) : SD.api.anytimerAdd(opId, null);
+          req.then(function (row) {
+            SD.dsUi.closePanel();
+            return loadState(true).then(function () {
+              if (typeof onChanged === 'function') onChanged();
+              SD.dsUi.showToast(houder.naam + ' heeft een anytimer op ' + op.naam, {
+                onUndo: row && row.id ? function () {
+                  var undoReq = isIpad ? SD.api.ipadAnytimerDelete(houderId, row.id) : SD.api.anytimerDelete(row.id);
+                  undoReq.then(function () { return loadState(true); }).then(function () { if (typeof onChanged === 'function') onChanged(); });
+                } : null
+              });
+            });
+          }).catch(function (err) {
+            plusBtn.disabled = false;
+            SD.dsUi.showToast((err && err.message) || 'Toevoegen mislukt.', { isError: true });
+          });
+        });
       }
-      SD.utils.showToast(msg, 'error');
-    }
+    });
+  }
 
-    function ensureWifi() {
-      if (SD.app && SD.app.isOnline && !SD.app.isOnline()) {
-        showErr('Geen wifi — controleer je verbinding en probeer het opnieuw.');
-        return false;
+  function openIngezetPanel(item, isIpad, onChanged) {
+    if (!item) return;
+    var whenLabel = shortDate(item.ingezet_op);
+    SD.dsUi.openPanel({
+      title: isIpad ? (item.houder_naam + ' op ' + item.op_naam) : item.op_naam,
+      html:
+        '<p class="ds-sub">Ingezet ' + esc(whenLabel) + '</p>' +
+        (item.reden ? '<p class="omsch">' + esc(item.reden) + '</p>' : '') +
+        (item.kanOngedaan
+          ? '<button type="button" class="ds-btn calm wide knop" id="any-undo-inzet">Inzetten ongedaan maken</button>' +
+            '<p class="ds-small" style="text-align:center;margin-top:10px">' + (isIpad ? (esc(item.houder_naam) + ' heeft hem dan weer om in te zetten.') : 'Je hebt hem dan weer om in te zetten.') + '</p>'
+          : '<p class="ds-sub mt">Deze anytimer is al eerder afgerond en kan niet meer terug.</p>'),
+      onRender: function (body) {
+        var btn = body.querySelector('#any-undo-inzet');
+        if (!btn) return;
+        btn.addEventListener('click', function () {
+          btn.disabled = true;
+          var req = isIpad
+            ? SD.api.ipadAnytimerSetStatus(item.houder_id, item.id, 'annuleren')
+            : SD.api.anytimerSetStatus(item.id, 'annuleren');
+          req.then(function () {
+            SD.dsUi.closePanel();
+            return loadState(true).then(function () {
+              if (typeof onChanged === 'function') onChanged();
+              SD.dsUi.showToast(isIpad ? (item.houder_naam + ' heeft hem weer') : ('Je anytimer op ' + item.op_naam + ' is terug'));
+            });
+          }).catch(function (err) {
+            btn.disabled = false;
+            SD.dsUi.showToast((err && err.message) || 'Terugzetten mislukt.', { isError: true });
+          });
+        });
       }
-      return true;
+    });
+  }
+
+  function openAddModal() {
+    if (!cachedState) return;
+    if (!SD.app || !SD.app.isOnline()) {
+      SD.dsUi.showToast('Dit kan weer zodra je internet hebt.');
+      return;
+    }
+    var auth = SD.settings ? SD.settings.getAuthState() : {};
+    var others = (cachedState.huisgenoten || []).filter(function (h) { return h.actief !== false && h.id !== auth.huisgenootId; });
+    var state = { opId: '', reden: '', err: '' };
+
+    function buildHtml() {
+      return (
+        '<div class="ds-field"><label>Op wie</label>' +
+          '<div class="ds-chips one" role="group">' +
+            others.map(function (h) {
+              return '<button type="button" data-any-op="' + esc(h.id) + '" aria-pressed="' + (h.id === state.opId ? 'true' : 'false') + '">' + esc(h.naam) + '</button>';
+            }).join('') +
+          '</div>' +
+          (state.err ? '<p class="ds-error" role="alert">' + esc(state.err) + '</p>' : '') +
+        '</div>' +
+        '<div class="ds-field"><label for="any-reden">Waarom <span>hoeft niet</span></label>' +
+          '<input id="any-reden" maxlength="60" value="' + esc(state.reden) + '" placeholder="Gewonnen met pokeren" autocomplete="off">' +
+        '</div>' +
+        '<button type="button" class="ds-btn main wide knop" id="any-add-save">Anytimer toevoegen</button>'
+      );
     }
 
-    function touchIdle() {
-      if (isIpad) resetIpadIdleTimer(rerenderFn);
-    }
-
-    var doneBtn = container.querySelector('#any-ipad-done');
-    if (doneBtn) {
-      doneBtn.addEventListener('click', function () {
-        clearIpadIdleTimer();
-        ipadSelectedHouderId = null;
-        expandedOpId = null;
-        pendingDeleteId = null;
-        rerenderFn();
+    function bind(body) {
+      body.querySelectorAll('[data-any-op]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var rEl = body.querySelector('#any-reden');
+          if (rEl) state.reden = rEl.value;
+          state.opId = btn.getAttribute('data-any-op');
+          state.err = '';
+          SD.dsUi.updatePanelContent(buildHtml(), bind);
+        });
       });
-    }
-
-    var jumpBtn = container.querySelector('#any-jump-add');
-    if (jumpBtn) {
-      jumpBtn.addEventListener('click', function () {
-        touchIdle();
-        var el = container.querySelector('#any-op-select');
-        if (el) el.focus();
-      });
-    }
-
-    var addForm = container.querySelector('#any-add-form');
-    if (addForm) {
-      addForm.addEventListener('submit', function (e) {
-        e.preventDefault();
-        touchIdle();
-        if (!ensureWifi()) return;
-
-        var opId = container.querySelector('#any-op-select').value;
-        var reden = container.querySelector('#any-reden-input').value.trim();
-        if (reden.length > 60) {
-          showErr('Reden mag maximaal 60 tekens zijn.');
+      body.querySelector('#any-add-save').addEventListener('click', function () {
+        var rEl = body.querySelector('#any-reden');
+        state.reden = rEl ? rEl.value.trim() : '';
+        if (!state.opId) {
+          state.err = 'Kies op wie je een anytimer hebt';
+          SD.dsUi.updatePanelContent(buildHtml(), bind);
           return;
         }
-        var btn = container.querySelector('#any-add-submit');
+        var btn = body.querySelector('#any-add-save');
         btn.disabled = true;
-
-        var req = isIpad
-          ? SD.api.ipadAnytimerAdd(houderId, opId, reden || null)
-          : SD.api.anytimerAdd(opId, reden || null);
-
-        req
-          .then(function () {
-            SD.utils.showToast('Anytimer toegevoegd.', 'success');
-            return loadState(true);
-          })
-          .then(function () {
-            rerenderFn();
+        SD.api.anytimerAdd(state.opId, state.reden || null)
+          .then(function (row) {
+            var hg = others.find(function (h) { return h.id === state.opId; });
+            SD.dsUi.closePanel();
+            return loadState(true).then(function () {
+              SD.dsUi.showToast('Je hebt een anytimer op ' + (hg ? hg.naam : '?'), {
+                onUndo: row && row.id ? function () {
+                  SD.api.anytimerDelete(row.id).then(function () { loadState(true); });
+                } : null
+              });
+            });
           })
           .catch(function (err) {
             btn.disabled = false;
-            showErr(SD.utils.isNetworkError(err) ? 'Geen wifi — anytimer niet opgeslagen.' : (err.message || 'Toevoegen mislukt.'));
+            state.err = (err && err.message) || 'Toevoegen mislukt.';
+            SD.dsUi.updatePanelContent(buildHtml(), bind);
           });
       });
     }
 
-    container.querySelectorAll('[data-any-toggle-exp]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        touchIdle();
-        var opId = btn.getAttribute('data-any-toggle-exp');
-        expandedOpId = expandedOpId === opId ? null : opId;
-        pendingDeleteId = null;
-        rerenderFn();
-      });
-    });
-
-    container.querySelectorAll('[data-any-ask-del]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        touchIdle();
-        pendingDeleteId = btn.getAttribute('data-any-ask-del');
-        rerenderFn();
-      });
-    });
-
-    container.querySelectorAll('[data-any-cancel-del]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        touchIdle();
-        pendingDeleteId = null;
-        rerenderFn();
-      });
-    });
-
-    container.querySelectorAll('[data-any-confirm-del]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        touchIdle();
-        if (!ensureWifi()) return;
-        var id = btn.getAttribute('data-any-confirm-del');
-        btn.disabled = true;
-        var req = isIpad
-          ? SD.api.ipadAnytimerDelete(houderId, id)
-          : SD.api.anytimerDelete(id);
-        req
-          .then(function () {
-            pendingDeleteId = null;
-            SD.utils.showToast('Anytimer verwijderd.', 'info');
-            return loadState(true);
-          })
-          .then(function () { rerenderFn(); })
-          .catch(function (err) {
-            btn.disabled = false;
-            showErr(SD.utils.isNetworkError(err) ? 'Geen wifi — kon niet verwijderen.' : (err.message || 'Verwijderen mislukt.'));
-          });
-      });
-    });
-
-    container.querySelectorAll('[data-any-inzetten]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        touchIdle();
-        if (!ensureWifi()) return;
-        var opId = btn.getAttribute('data-any-inzetten');
-        btn.disabled = true;
-        var req = isIpad
-          ? SD.api.ipadAnytimerInzettenOp(houderId, opId)
-          : SD.api.anytimerInzettenOp(opId);
-        req
-          .then(function () {
-            SD.utils.showToast('Anytimer ingezet!', 'success');
-            return loadState(true);
-          })
-          .then(function () { rerenderFn(); })
-          .catch(function (err) {
-            btn.disabled = false;
-            showErr(SD.utils.isNetworkError(err) ? 'Geen wifi — anytimer blijft beschikbaar.' : (err.message || 'Inzetten mislukt.'));
-          });
-      });
-    });
-
-    container.querySelectorAll('[data-any-afronden]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        touchIdle();
-        if (!ensureWifi()) return;
-        var id = btn.getAttribute('data-any-afronden');
-        btn.disabled = true;
-        var req = isIpad
-          ? SD.api.ipadAnytimerSetStatus(houderId, id, 'afronden')
-          : SD.api.anytimerSetStatus(id, 'afronden');
-        req
-          .then(function () {
-            SD.utils.showToast('Anytimer afgerond.', 'success');
-            return loadState(true);
-          })
-          .then(function () { rerenderFn(); })
-          .catch(function (err) {
-            btn.disabled = false;
-            showErr(SD.utils.isNetworkError(err) ? 'Geen wifi — actie niet uitgevoerd.' : (err.message || 'Afronden mislukt.'));
-          });
-      });
-    });
-
-    container.querySelectorAll('[data-any-annuleren]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        touchIdle();
-        if (!ensureWifi()) return;
-        var id = btn.getAttribute('data-any-annuleren');
-        btn.disabled = true;
-        var req = isIpad
-          ? SD.api.ipadAnytimerSetStatus(houderId, id, 'annuleren')
-          : SD.api.anytimerSetStatus(id, 'annuleren');
-        req
-          .then(function () {
-            SD.utils.showToast('Inzetten geannuleerd — weer beschikbaar.', 'info');
-            return loadState(true);
-          })
-          .then(function () { rerenderFn(); })
-          .catch(function (err) {
-            btn.disabled = false;
-            showErr(SD.utils.isNetworkError(err) ? 'Geen wifi — actie niet uitgevoerd.' : (err.message || 'Annuleren mislukt.'));
-          });
-      });
+    SD.dsUi.openPanel({
+      title: 'Anytimer toevoegen',
+      html: buildHtml(),
+      onRender: bind
     });
   }
 
-  function renderMobileView(container) {
-    if (!container) return;
-    if (!cachedState) {
-      container.innerHTML = '<div class="loading-box">Anytimers ophalen…</div>';
-      loadState(false)
-        .then(function () { renderMobileView(container); })
-        .catch(function (err) {
-          container.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Kon anytimers niet laden.') + '</div>';
-        });
-      return;
-    }
-
+  function openPersonAnytimersPanel(opId) {
+    if (!cachedState) return;
     var auth = SD.settings ? SD.settings.getAuthState() : {};
-    var houderId = auth.huisgenootId || null;
-    if (!houderId) {
-      container.innerHTML = '<div class="section-card">Log eerst in als huisgenoot om je anytimers te bekijken.</div>';
-      return;
+    var hgMap = buildHgMap(cachedState);
+    var op = hgMap[opId];
+
+    function buildHtml() {
+      var list = (cachedState.anytimers || []).filter(function (a) {
+        return a && a.houder_id === auth.huisgenootId && a.op_id === opId && a.status === 'beschikbaar';
+      });
+      if (!list.length) return '<p class="ds-sub">Geen beschikbare anytimers meer.</p>';
+      return '<div>' + list.map(function (a) {
+        return '<div class="ds-row">' +
+          tile('beer-stein', 'a') +
+          '<span class="grow"><span class="ds-item lijn">' + esc(a.reden || 'Geen reden') + '</span><span class="ds-sub">' + esc(shortDate(a.aangemaakt_op)) + '</span></span>' +
+          '<button type="button" class="ds-icon-btn" data-any-del="' + esc(a.id) + '" aria-label="Verwijderen">' + ic('trash') + '</button>' +
+        '</div>';
+      }).join('') + '</div>';
     }
 
-    container.innerHTML =
-      '<div class="r02-mobile-stack">' +
-        renderMijnAnytimersHtml(cachedState, houderId, { showIpadHeader: false }) +
-      '</div>';
+    function bind(body) {
+      body.querySelectorAll('[data-any-del]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var id = btn.getAttribute('data-any-del');
+          var idx = (cachedState.anytimers || []).findIndex(function (a) { return a.id === id; });
+          if (idx === -1) return;
+          var removed = cachedState.anytimers.splice(idx, 1)[0];
+          var stillHas = cachedState.anytimers.some(function (a) { return a.houder_id === auth.huisgenootId && a.op_id === opId && a.status === 'beschikbaar'; });
+          if (stillHas) SD.dsUi.updatePanelContent(buildHtml(), bind);
+          else SD.dsUi.closePanel();
+          if (SD.app && SD.app.renderAll) SD.app.renderAll();
 
-    bindMijnAnytimersEvents(container, houderId, false, function () {
-      renderMobileView(container);
+          SD.dsUi.showToast('Anytimer verwijderd', {
+            onUndo: function () {
+              cachedState.anytimers.splice(idx, 0, removed);
+              if (SD.app && SD.app.renderAll) SD.app.renderAll();
+            },
+            onCommit: function () { return SD.api.anytimerDelete(id); },
+            onRollback: function () {
+              cachedState.anytimers.splice(idx, 0, removed);
+              if (SD.app && SD.app.renderAll) SD.app.renderAll();
+            }
+          });
+        });
+      });
+    }
+
+    SD.dsUi.openPanel({
+      title: 'Anytimers op ' + (op ? op.naam : ''),
+      html: buildHtml(),
+      onRender: bind
     });
   }
 
-  function renderWhiteboardHtml(state) {
-    var huisgenoten = (state && state.huisgenoten) || [];
-    var actieve = huisgenoten.filter(function (h) { return h.actief !== false; });
-    var anytimers = (state && state.anytimers) || [];
-    var matrix = SD.anytimerLogica
-      ? SD.anytimerLogica.berekenHuisMatrix(anytimers, actieve)
-      : { huisgenoten: actieve, rows: [] };
-
-    if (!matrix.huisgenoten.length) {
-      return '<div class="loading-box">Geen huisgenoten gevonden.</div>';
-    }
-
-    var hgNameMap = {};
-    matrix.huisgenoten.forEach(function (h) { hgNameMap[h.id] = h.naam; });
-
-    var headersHtml = matrix.huisgenoten.map(function (h) {
-      return '<th scope="col" class="r03-wb-col-th" title="' + SD.utils.escapeHtml(h.naam) + '"><span class="r03-wb-col-label">' + SD.utils.escapeHtml(h.naam) + '</span></th>';
-    }).join('');
-
-    var rowsHtml = matrix.rows.map(function (r) {
-      var cells = r.cells.map(function (c) {
-        if (c.isSelf) return '<td class="r02-wb-self"></td>';
-        var hNaam = hgNameMap[c.houder_id] || '';
-        var info = hNaam + ' heeft ' + c.aantal + ' op ' + r.op.naam;
-        return '<td class="tabular' + (c.aantal > 0 ? ' has-val' : '') + '" title="' + SD.utils.escapeHtml(info) + '" aria-label="' + SD.utils.escapeHtml(info) + '">' + (c.aantal > 0 ? c.aantal : '·') + '</td>';
-      }).join('');
-      return '<tr><th scope="row" title="' + SD.utils.escapeHtml(r.op.naam) + '">' + SD.utils.escapeHtml(r.op.naam) + '</th>' + cells + '</tr>';
-    }).join('');
-
-    return (
-      '<section class="section-card r02-wb-card">' +
-        '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;">' +
-          '<h2 class="section-card-title" style="margin:0;">Huisoverzicht (whiteboard)</h2>' +
-          '<span style="font-size:12px;color:var(--text-muted);">Kolom = wie heeft &middot; Rij = op wie</span>' +
-        '</div>' +
-        '<div class="r02-wb-wrap">' +
-          '<table class="r02-wb-table">' +
-            '<thead><tr><th class="r03-wb-corner" scope="col"><span class="r03-corner-col">Van &rarr;</span><span class="r03-corner-row">Op &darr;</span></th>' + headersHtml + '</tr></thead>' +
-            '<tbody>' + rowsHtml + '</tbody>' +
-          '</table>' +
-        '</div>' +
-      '</section>'
-    );
-  }
-
-  function renderIpadView(container) {
+  function render(container, opts) {
     if (!container) return;
+    var o = opts || {};
+    var isIpad = o.mode === 'ipad';
+    lastRenderOpts = Object.assign({ container: container }, o);
+
     if (!cachedState) {
-      container.innerHTML = '<div class="loading-box">Anytimers ophalen…</div>';
-      loadState(false)
-        .then(function () { renderIpadView(container); })
-        .catch(function (err) {
-          container.innerHTML = '<div class="form-error">' + SD.utils.escapeHtml(err.message || 'Kon anytimers niet laden.') + '</div>';
-        });
+      if (loadError) {
+        container.innerHTML = SD.dsUi.renderErrorState(isIpad ? 'Anytimers' : '', 'Er is niets kwijt. Probeer het zo nog eens.', 'any-retry');
+        var retry = container.querySelector('#any-retry');
+        if (retry) retry.addEventListener('click', function () { loadState(true); });
+      } else {
+        container.innerHTML = isIpad
+          ? SD.dsUi.renderSkeleton('Anytimers', 'list')
+          : '<div class="ds-skel" style="height:220px"></div>';
+        loadState(false);
+      }
       return;
     }
 
-    var actieve = ((cachedState && cachedState.huisgenoten) || []).filter(function (h) { return h.actief !== false; });
-    var selectedHg = ipadSelectedHouderId
-      ? actieve.find(function (h) { return h.id === ipadSelectedHouderId; })
-      : null;
-    if (ipadSelectedHouderId && !selectedHg) {
-      ipadSelectedHouderId = null;
-      clearIpadIdleTimer();
+    var hgMap = buildHgMap(cachedState);
+    var auth = SD.settings ? SD.settings.getAuthState() : {};
+    var myId = isIpad ? null : auth.huisgenootId;
+
+    var recent = (SD.r06Logica && SD.r06Logica.getLaatstIngezetAnytimers)
+      ? SD.r06Logica.getLaatstIngezetAnytimers(cachedState.anytimers || [], isIpad ? null : myId, hgMap, 3)
+      : [];
+
+    if (isIpad) {
+      var recentHtml = recent.length
+        ? recent.map(function (a, i) {
+            return '<button type="button" class="ds-row" data-any-recent="' + i + '">' +
+              person(a.houder_naam, a.houder_kleur) +
+              '<span class="grow"><span class="ds-item lijn">' + esc(a.houder_naam) + '</span><span class="ds-sub">op ' + esc(a.op_naam) + ', ' + esc(shortDate(a.ingezet_op)) + '</span></span>' +
+              ic('caret-right') +
+            '</button>';
+          }).join('')
+        : '<p class="ds-sub" style="padding:18px 0">Nog niets</p>';
+
+      container.innerHTML =
+        '<header class="ds-top"><h1 class="ds-title">Anytimers</h1></header>' +
+        '<div class="kol">' +
+          buildWhiteboardHtml(cachedState) +
+          '<aside>' +
+            '<h2 class="ds-section" style="margin-top:0">Laatst ingezet</h2>' +
+            '<div class="ds-list">' + recentHtml + '</div>' +
+            '<p class="ds-sub" style="margin-top:18px">Tik op een vakje om er een in te zetten of toe te voegen.</p>' +
+          '</aside>' +
+        '</div>';
+
+      container.querySelectorAll('[data-any-cel]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var parts = btn.getAttribute('data-any-cel').split(':');
+          openCellModal(parts[0], parts[1], true);
+        });
+      });
+      container.querySelectorAll('[data-any-recent]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          openIngezetPanel(recent[+btn.getAttribute('data-any-recent')], true);
+        });
+      });
+      return;
     }
 
-    var rightHtml = '';
-    if (!selectedHg) {
-      var tilesHtml = actieve.map(function (h) {
-        var col = SD.utils.safeTileColor(h.kleur);
-        return (
-          '<button type="button" class="r02-who-tile" data-ipad-any-who="' + SD.utils.escapeHtml(h.id) + '">' +
-            '<span class="turf-tile-stripe" style="background-color:' + SD.utils.escapeHtml(col) + ';"></span>' +
-            '<span class="r02-who-tile-name">' + SD.utils.escapeHtml(h.naam) + '</span>' +
-          '</button>'
-        );
-      }).join('');
+    // Telefoon (C5, C6)
+    var mine = SD.anytimerLogica ? SD.anytimerLogica.berekenMijnAnytimers(cachedState.anytimers || [], myId, hgMap) : { beschikbaarPerPersoon: [] };
+    var opMij = SD.anytimerLogica ? SD.anytimerLogica.berekenOpMij(cachedState.anytimers || [], myId, hgMap) : [];
 
-      rightHtml =
-        '<section class="section-card">' +
-          '<h2 class="section-card-title" style="margin-bottom:4px;">Wie ben je?</h2>' +
-          '<p class="form-help" style="margin:0 0 12px 0;">Tik op je naam om je anytimers te beheren of in te zetten.</p>' +
-          '<div class="r02-who-grid">' + tilesHtml + '</div>' +
-        '</section>';
-    } else {
-      rightHtml = renderMijnAnytimersHtml(cachedState, selectedHg.id, {
-        showIpadHeader: true,
-        houderNaam: selectedHg.naam
-      });
+    if (!mine.beschikbaarPerPersoon.length && !opMij.length && !recent.length) {
+      container.innerHTML = SD.dsUi.renderEmptyState('beer-stein', 'Nog geen anytimers', 'Heb je er een gewonnen? Zet hem erbij met het plusje.');
+      return;
     }
 
     container.innerHTML =
-      '<div class="r02-ipad-any-layout">' +
-        '<div class="r02-ipad-any-left">' + renderWhiteboardHtml(cachedState) + '</div>' +
-        '<div class="r02-ipad-any-right" id="r02-ipad-any-right">' + rightHtml + '</div>' +
-      '</div>';
+      '<h2 class="ds-section" style="margin-top:4px">Van jou' +
+        '<button type="button" class="i-btn" id="any-info-btn" aria-expanded="' + (showInfo ? 'true' : 'false') + '" aria-label="Uitleg">' + ic('info') + '</button>' +
+      '</h2>' +
+      (showInfo ? '<p class="uitleg">Heb je een anytimer op iemand, dan mag je hem of haar op elk moment een bier laten drinken. Anytimers verlopen nooit.</p>' : '') +
+      (mine.beschikbaarPerPersoon.length
+        ? '<div class="ds-list">' +
+            mine.beschikbaarPerPersoon.map(function (g) {
+              return '<div class="ds-row">' +
+                '<button type="button" class="vk" data-any-view="' + esc(g.op_id) + '" aria-label="' + esc(g.op_naam + ', ' + g.aantal + ', bekijken') + '">' +
+                  person(g.op_naam, g.op_kleur) +
+                  '<span class="ds-item lijn">' + esc(g.op_naam) + '<span class="ds-count num">' + g.aantal + '</span></span>' +
+                '</button>' +
+                '<button type="button" class="ds-btn soft" data-any-inzet="' + esc(g.op_id) + '">Inzetten</button>' +
+              '</div>';
+            }).join('') +
+          '</div>'
+        : SD.dsUi.renderEmptyState('beer-stein', 'Je hebt geen anytimers', 'Win er een, of wacht tot iemand iets vergeet.')) +
+      '<h2 class="ds-section">Op jou</h2>' +
+      '<div class="ds-list">' +
+        (opMij.length
+          ? opMij.map(function (g) {
+              return '<div class="ds-row">' + person(g.houder_naam, g.houder_kleur) + '<span class="grow ds-item lijn">' + esc(g.houder_naam) + '</span><span class="tal num">' + g.aantal + '</span></div>';
+            }).join('')
+          : '<p class="ds-sub" style="padding:18px 0">Niemand heeft er een op jou.</p>') +
+      '</div>' +
+      (recent.length
+        ? '<h2 class="ds-section">Laatst ingezet</h2>' +
+          '<div class="ds-list">' +
+            recent.map(function (a, i) {
+              var sub = [shortDate(a.ingezet_op), a.reden || ''].filter(Boolean).join(', ');
+              return '<button type="button" class="ds-row" data-any-recent="' + i + '">' +
+                person(a.op_naam, a.op_kleur) +
+                '<span class="grow"><span class="ds-item lijn">' + esc(a.op_naam) + '</span><span class="ds-sub">' + esc(sub) + '</span></span>' +
+                (!a.kanOngedaan ? '<span class="ds-small">Afgerond</span>' : '') +
+                ic('caret-right') +
+              '</button>';
+            }).join('') +
+          '</div>'
+        : '');
 
-    if (!selectedHg) {
-      container.querySelectorAll('[data-ipad-any-who]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          ipadSelectedHouderId = btn.getAttribute('data-ipad-any-who');
-          expandedOpId = null;
-          pendingDeleteId = null;
-          resetIpadIdleTimer(function () { renderIpadView(container); });
-          renderIpadView(container);
-        });
+    var infoBtn = container.querySelector('#any-info-btn');
+    if (infoBtn) infoBtn.addEventListener('click', function () { showInfo = !showInfo; render(container, o); });
+
+    container.querySelectorAll('[data-any-view]').forEach(function (btn) {
+      btn.addEventListener('click', function () { openPersonAnytimersPanel(btn.getAttribute('data-any-view')); });
+    });
+
+    container.querySelectorAll('[data-any-inzet]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (!SD.app || !SD.app.isOnline()) {
+          SD.dsUi.showToast('Dit kan weer zodra je internet hebt.');
+          return;
+        }
+        var opId = btn.getAttribute('data-any-inzet');
+        btn.disabled = true;
+        SD.api.anytimerInzettenOp(opId)
+          .then(function (row) {
+            var hg = hgMap[opId];
+            return loadState(true).then(function () {
+              SD.dsUi.showToast((hg ? hg.naam : '?') + ' moet drinken', {
+                onUndo: row && row.id ? function () {
+                  SD.api.anytimerSetStatus(row.id, 'annuleren').then(function () { loadState(true); });
+                } : null
+              });
+            });
+          })
+          .catch(function (err) {
+            btn.disabled = false;
+            SD.dsUi.showToast((err && err.message) || 'Inzetten mislukt.', { isError: true });
+          });
       });
-    } else {
-      resetIpadIdleTimer(function () { renderIpadView(container); });
-      var rightPane = container.querySelector('#r02-ipad-any-right');
-      bindMijnAnytimersEvents(rightPane, selectedHg.id, true, function () {
-        renderIpadView(container);
+    });
+
+    container.querySelectorAll('[data-any-recent]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        openIngezetPanel(recent[+btn.getAttribute('data-any-recent')], false);
       });
-    }
+    });
   }
 
   SD.anytimers = {
+    getState: function () { return cachedState; },
     loadState: loadState,
-    getState: getState,
-    renderMobileView: renderMobileView,
-    renderIpadView: renderIpadView,
-    clearIpadSelection: function () {
-      clearIpadIdleTimer();
-      ipadSelectedHouderId = null;
-    }
+    render: render,
+    buildWhiteboardHtml: buildWhiteboardHtml,
+    openAddModal: openAddModal,
+    openCellModal: openCellModal
   };
 
   global.SD = SD;
