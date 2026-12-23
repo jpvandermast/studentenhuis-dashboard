@@ -1118,6 +1118,73 @@
       .then(unwrap);
   }
 
+  // --- Ronde 06: nieuwe RPC's (bestaande functies blijven ongemoeid voor live app, eis I2) ---
+
+  function isMissingRpcError(err) {
+    if (!err) return false;
+    var code = String(err.code || '');
+    var msg = String(err.message || err).toLowerCase();
+    return (
+      code === '42883' ||
+      code === 'PGRST202' ||
+      msg.indexOf('could not find the function') !== -1 ||
+      (msg.indexOf('function') !== -1 && msg.indexOf('does not exist') !== -1)
+    );
+  }
+
+  function r06BakDeleteTijd(tijdId) {
+    return getClient()
+      .rpc('sd_r06_bak_delete_tijd', { p_tijd_id: tijdId })
+      .then(unwrap);
+  }
+
+  function r06AdminGetDeletedBakTijden() {
+    return getClient()
+      .rpc('sd_r06_admin_get_deleted_bak_tijden')
+      .then(unwrap);
+  }
+
+  function r06AdminRestoreBakTijd(tijdId) {
+    return getClient()
+      .rpc('sd_r06_admin_restore_bak_tijd', { p_tijd_id: tijdId })
+      .then(unwrap);
+  }
+
+  function r06GetRuilAanpassingen() {
+    return getClient()
+      .rpc('sd_r06_get_ruil_aanpassingen')
+      .then(unwrap);
+  }
+
+  function r06RequestRuilAanpassing(bronType, bronId, actie, nieuweItems) {
+    return getClient()
+      .rpc('sd_r06_request_ruil_aanpassing', {
+        p_bron_type: bronType,
+        p_bron_id: bronId,
+        p_actie: actie,
+        p_nieuwe_items: nieuweItems || null
+      })
+      .then(unwrap);
+  }
+
+  function r06RespondRuilAanpassing(aanpassingId, actie) {
+    return getClient()
+      .rpc('sd_r06_respond_ruil_aanpassing', {
+        p_aanpassing_id: aanpassingId,
+        p_actie: actie
+      })
+      .then(unwrap);
+  }
+
+  function r06AdminUndoRuil(bronType, bronId) {
+    return getClient()
+      .rpc('sd_r06_admin_undo_ruil', {
+        p_bron_type: bronType,
+        p_bron_id: bronId
+      })
+      .then(unwrap);
+  }
+
   SD.api = {
     getClient: getClient,
     fetchDashboardState: fetchDashboardState,
@@ -1225,7 +1292,15 @@
     fetchMijnMeldingen: fetchMijnMeldingen,
     markMeldingGelezen: markMeldingGelezen,
     markAlleMeldingenGelezen: markAlleMeldingenGelezen,
-    setAgendaVoorkeuren: setAgendaVoorkeuren
+    setAgendaVoorkeuren: setAgendaVoorkeuren,
+    isMissingRpcError: isMissingRpcError,
+    r06BakDeleteTijd: r06BakDeleteTijd,
+    r06AdminGetDeletedBakTijden: r06AdminGetDeletedBakTijden,
+    r06AdminRestoreBakTijd: r06AdminRestoreBakTijd,
+    r06GetRuilAanpassingen: r06GetRuilAanpassingen,
+    r06RequestRuilAanpassing: r06RequestRuilAanpassing,
+    r06RespondRuilAanpassing: r06RespondRuilAanpassing,
+    r06AdminUndoRuil: r06AdminUndoRuil
   };
 
   global.SD = SD;

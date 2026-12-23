@@ -133,13 +133,24 @@ module.exports = async function handler(req, res) {
       }
       const naamA = nameMap[aanvragerId] || 'Een huisgenoot';
       const samenvatting = body.samenvatting ? ` (${body.samenvatting})` : '';
+      const actie = body.actie === 'terugdraaien' || body.actie === 'wijzigen' ? body.actie : null;
+      const titel = actie === 'terugdraaien'
+        ? `${naamA} wil een ruil terugdraaien`
+        : actie === 'wijzigen'
+          ? `${naamA} wil een ruil wijzigen`
+          : `Ruilverzoek van ${naamA}`;
+      const bericht = actie === 'terugdraaien'
+        ? `${naamA} wil jullie goedgekeurde ruil terugdraaien${samenvatting}. Open de app om akkoord te geven of af te wijzen.`
+        : actie === 'wijzigen'
+          ? `${naamA} wil jullie goedgekeurde ruil wijzigen${samenvatting}. Open de app om akkoord te geven of af te wijzen.`
+          : `${naamA} wil huistaken met je ruilen${samenvatting}. Open de app om goed te keuren of af te wijzen.`;
       const r = await sendPushToHousemate({
         huisgenootId: ontvangerId,
         soort: 'ruilverzoek',
         weekMaandag: weekMaandag || null,
         dedupKey: null,
-        titel: `Ruilverzoek van ${naamA}`,
-        bericht: `${naamA} wil huistaken met je ruilen${samenvatting}. Open de app om goed te keuren of af te wijzen.`,
+        titel,
+        bericht,
         url: '/'
       });
       return res.status(200).json({ ok: true, result: r });

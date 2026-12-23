@@ -1,10 +1,10 @@
 # Rapport ronde 06: nieuw ontwerp (Huize Simba)
 
-**Branch:** r06-nieuw-ontwerp (in aanbouw, niet gemerged) · **Laatste commit:** wordt bijgewerkt · **Status:** bezig met Fase 0
+**Branch:** r06-nieuw-ontwerp (in aanbouw, niet gemerged) · **Laatste commit:** wordt bijgewerkt · **Status:** Fase 1 klaar, bezig met Fase 2
 
 ## Voortgangslogboek
-- [x] Fase 0: Branch `r06-nieuw-ontwerp` vanaf `origin/main`, doc-commit, `docs/r06-3-plan.md` en startrapport
-- [ ] Fase 1: Designsysteem, iconen, migraties, logica, `api.js`/`event.js`, mock-server & tests
+- [x] Fase 0: Branch `r06-nieuw-ontwerp` vanaf `origin/main`, doc-commit, `docs/r06-3-plan.md` en startrapport (`3fb86e3`, `cfe63ee`)
+- [x] Fase 1: Designsysteem, iconen, migraties, logica, `api.js`/`event.js`, mock-server & tests (101/101 groen)
 - [ ] Fase 2: Telefoon (5 tabs, pop-ups, panelen, inloggen)
 - [ ] Fase 3: Huis-iPad (6 rails, Turven beginscherm, whiteboard, auto-donker)
 - [ ] Fase 4: MacBook beheer (tabellen, zijpaneel, Overzicht, G4-pariteit)
