@@ -40,17 +40,13 @@
         loadingPromise = null;
         cachedState = data;
         loadError = false;
-        if (lastRenderOpts && lastRenderOpts.container && lastRenderOpts.container.isConnected) {
-          render(lastRenderOpts.container, lastRenderOpts);
-        }
+        if (SD.app && SD.app.renderAll) SD.app.renderAll();
         return data;
       })
       .catch(function (err) {
         loadingPromise = null;
         loadError = true;
-        if (lastRenderOpts && lastRenderOpts.container && lastRenderOpts.container.isConnected) {
-          render(lastRenderOpts.container, lastRenderOpts);
-        }
+        if (SD.app && SD.app.renderAll) SD.app.renderAll();
         throw err;
       });
     return loadingPromise;
@@ -293,17 +289,17 @@
           var stillHas = cachedState.anytimers.some(function (a) { return a.houder_id === auth.huisgenootId && a.op_id === opId && a.status === 'beschikbaar'; });
           if (stillHas) SD.dsUi.updatePanelContent(buildHtml(), bind);
           else SD.dsUi.closePanel();
-          if (lastRenderOpts && lastRenderOpts.container) render(lastRenderOpts.container, lastRenderOpts);
+          if (SD.app && SD.app.renderAll) SD.app.renderAll();
 
           SD.dsUi.showToast('Anytimer verwijderd', {
             onUndo: function () {
               cachedState.anytimers.splice(idx, 0, removed);
-              if (lastRenderOpts && lastRenderOpts.container) render(lastRenderOpts.container, lastRenderOpts);
+              if (SD.app && SD.app.renderAll) SD.app.renderAll();
             },
             onCommit: function () { return SD.api.anytimerDelete(id); },
             onRollback: function () {
               cachedState.anytimers.splice(idx, 0, removed);
-              if (lastRenderOpts && lastRenderOpts.container) render(lastRenderOpts.container, lastRenderOpts);
+              if (SD.app && SD.app.renderAll) SD.app.renderAll();
             }
           });
         });

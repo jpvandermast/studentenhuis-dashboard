@@ -82,17 +82,13 @@
         loadingPromise = null;
         cachedState = data;
         loadError = false;
-        if (lastRenderOpts && lastRenderOpts.container && lastRenderOpts.container.isConnected) {
-          render(lastRenderOpts.container, lastRenderOpts);
-        }
+        if (SD.app && SD.app.renderAll) SD.app.renderAll();
         return data;
       })
       .catch(function (err) {
         loadingPromise = null;
         loadError = true;
-        if (lastRenderOpts && lastRenderOpts.container && lastRenderOpts.container.isConnected) {
-          render(lastRenderOpts.container, lastRenderOpts);
-        }
+        if (SD.app && SD.app.renderAll) SD.app.renderAll();
         throw err;
       });
     return loadingPromise;
@@ -181,7 +177,7 @@
           var row = (cachedState.tijden || []).find(function (t) { return t.id === id; });
           if (!row) return;
           deleteTimeWithUndo(row, function () {
-            if (lastRenderOpts && lastRenderOpts.container) render(lastRenderOpts.container, lastRenderOpts);
+            if (SD.app && SD.app.renderAll) SD.app.renderAll();
             var stillHas = (cachedState.tijden || []).some(function (t) { return !t.verwijderd_op && t.soort_id === soort.id && t.huisgenoot_id === hgId; });
             if (stillHas && SD.dsUi.isPanelOpen()) {
               SD.dsUi.updatePanelContent(buildHtml(), bind);

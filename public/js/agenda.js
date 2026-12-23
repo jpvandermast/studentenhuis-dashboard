@@ -375,7 +375,9 @@
             [['act', 'confetti', 'Activiteit', 'Iedereen kan zeggen of hij erbij is'],
              ['eten', 'cooking-pot', 'Samen eten', 'Vraag wie er mee-eet'],
              ['kamer', 'couch', 'Woonkamer', 'Reserveer de woonkamer'],
-             ['prik', 'calendar-dots', 'Datumprikker', 'Zoek samen een dag']].map(function (item) {
+             ['prik', 'calendar-dots', 'Datumprikker', 'Zoek samen een dag']]
+              .filter(function (item) { return !(isIpad && item[0] === 'prik'); })
+              .map(function (item) {
               return '<button type="button" class="ds-row" data-ag-nw="' + item[0] + '">' +
                 tile(item[1], 'b') +
                 '<span class="grow"><span class="ds-item lijn">' + item[2] + '</span><span class="ds-sub">' + item[3] + '</span></span>' +
@@ -538,7 +540,7 @@
       SD.huistaken.loadState(null);
     }
     if (!r04 && SD.r04 && SD.r04.loadState && navigator.onLine !== false) {
-      SD.r04.loadState(false).then(function () { if (container.isConnected) renderAgendaPage(container, o); });
+      SD.r04.loadState(false);
     }
     if (!ht) {
       container.innerHTML = SD.dsUi.renderSkeleton('Agenda', 'list');
@@ -596,7 +598,7 @@
         },
         onChange: function (iso) {
           selectedDay = iso;
-          renderAgendaPage(container, { mode: 'mobiel' });
+          renderAgendaPage(container, { mode: 'ipad' });
         }
       });
 

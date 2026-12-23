@@ -44,6 +44,7 @@
       .then(function (data) {
         loadPromise = null;
         r04State = data;
+        if (SD.app && SD.app.renderAll) SD.app.renderAll();
         return data;
       })
       .catch(function (err) {
@@ -445,12 +446,18 @@
         }
         var btn = body.querySelector('#ep-save');
         btn.disabled = true;
-        var req = isIpad
-          ? SD.api.ipadCreateEetpoll(actor.id, check.datum, check.wat)
-          : SD.api.saveEetpoll(existing ? existing.id : null, check.datum, check.wat);
-        req.then(function (row) {
-          if (!existing && row && row.id && SD.api.triggerNotificationEvent) {
-            SD.api.triggerNotificationEvent({ event: 'eetpoll_nieuw', eetpoll_id: row.id }).catch(function () {});
+        var req;
+        try {
+          req = isIpad
+            ? SD.api.ipadCreateEetpoll(actor.id, check.datum, check.wat)
+            : SD.api.saveEetpoll({ id: existing ? existing.id : null, datum: check.datum, wat: check.wat });
+        } catch (syncErr) {
+          req = Promise.reject(syncErr);
+        }
+        Promise.resolve(req).then(function (row) {
+          var rowId = (row && row.poll && row.poll.id) || (row && row.id);
+          if (!existing && rowId && SD.api.triggerNotificationEvent) {
+            SD.api.triggerNotificationEvent({ event: 'eetpoll_nieuw', eetpoll_id: rowId }).catch(function () {});
           }
           return loadState(true);
         }).then(function () {
@@ -586,10 +593,23 @@
         }
         var btn = body.querySelector('#wk-save');
         btn.disabled = true;
-        var req = isIpad
-          ? SD.api.ipadCreateWoonkamerReservering(actor.id, check.datum, check.start_tijd, check.eind_tijd, check.eind_volgende_dag, check.omschrijving)
-          : SD.api.saveWoonkamerReservering(existing ? existing.id : null, check.datum, check.start_tijd, check.eind_tijd, check.eind_volgende_dag, check.omschrijving);
-        req.then(function () { return loadState(true); })
+        var wkPayload = {
+          id: existing ? existing.id : null,
+          datum: check.datum,
+          start_tijd: check.start_tijd,
+          eind_tijd: check.eind_tijd,
+          eind_volgende_dag: check.eind_volgende_dag,
+          omschrijving: check.omschrijving
+        };
+        var req;
+        try {
+          req = isIpad
+            ? SD.api.ipadCreateWoonkamerReservering(actor.id, wkPayload)
+            : SD.api.saveWoonkamerReservering(wkPayload);
+        } catch (syncErr) {
+          req = Promise.reject(syncErr);
+        }
+        Promise.resolve(req).then(function () { return loadState(true); })
           .then(function () {
             SD.dsUi.closePanel();
             if (typeof o.onSaved === 'function') o.onSaved();

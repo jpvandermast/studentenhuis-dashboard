@@ -118,10 +118,7 @@
         loadingPromise = null;
         huistakenState = data;
         return loadRuilAanpassingen().then(function () {
-          if (lastRenderCtx && lastRenderCtx.container && lastRenderCtx.container.isConnected) {
-            if (lastRenderCtx.mode === 'ipad') renderIpadHuistakenPage(lastRenderCtx.container);
-            else renderTakenPage(lastRenderCtx.container, lastRenderCtx.opts);
-          }
+          if (SD.app && SD.app.renderAll) SD.app.renderAll();
           return data;
         });
       })
@@ -425,7 +422,7 @@
               .then(function () {
                 SD.dsUi.closePanel();
                 SD.dsUi.showToast('Verzoek ingetrokken');
-                if (lastRenderCtx && lastRenderCtx.container) renderTakenPage(lastRenderCtx.container, lastRenderCtx.opts);
+                if (SD.app && SD.app.renderAll) SD.app.renderAll();
               })
               .catch(function (err) {
                 cancelBtn.disabled = false;

@@ -483,20 +483,59 @@
 
   function openMeldingenInstellingenPanel() {
     var showHelp = false;
-    var enabled = (SD.pushUi && SD.pushUi.isSubscribed) ? SD.pushUi.isSubscribed() : false;
+    var status = {
+      loading: true,
+      supported: true,
+      iosNotInstalled: false,
+      permission: 'default',
+      configured: false,
+      publicKey: '',
+      subscribed: (SD.pushUi && SD.pushUi.isSubscribed) ? SD.pushUi.isSubscribed() : false,
+      reason: ''
+    };
+    var busy = false;
 
     function buildHtml() {
+      var enabled = !!status.subscribed;
+      var canToggle = !status.loading && !status.iosNotInstalled && status.supported && status.configured && status.permission !== 'denied';
+      var subText = status.loading
+        ? 'Stand controleren…'
+        : (status.reason || 'Je taak, ruilen, eten en activiteiten');
       return (
         '<button type="button" class="i-btn" id="mi-info" aria-expanded="' + (showHelp ? 'true' : 'false') + '" aria-label="Uitleg" style="margin:0 0 8px">' + ic('info') + '</button>' +
         (showHelp ? '<p class="uitleg">Op een iPhone werken meldingen alleen als de app op je beginscherm staat. Open hem in Safari, tik op het deelicoon en kies Zet op beginscherm. Op Android: open Chrome, tik op de drie puntjes en kies App installeren.</p>' : '') +
         '<div>' +
-          '<button type="button" class="ds-row" role="switch" aria-checked="' + (enabled ? 'true' : 'false') + '" id="mi-tog">' +
-            '<span class="grow"><span class="ds-item lijn">Meldingen op dit toestel</span><span class="ds-sub">Je taak, ruilen, eten en activiteiten</span></span>' +
+          '<button type="button" class="ds-row" role="switch" aria-checked="' + (enabled ? 'true' : 'false') + '" id="mi-tog"' + (busy ? ' disabled' : '') + '>' +
+            '<span class="grow"><span class="ds-item lijn">Meldingen op dit toestel</span><span class="ds-sub">' + esc(subText) + '</span></span>' +
             '<span class="ds-toggle"></span>' +
           '</button>' +
         '</div>' +
-        (enabled ? '<button type="button" class="ds-btn calm wide mt" id="mi-test">Stuur een testmelding</button>' : '')
+        (!status.loading && status.reason
+          ? '<p class="ds-sub" style="margin:10px 4px 0">' + esc(status.reason) + '</p>'
+          : '') +
+        (enabled && !status.loading
+          ? '<button type="button" class="ds-btn calm wide mt" id="mi-test">Stuur een testmelding</button>'
+          : '')
       );
+    }
+
+    function refreshStatus() {
+      if (!SD.pushUi || typeof SD.pushUi.getStatus !== 'function') {
+        status.loading = false;
+        status.supported = false;
+        status.reason = 'Meldingen zijn op dit toestel nog niet beschikbaar.';
+        if (SD.dsUi.isPanelOpen()) SD.dsUi.updatePanelContent(buildHtml(), bind);
+        return;
+      }
+      SD.pushUi.getStatus().then(function (st) {
+        status = Object.assign({ loading: false }, st);
+        if (st.iosNotInstalled || !st.supported || st.permission === 'denied') showHelp = true;
+        if (SD.dsUi.isPanelOpen()) SD.dsUi.updatePanelContent(buildHtml(), bind);
+      }).catch(function () {
+        status.loading = false;
+        status.reason = 'Kon de status van meldingen niet ophalen.';
+        if (SD.dsUi.isPanelOpen()) SD.dsUi.updatePanelContent(buildHtml(), bind);
+      });
     }
 
     function bind(body) {
@@ -505,29 +544,59 @@
         SD.dsUi.updatePanelContent(buildHtml(), bind);
       });
       body.querySelector('#mi-tog').addEventListener('click', function () {
+        if (busy) return;
         if (!SD.pushUi) { SD.dsUi.showToast('Meldingen zijn op dit toestel nog niet beschikbaar.'); return; }
-        var fn = enabled ? SD.pushUi.unsubscribe : SD.pushUi.subscribe;
-        if (typeof fn !== 'function') { SD.dsUi.showToast('Meldingen worden ingesteld in Safari/Chrome.'); return; }
-        Promise.resolve(fn(authState.huisgenootId)).then(function () {
-          enabled = !enabled;
+        if (status.loading) return;
+        if (status.subscribed) {
+          busy = true;
           SD.dsUi.updatePanelContent(buildHtml(), bind);
+          SD.pushUi.unsubscribe().then(function () {
+            busy = false;
+            SD.dsUi.showToast('Meldingen uitgezet op dit toestel');
+            refreshStatus();
+          }).catch(function (err) {
+            busy = false;
+            SD.dsUi.showToast((err && err.message) || 'Uitzetten mislukt.', { isError: true });
+            SD.dsUi.updatePanelContent(buildHtml(), bind);
+          });
+          return;
+        }
+        if (status.iosNotInstalled || !status.supported || !status.configured || status.permission === 'denied') {
+          showHelp = true;
+          SD.dsUi.showToast(status.reason || 'Meldingen kunnen op dit toestel niet aan.', { isError: true });
+          SD.dsUi.updatePanelContent(buildHtml(), bind);
+          return;
+        }
+        // Belangrijk: roep subscribe() direct in de tik-handler aan zodat iOS Safari de toestemmingsvraag toont
+        busy = true;
+        var prom = SD.pushUi.subscribe(authState.huisgenootId, status.publicKey);
+        prom.then(function () {
+          busy = false;
+          SD.dsUi.showToast('Meldingen staan aan');
+          refreshStatus();
         }).catch(function (err) {
+          busy = false;
           showHelp = true;
           SD.dsUi.showToast((err && err.message) || 'Meldingen aanzetten lukt nog niet.', { isError: true });
-          SD.dsUi.updatePanelContent(buildHtml(), bind);
+          refreshStatus();
         });
       });
       var testBtn = body.querySelector('#mi-test');
       if (testBtn) {
         testBtn.addEventListener('click', function () {
-          SD.api.sendTestNotification(authState.huisgenootId)
-            .then(function () { SD.dsUi.showToast('Testmelding verstuurd'); })
-            .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Testmelding mislukt.', { isError: true }); });
+          testBtn.disabled = true;
+          var sendFn = (SD.pushUi && SD.pushUi.sendTest)
+            ? SD.pushUi.sendTest(authState.huisgenootId)
+            : SD.api.sendTestNotification(authState.huisgenootId);
+          sendFn
+            .then(function () { testBtn.disabled = false; SD.dsUi.showToast('Testmelding verstuurd'); })
+            .catch(function (err) { testBtn.disabled = false; SD.dsUi.showToast((err && err.message) || 'Testmelding mislukt.', { isError: true }); });
         });
       }
     }
 
     SD.dsUi.openPanel({ title: 'Meldingen', html: buildHtml(), onRender: bind });
+    refreshStatus();
   }
 
   function openAgendaSyncPanel() {

@@ -187,8 +187,8 @@
       });
     }
     // F6: meld paneelsluiting voor iPad-identiteit
-    if (SD.r06Ipad && typeof SD.r06Ipad.onPanelClosed === 'function') {
-      SD.r06Ipad.onPanelClosed();
+    if (SD.r04 && typeof SD.r04.clearIpadState === 'function') {
+      SD.r04.clearIpadState();
     }
     if (lastFocusedEl && lastFocusedEl.isConnected && typeof lastFocusedEl.focus === 'function') {
       try { lastFocusedEl.focus({ preventScroll: true }); } catch (e) {}
