@@ -98,6 +98,12 @@
 
   function loadRuilAanpassingen() {
     if (!SD.api || !SD.api.r06GetRuilAanpassingen) return Promise.resolve([]);
+    // Zonder login (inlogscherm, huis-iPad) weigert de server dit met een 401
+    var auth = SD.settings ? SD.settings.getAuthState() : {};
+    if (!auth.huisgenootId && !auth.isAdmin) {
+      ruilAanpassingen = [];
+      return Promise.resolve([]);
+    }
     return SD.api.r06GetRuilAanpassingen()
       .then(function (rows) {
         r06RpcAvailable = true;
