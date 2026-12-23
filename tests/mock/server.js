@@ -547,6 +547,28 @@ function buildDashboardState() {
   });
   const totaalAantal = tellingen.reduce((s, t) => s + t.totaal_aantal, 0);
   const totaalCenten = tellingen.reduce((s, t) => s + t.totaal_centen, 0);
+  const actiefTurven = (db.turven || []).filter((t) => !t.ongedaan_op && t.created_at);
+  const newestTurf = actiefTurven.length ? actiefTurven[actiefTurven.length - 1] : null;
+  let laatsteTurf = null;
+  if (newestTurf) {
+    const ageSec = Math.floor((Date.now() - new Date(newestTurf.created_at).getTime()) / 1000);
+    if (ageSec <= 600) {
+      const hgObj = activeHgs.find((h) => h.id === newestTurf.huisgenoot_id);
+      const prObj = activeProds.find((p) => p.id === newestTurf.product_id);
+      laatsteTurf = {
+        id: newestTurf.id,
+        huisgenoot_id: newestTurf.huisgenoot_id || null,
+        activiteit_id: newestTurf.activiteit_id || null,
+        huisgenoot_naam: hgObj ? hgObj.naam : (newestTurf.activiteit_id ? 'Huisactiviteit' : '?'),
+        product_id: newestTurf.product_id,
+        product_naam: prObj ? prObj.naam : 'Bier',
+        aantal: newestTurf.aantal || 1,
+        prijs_centen: newestTurf.prijs_centen,
+        created_at: newestTurf.created_at,
+        seconden_over: Math.max(0, 600 - ageSec)
+      };
+    }
+  }
   return {
     server_now: new Date().toISOString(),
     voorraad_bijhouden: false,
@@ -556,7 +578,7 @@ function buildDashboardState() {
     tellingen,
     maandtotaal: { totaal_aantal: totaalAantal, totaal_centen: totaalCenten },
     activiteit_totaal: { totaal_aantal: 0, totaal_centen: 0 },
-    laatste_turf: null
+    laatste_turf: laatsteTurf
   };
 }
 
@@ -632,35 +654,161 @@ async function handleRpc(name, body, auth, res) {
     tijden: (db.bakTijden || []).filter((t) => !t.verwijderd_op)
   });
   if (name === 'sd_add_turf') {
-    const prod = db.producten.find((p) => p.id === body.p_product_id) || db.producten[0];
+    if (body.p_client_created_at !== null && body.p_client_created_at !== undefined) {
+      const ts = Date.parse(String(body.p_client_created_at));
+      if (isNaN(ts)) return sendJson(res, 400, { message: 'Ongeldige p_client_created_at' });
+    }
+    if (body.p_bron !== null && body.p_bron !== undefined && !['tablet', 'telefoon', 'offline'].includes(body.p_bron)) {
+      return sendJson(res, 400, { message: 'Onbekende p_bron' });
+    }
+    if (body.p_client_id) {
+      const existing = db.turven.find((t) => t.client_id === body.p_client_id);
+      if (existing) {
+        const exProd = db.producten.find((p) => p.id === existing.product_id) || db.producten[0];
+        const exHg = db.huisgenoten.find((h) => h.id === existing.huisgenoot_id);
+        return sendJson(res, 200, {
+          duplicate: true,
+          turf: {
+            id: existing.id,
+            huisgenoot_id: existing.huisgenoot_id,
+            huisgenoot_naam: exHg ? exHg.naam : '?',
+            product_id: existing.product_id,
+            product_naam: exProd ? exProd.naam : 'Bier',
+            prijs_centen: existing.prijs_centen,
+            created_at: existing.created_at,
+            seconden_over: 600
+          },
+          nieuwe_voorraad: exProd ? exProd.voorraad : 0
+        });
+      }
+    }
+    const hg = db.huisgenoten.find((h) => h.id === body.p_huisgenoot_id);
+    if (!hg) return sendJson(res, 400, { message: 'Huisgenoot niet gevonden of niet actief.' });
+    const prod = db.producten.find((p) => p.id === body.p_product_id);
+    if (!prod) return sendJson(res, 400, { message: 'Product niet gevonden of niet actief.' });
+    const createdAt = (body.p_bron === 'offline' && body.p_client_created_at)
+      ? new Date(body.p_client_created_at).toISOString()
+      : new Date().toISOString();
     const row = {
-      id: body.p_client_id || ('t-' + Date.now()),
-      huisgenoot_id: body.p_huisgenoot_id,
+      id: 't-' + crypto.randomUUID().slice(0, 8),
+      client_id: body.p_client_id || null,
+      huisgenoot_id: hg.id,
       product_id: prod.id,
       aantal: 1,
       prijs_centen: prod.prijs_centen,
-      bron: body.p_bron || 'telefoon',
-      created_at: new Date().toISOString(),
+      bron: body.p_bron || 'tablet',
+      created_at: createdAt,
       ongedaan_op: null
     };
     db.turven.push(row);
-    const st = buildDashboardState();
-    const hg = db.huisgenoten.find((h) => h.id === row.huisgenoot_id);
-    st.laatste_turf = {
-      id: row.id,
-      huisgenoot_id: row.huisgenoot_id,
-      huisgenoot_naam: hg ? hg.naam : '?',
-      product_naam: prod.naam,
-      aantal: 1,
+    return sendJson(res, 200, {
+      duplicate: false,
+      turf: {
+        id: row.id,
+        huisgenoot_id: row.huisgenoot_id,
+        huisgenoot_naam: hg.naam,
+        product_id: row.product_id,
+        product_naam: prod.naam,
+        prijs_centen: row.prijs_centen,
+        created_at: row.created_at,
+        seconden_over: 600
+      },
+      nieuwe_voorraad: prod.voorraad
+    });
+  }
+  if (name === 'sd_add_activiteit_turf') {
+    const qty = Number(body.p_aantal);
+    if (body.p_aantal === null || body.p_aantal === undefined || (typeof body.p_aantal === 'string' && !/^\d+$/.test(body.p_aantal)) || !Number.isInteger(qty) || qty < 1 || qty > 200) {
+      return sendJson(res, 400, { message: 'Ongeldig p_aantal' });
+    }
+    if (body.p_client_created_at !== null && body.p_client_created_at !== undefined) {
+      const ts = Date.parse(String(body.p_client_created_at));
+      if (isNaN(ts)) return sendJson(res, 400, { message: 'Ongeldige p_client_created_at' });
+    }
+    if (body.p_bron !== null && body.p_bron !== undefined && !['tablet', 'telefoon', 'offline'].includes(body.p_bron)) {
+      return sendJson(res, 400, { message: 'Onbekende p_bron' });
+    }
+    if (body.p_client_id) {
+      const existing = db.turven.find((t) => t.client_id === body.p_client_id);
+      if (existing) {
+        const exAct = db.activiteiten.find((a) => a.id === existing.activiteit_id);
+        const exProd = db.producten.find((p) => p.id === existing.product_id) || db.producten[0];
+        return sendJson(res, 200, {
+          duplicate: true,
+          turf: {
+            id: existing.id,
+            activiteit_id: existing.activiteit_id,
+            activiteit_titel: exAct ? exAct.titel : 'Huisactiviteit',
+            huisgenoot_id: null,
+            huisgenoot_naam: 'Huisactiviteit: ' + (exAct ? exAct.titel : ''),
+            aantal: existing.aantal,
+            product_id: existing.product_id,
+            product_naam: exProd ? exProd.naam : 'Bier',
+            prijs_centen: existing.prijs_centen,
+            created_at: existing.created_at,
+            seconden_over: 600
+          },
+          nieuwe_voorraad: exProd ? exProd.voorraad : 0
+        });
+      }
+    }
+    const act = db.activiteiten.find((a) => a.id === body.p_activiteit_id);
+    if (!act) return sendJson(res, 400, { message: 'Activiteit niet gevonden.' });
+    const prod = db.producten.find((p) => p.is_default) || db.producten[0];
+    const createdAt = (body.p_bron === 'offline' && body.p_client_created_at)
+      ? new Date(body.p_client_created_at).toISOString()
+      : new Date().toISOString();
+    const row = {
+      id: 'ta-' + crypto.randomUUID().slice(0, 8),
+      client_id: body.p_client_id || null,
+      huisgenoot_id: null,
+      activiteit_id: act.id,
+      product_id: prod.id,
+      aantal: qty,
       prijs_centen: prod.prijs_centen,
-      seconden_over: 600
+      bron: body.p_bron || 'tablet',
+      created_at: createdAt,
+      ongedaan_op: null
     };
-    return sendJson(res, 200, st);
+    db.turven.push(row);
+    return sendJson(res, 200, {
+      duplicate: false,
+      turf: {
+        id: row.id,
+        activiteit_id: act.id,
+        activiteit_titel: act.titel,
+        huisgenoot_id: null,
+        huisgenoot_naam: 'Huisactiviteit: ' + act.titel,
+        aantal: qty,
+        product_id: prod.id,
+        product_naam: prod.naam,
+        prijs_centen: prod.prijs_centen,
+        created_at: row.created_at,
+        seconden_over: 600
+      },
+      nieuwe_voorraad: prod.voorraad
+    });
   }
   if (name === 'sd_undo_last_turf') {
     const last = [...db.turven].reverse().find((t) => !t.ongedaan_op);
-    if (last) last.ongedaan_op = new Date().toISOString();
-    return sendJson(res, 200, buildDashboardState());
+    if (!last) return sendJson(res, 400, { message: 'Geen turf gevonden om ongedaan te maken.' });
+    if (body.p_turf_id && last.id !== body.p_turf_id) {
+      return sendJson(res, 400, { message: 'Alleen de laatste turf kan ongedaan worden gemaakt.' });
+    }
+    last.ongedaan_op = new Date().toISOString();
+    const hg = db.huisgenoten.find((h) => h.id === last.huisgenoot_id);
+    const prod = db.producten.find((p) => p.id === last.product_id);
+    return sendJson(res, 200, {
+      undone_id: last.id,
+      huisgenoot_id: last.huisgenoot_id || null,
+      activiteit_id: last.activiteit_id || null,
+      huisgenoot_naam: hg ? hg.naam : 'Huisactiviteit',
+      aantal: last.aantal || 1,
+      product_id: last.product_id,
+      product_naam: prod ? prod.naam : 'Bier',
+      prijs_centen: last.prijs_centen,
+      nieuwe_voorraad: prod ? prod.voorraad : 0
+    });
   }
   if (name === 'sd_anytimer_inzetten_op' || name === 'sd_ipad_anytimer_inzetten_op') {
     const houderId = name === 'sd_ipad_anytimer_inzetten_op' ? body.p_houder_id : auth.huisgenootId;
@@ -774,23 +922,6 @@ async function handleRpc(name, body, auth, res) {
     return sendJson(res, 200, { ok: true, voorkeuren: prefs });
   }
 
-  if (name === 'sd_add_turf') {
-    const hg = db.huisgenoten.find((h) => h.id === body.p_huisgenoot_id);
-    const prod = db.producten.find((p) => p.id === body.p_product_id) || db.producten[0];
-    const row = {
-      id: crypto.randomUUID(),
-      huisgenoot_id: hg.id,
-      product_id: prod.id,
-      aantal: 1,
-      prijs_centen: prod.prijs_centen,
-      bron: body.p_bron || 'tablet',
-      created_at: new Date().toISOString(),
-      ongedaan_op: null
-    };
-    db.turven.push(row);
-    return sendJson(res, 200, { duplicate: false, turf: row });
-  }
-
   if (name === 'sd_set_mijn_verjaardag') {
     if (!auth.huisgenootId) return sendJson(res, 400, { message: 'Log eerst in.' });
     const hg = db.huisgenoten.find((h) => h.id === auth.huisgenootId);
@@ -811,6 +942,9 @@ async function handleRpc(name, body, auth, res) {
   if (name === 'sd_save_eetpoll' || name === 'sd_ipad_create_eetpoll') {
     const makerId = name === 'sd_ipad_create_eetpoll' ? body.p_maker_id : auth.huisgenootId;
     if (!makerId) return sendJson(res, 400, { message: 'Geen maker.' });
+    if (!body.p_datum || !/^\d{4}-\d{2}-\d{2}$/.test(String(body.p_datum))) {
+      return sendJson(res, 400, { message: 'Verplicht veld p_datum ontbreekt' });
+    }
     if (body.p_datum < today) return sendJson(res, 400, { message: 'Datum mag niet in het verleden liggen.' });
     if (body.p_id) {
       const existing = db.eetpolls.find((p) => p.id === body.p_id);
@@ -853,6 +987,12 @@ async function handleRpc(name, body, auth, res) {
   if (name === 'sd_save_woonkamer_reservering' || name === 'sd_ipad_create_woonkamer_reservering') {
     const makerId = name === 'sd_ipad_create_woonkamer_reservering' ? body.p_maker_id : auth.huisgenootId;
     if (!makerId) return sendJson(res, 400, { message: 'Geen maker.' });
+    if (!body.p_datum || !/^\d{4}-\d{2}-\d{2}$/.test(String(body.p_datum))) {
+      return sendJson(res, 400, { message: 'Verplicht veld p_datum ontbreekt' });
+    }
+    if (!body.p_start_tijd || !body.p_eind_tijd || !body.p_omschrijving) {
+      return sendJson(res, 400, { message: 'Verplichte velden p_start_tijd, p_eind_tijd of p_omschrijving ontbreken' });
+    }
     if (body.p_id) {
       const ex = db.woonkamerReserveringen.find((w) => w.id === body.p_id);
       if (!ex) return sendJson(res, 404, { message: 'Reservering niet gevonden.' });
