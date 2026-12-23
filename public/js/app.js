@@ -59,6 +59,10 @@
 
   // --- Turven (optimistisch + offline wachtrij + 10 min undo) ---
 
+  function isFullDashboardState(data) {
+    return !!(data && Array.isArray(data.huisgenoten) && Array.isArray(data.producten));
+  }
+
   function handleTurf(huisgenootId, productOverride) {
     var state = SD.offline.getEffectiveState();
     if (!state) return;
@@ -101,11 +105,31 @@
     SD.offline.addInFlight(item);
     renderAll({ animateTik: isMe });
 
-    SD.api.addTurf(hg.id, prod.id, item.client_id, bron)
-      .then(function (serverState) {
-        SD.offline.removeInFlight(item.client_id);
-        SD.offline.setCachedState(serverState);
-        renderAll();
+    SD.api.addTurf(hg.id, prod.id, item.client_id, item.created_at, bron)
+      .then(function (res) {
+        if (isFullDashboardState(res)) {
+          SD.offline.removeInFlight(item.client_id);
+          SD.offline.setServerState(res);
+          renderAll();
+        } else {
+          return SD.api.fetchDashboardState()
+            .then(function (fresh) {
+              SD.offline.removeInFlight(item.client_id);
+              if (isFullDashboardState(fresh)) {
+                isOnline = true;
+                loadError = false;
+                SD.offline.setServerState(fresh);
+              }
+              renderAll();
+            })
+            .catch(function (refreshErr) {
+              SD.offline.removeInFlight(item.client_id);
+              if (SD.utils.isNetworkError(refreshErr)) isOnline = false;
+              renderAll();
+            });
+        }
+      })
+      .then(function () {
         if (!isMe && effMode !== 'ipad') {
           SD.dsUi.showToast(prod.naam + ' voor ' + hg.naam, {
             onUndo: function () { handleUndo(); }
@@ -142,9 +166,15 @@
       return;
     }
     SD.api.undoLastTurf(latest.id)
-      .then(function (serverState) {
-        SD.offline.setCachedState(serverState);
-        renderAll();
+      .then(function (res) {
+        if (isFullDashboardState(res)) {
+          SD.offline.setServerState(res);
+          renderAll();
+        } else {
+          return refreshState(false);
+        }
+      })
+      .then(function () {
         SD.dsUi.showToast((latest.product_naam || 'Turf') + ' weggehaald');
       })
       .catch(function (err) {
@@ -197,7 +227,10 @@
       body.querySelector('#at-save').addEventListener('click', function () {
         var btn = body.querySelector('#at-save');
         btn.disabled = true;
-        SD.api.addActiviteitTurf(selActId, defProd.id, aantal, SD.utils.generateUuid())
+        var auth = SD.settings ? SD.settings.getAuthState() : {};
+        var effMode = SD.settings ? SD.settings.getDeviceMode() : 'mobiel';
+        var bron = effMode === 'ipad' ? 'tablet' : 'telefoon';
+        SD.api.addActiviteitTurf(selActId, aantal, SD.utils.generateUuid(), new Date().toISOString(), bron, auth.huisgenootId || null)
           .then(function () { return refreshState(true); })
           .then(function () {
             SD.dsUi.closePanel();
@@ -544,18 +577,99 @@
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
-  // --- Data laden & Realtime ---
+  // --- Offline wachtrij, data laden & Realtime ---
+
+  function flushOfflineQueue() {
+    if (!isOnline || !SD.offline || SD.offline.isCurrentlySyncing()) {
+      return Promise.resolve();
+    }
+    var queue = SD.offline.getPendingQueue();
+    if (!queue.length) {
+      return Promise.resolve();
+    }
+
+    SD.offline.setSyncing(true);
+    renderAll();
+
+    var sentCount = 0;
+
+    function next(index) {
+      if (index >= queue.length) {
+        SD.offline.setSyncing(false);
+        renderAll();
+        if (sentCount > 0) {
+          SD.dsUi.showToast(
+            sentCount + ' offline ' + (sentCount === 1 ? 'actie verstuurd' : 'acties verstuurd')
+          );
+        }
+        return refreshState(false);
+      }
+
+      var item = queue[index];
+      var promise;
+      if (item.type === 'turf') {
+        promise = SD.api.addTurf(
+          item.huisgenoot_id,
+          item.product_id,
+          item.client_id,
+          item.created_at,
+          'offline'
+        );
+      } else if (item.type === 'activiteit_turf') {
+        promise = SD.api.addActiviteitTurf(
+          item.activiteit_id,
+          item.aantal,
+          item.client_id,
+          item.created_at,
+          'offline',
+          item.geturfd_door_id || null
+        );
+      } else if (item.type === 'voorraad') {
+        promise = SD.api.addVoorraad(item.product_id, item.aantal, item.notitie);
+      } else {
+        SD.offline.removePendingByClientId(item.client_id);
+        return next(index + 1);
+      }
+
+      return promise
+        .then(function () {
+          SD.offline.removePendingByClientId(item.client_id);
+          sentCount++;
+          renderAll();
+          return next(index + 1);
+        })
+        .catch(function (err) {
+          if (SD.utils.isNetworkError(err)) {
+            isOnline = false;
+            SD.offline.setSyncing(false);
+            renderAll();
+            return;
+          }
+          // Ongeldig item (bijv. product intussen gedeactiveerd) overslaan zodat wachtrij niet blokkeert
+          SD.offline.removePendingByClientId(item.client_id);
+          return next(index + 1);
+        });
+    }
+
+    return next(0);
+  }
 
   function refreshState(force) {
     loadError = false;
     return SD.api.fetchDashboardState()
       .then(function (data) {
-        SD.offline.setCachedState(data);
+        isOnline = true;
+        if (isFullDashboardState(data)) {
+          SD.offline.setServerState(data);
+        }
         renderAll();
         return data;
       })
       .catch(function (err) {
-        loadError = true;
+        if (SD.utils.isNetworkError(err)) {
+          isOnline = false;
+        }
+        loadError = !(SD.offline && SD.offline.getEffectiveState());
         renderAll();
         if (force) SD.dsUi.showToast((err && err.message) || 'Kon gegevens niet laden.', { isError: true });
       });
@@ -588,15 +702,25 @@
 
     window.addEventListener('online', function () {
       isOnline = true;
-      if (SD.offline && SD.offline.syncPending) {
-        SD.offline.syncPending().finally(refreshAllModules);
-      } else {
-        refreshAllModules();
-      }
+      flushOfflineQueue().finally(refreshAllModules);
     });
     window.addEventListener('offline', function () {
       isOnline = false;
       renderAll();
+    });
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible' && navigator.onLine !== false) {
+        if (SD.offline && SD.offline.getPendingTotalCount() > 0) {
+          isOnline = true;
+          flushOfflineQueue().finally(refreshAllModules);
+        } else {
+          refreshAllModules();
+        }
+        if (SD.vandaag && typeof SD.vandaag.checkNewPopups === 'function') {
+          SD.vandaag.checkNewPopups();
+        }
+      }
     });
 
     if (SD.api && SD.api.subscribeRealtime) {
@@ -607,6 +731,25 @@
         });
       } catch (e) {}
     }
+
+    var syncMs = (SD.CONFIG && SD.CONFIG.SYNC_INTERVAL_MS) || 30000;
+    var refreshMs = (SD.CONFIG && SD.CONFIG.REFRESH_INTERVAL_MS) || 60000;
+    setInterval(function () {
+      if (navigator.onLine !== false) {
+        if (SD.offline && SD.offline.getPendingTotalCount() > 0) {
+          isOnline = true;
+          flushOfflineQueue();
+        } else {
+          refreshState(false);
+        }
+      }
+    }, syncMs);
+
+    setInterval(function () {
+      if (navigator.onLine !== false) {
+        refreshAllModules();
+      }
+    }, refreshMs);
   }
 
   function init() {
@@ -621,15 +764,22 @@
     authProm.then(function () {
       if (SD.settings && SD.settings.showOrHideLoginGate) SD.settings.showOrHideLoginGate();
       renderAll();
-      refreshAllModules();
+      if (navigator.onLine !== false && SD.offline && SD.offline.getPendingTotalCount() > 0) {
+        isOnline = true;
+        flushOfflineQueue().finally(refreshAllModules);
+      } else {
+        refreshAllModules();
+      }
     });
   }
 
   SD.app = {
     isOnline: function () { return isOnline; },
+    setOnline: function (val) { isOnline = !!val; renderAll(); },
     hasLoadError: function () { return loadError; },
     renderAll: renderAll,
     refreshState: refreshState,
+    flushOfflineQueue: flushOfflineQueue,
     setPhoneView: setPhoneView,
     handleQuickDefaultTurf: handleQuickDefaultTurf,
     handleUndo: handleUndo,
