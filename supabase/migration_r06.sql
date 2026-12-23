@@ -169,6 +169,43 @@ BEGIN
 END;
 $$;
 
+-- 4b. Hulpfunctie: is een taak uit deze ruil daarna nog eens geruild? Dan zou terugdraaien
+-- die latere ruil (met een derde) half ongeldig maken (D5). Alleen intern gebruikt.
+CREATE OR REPLACE FUNCTION public.sd_r06_ruil_is_doorgeruild(p_bron_type text, p_bron_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT CASE p_bron_type
+    WHEN 'ruilverzoek' THEN EXISTS (
+      SELECT 1
+      FROM public.sd_taak_overdrachten o
+      JOIN public.sd_taak_overdrachten later
+        ON later.week_maandag = o.week_maandag
+       AND later.taak_id = o.taak_id
+       AND later.ongedaan_op IS NULL
+       AND later.created_at > o.created_at
+       AND later.ruilverzoek_id IS DISTINCT FROM o.ruilverzoek_id
+      WHERE o.ruilverzoek_id = p_bron_id AND o.ongedaan_op IS NULL
+    )
+    ELSE EXISTS (
+      SELECT 1
+      FROM public.sd_taak_ruilen r
+      JOIN public.sd_taak_overdrachten later
+        ON later.week_maandag = r.week_maandag
+       AND later.ongedaan_op IS NULL
+       AND later.created_at > r.created_at
+       AND (later.van_huisgenoot_id IN (r.huisgenoot_a_id, r.huisgenoot_b_id)
+         OR later.naar_huisgenoot_id IN (r.huisgenoot_a_id, r.huisgenoot_b_id))
+      WHERE r.id = p_bron_id AND r.ongedaan_op IS NULL
+    )
+  END;
+$$;
+
+REVOKE ALL ON FUNCTION public.sd_r06_ruil_is_doorgeruild(text, uuid) FROM PUBLIC, anon, authenticated;
+
 -- 5. Ruil-aanpassing aanvragen: terugdraaien of wijzigen (D5, D7)
 CREATE OR REPLACE FUNCTION public.sd_r06_request_ruil_aanpassing(
   p_bron_type text,
@@ -278,6 +315,10 @@ BEGIN
 
   IF NOT v_is_admin AND (v_mijn_id IS NULL OR (v_mijn_id <> v_party_a AND v_mijn_id <> v_party_b)) THEN
     RAISE EXCEPTION 'Alleen de twee ruilers of de admin kunnen deze ruil aanpassen of terugdraaien.';
+  END IF;
+
+  IF public.sd_r06_ruil_is_doorgeruild(p_bron_type, p_bron_id) THEN
+    RAISE EXCEPTION 'Een taak uit deze ruil is daarna nog een keer geruild. Draai eerst die latere ruil terug.';
   END IF;
 
   -- Admin mag direct terugdraaien
@@ -463,6 +504,14 @@ BEGIN
     END IF;
   END IF;
 
+  IF public.sd_r06_ruil_is_doorgeruild(v_row.bron_type, v_row.bron_id) THEN
+    UPDATE public.sd_ruil_aanpassingen
+    SET status = 'vervallen', afgehandeld_door_id = v_mijn_id, afgehandeld_op = v_now
+    WHERE id = v_row.id
+    RETURNING * INTO v_row;
+    RETURN to_jsonb(v_row);
+  END IF;
+
   -- Atomair goedkeuren met lock op de bronrij
   IF v_row.bron_type = 'ruilverzoek' THEN
     SELECT * INTO v_rv FROM public.sd_ruilverzoeken WHERE id = v_row.bron_id FOR UPDATE;
@@ -584,6 +633,10 @@ BEGIN
   END IF;
 
   PERFORM pg_advisory_xact_lock(hashtext('sd_ruil_lock'));
+
+  IF public.sd_r06_ruil_is_doorgeruild(p_bron_type, p_bron_id) THEN
+    RAISE EXCEPTION 'Een taak uit deze ruil is daarna nog een keer geruild. Draai eerst die latere ruil terug.';
+  END IF;
 
   IF p_bron_type = 'ruilverzoek' THEN
     SELECT * INTO v_rv FROM public.sd_ruilverzoeken WHERE id = p_bron_id FOR UPDATE;
