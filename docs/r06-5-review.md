@@ -108,3 +108,68 @@ Migraties, preview keuren en mergen zijn bewust niet gedaan: ze horen pas na een
 
 ### Live zetten
 Niet gemerged. Eerst fixronde 1, dan opnieuw controleren, dan `migration_r06.sql` met rijentelling, dan de preview voor Josse.
+
+## Controle 2 — 23 december 2026
+**Oordeel:** goedgekeurd, wacht op preview
+**Branch:** r06-nieuw-ontwerp · gecontroleerd tot commit `2571cbd`
+
+### In het kort (voor Josse)
+De fouten uit controle 1 zijn opgelost. Bij het natesten kwamen nog kleinere fouten boven; die zijn meteen hersteld. De database is klaar voor het nieuwe ontwerp en er is geen enkele rij verdwenen. De preview opent zonder fouten op de echte gegevens. Hij staat nog niet live: eerst kijk jij op je eigen toestellen.
+
+### Hoe er is gecontroleerd
+- Browser (Chromium) op de mock-server: telefoon, huis-iPad en beheer, met kapotte server, geen verbinding en nagespeelde wachttijden.
+- Database: alle migraties in een losse testdatabase, met ruilen, dubbele aanvragen en mensen zonder rechten.
+- Preview met de echte database: **alleen gelezen**, zonder login. Ingelogd op echte gegevens is niet getest.
+- Er zijn geen echte meldingen of mails verstuurd en er is geen maand afgesloten.
+
+### Eisen
+| Eis | Oordeel | Bewijs | Opmerking |
+|---|---|---|---|
+| A1–A4 | ok | contrastscript, browser | Icoon op een echte iPhone: stap 1 handmatig |
+| A5 | ok | code `sw.js` (nieuwe versie) | Bijwerken van een bestaande app niet uitgevoerd |
+| B1–B3, B5 | ok | browser | |
+| B4 | ok na herstel | browser | Nieuwe pop-up verschijnt weer bij terugkeren |
+| C1–C3, C5, C6 | ok | browser | Turven, offline, anytimer inzetten en terugdraaien |
+| C4, D7 | ok | testdatabase | Volledig pas na `migration_r06_na_live.sql` |
+| D1, D2, D4, D8 | ok | browser, code | |
+| D3 | ok | code | Twee taken in één week niet in de browser nagespeeld |
+| D5 | ok na herstel | testdatabase, browser | Zie 1 |
+| D6 | ok na herstel | browser met twee personen | Zie 2 |
+| E1–E4 | ok | browser, code | Echte pushmelding niet getest |
+| F1–F6, F8, F9 | ok | browser, unittest | |
+| F7 | ok na herstel | browser met nagespeelde klok, unittest | Zie 3 |
+| G1–G3, G2b | ok | browser | |
+| G4 | ok | 12 onderdelen geopend, overzicht in rapport | Steekproef: niet elke knop aangeklikt |
+| H1–H3 | ok | browser | Ook bij sluiten binnen 6 seconden |
+| I1 | ok | rijen geteld | Alle 37 bestaande `sd_`-tabellen gelijk vóór en na |
+| I2 | ok | SQL | Alleen nieuwe tabel en nieuwe functies |
+| Z1 | ok na herstel | browser | Zie 4 |
+| Z2 | ok | browser, 5 formaten × licht en donker | 0 console-fouten, geen horizontale scroll; vakjes whiteboard op 1024 zijn 38 (mag, minimaal 36) |
+| Z3 | ok na herstel | browser | Zie 5 |
+| Z4 | ok | bestanden | |
+
+### Gevonden problemen (allemaal hier opgelost)
+| # | Ernst | Wat | Commit |
+|---|---|---|---|
+| 1 | hoog | Terugdraaien van een ruil waarvan de taak later was doorgeruild, maakte de ruil van een derde half ongeldig | `3e95860` |
+| 2 | middel | Bij een ruilwijziging stond niet wat er verandert | `253a5e6` |
+| 3 | middel | iPad ging niet meer na 5 minuten terug naar Turven, door het verversen elke 15 s | `229dcf7` |
+| 4 | middel | Agenda bleef eeuwig laden als de server niet antwoordt | `253a5e6` |
+| 5 | middel | Anytimers en bak tijden verversten niet vanzelf; een laat antwoord tekende over een ander scherm; nieuwe pop-ups kwamen niet bij terugkeren; een net verwijderd item kon even terugspringen | `253a5e6` |
+| 6 | laag | 401-fout op het inlogscherm en de huis-iPad (alleen zichtbaar op de echte database) | `2571cbd` |
+
+### Controles
+- Tests: 104/104 (1 nieuwe, voor F7) · syntaxcontrole goed · `npm audit`: 0 · contrast: alles leesbaar.
+- Geheimen: geen in de diff.
+- Supabase: `migration_r06.sql` uitgevoerd op 23 december 2026 via de Supabase-CLI, in één transactie. Hij staat daardoor niet in de migratielijst van Supabase. RLS staat aan; de nieuwe functies zijn niet zonder login aan te roepen. De beveiligingscontrole noemt ze wel als "aan te roepen door ingelogde gebruikers": dat is de bedoeling.
+- `migration_r06_na_live.sql` is **niet** uitgevoerd: dat gebeurt pas na het mergen.
+- Niet-gecommitte bestanden `docs/_vervallen/` en `docs/maandafsluiting-aanzetten.md`: niet aangeraakt.
+
+### Extra skills
+Alle vier zijn "Handig", geen is verplicht. Gemeten: tikvlakken, 320 breed zonder horizontale scroll, 5 tabs. Voor `mobile-native` is geen aparte steekproef gedaan.
+
+### Klopte het rapport?
+Grotendeels. De 19 punten waren aangepakt, maar het verversen (punt 3) maakte F7 stuk, en dat stond er niet in.
+
+### "Kon ik niet"
+Migratie: gedaan. Preview op echte toestellen: Josse. Mergen en `na_live`: Claude Code, na akkoord.
