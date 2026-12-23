@@ -157,8 +157,11 @@
     var doneCount = 0;
     var openNames = [];
     var hMap = hgMap();
+    var totalTasks = 0;
     if (ht && ht.taken) {
-      ht.taken.filter(function (t) { return !t.is_vrij && !t.is_checker; }).forEach(function (t) {
+      var realTasks = ht.taken.filter(function (t) { return !t.is_vrij && !t.is_checker; });
+      totalTasks = realTasks.length;
+      realTasks.forEach(function (t) {
         var ass = wd.assignments.find(function (a) { return (a.taak && a.taak.id === t.id) || a.taak_id === t.id; });
         if (!ass) return;
         var sr = (ht.statussen || []).find(function (s) { return s.huisgenoot_id === ass.huisgenoot_id; });
@@ -181,8 +184,8 @@
           '<button type="button" class="ds-row" id="ov-close">' + tile('envelope', 'c') + '<span class="grow"><span class="ds-item lijn">' + esc(cap(maandNaam)) + ' afsluiten</span><span class="ds-sub">Gaat vanzelf op de 1e</span></span>' + ic('caret-right') + '</button>' +
           (noBday.length ? '<button type="button" class="ds-row" id="ov-bday">' + tile('cake', 'c') + '<span class="grow"><span class="ds-item lijn">' + noBday.length + ' verjaardag' + (noBday.length > 1 ? 'en missen' : ' mist') + '</span><span class="ds-sub">' + esc(noBday.map(function (h) { return h.naam; }).join(', ')) + '</span></span>' + ic('caret-right') + '</button>' : '') +
         '</div></section>' +
-        '<section class="ds-card"><h2>Taken deze week</h2><p class="groot num">' + doneCount + '<span> van 7 klaar</span></p>' +
-          '<div class="balk"><i style="width:' + Math.round(doneCount / 7 * 100) + '%"></i></div>' +
+        '<section class="ds-card"><h2>Taken deze week</h2><p class="groot num">' + doneCount + '<span> van ' + (totalTasks || 0) + ' klaar</span></p>' +
+          '<div class="balk"><i style="width:' + (totalTasks ? Math.round(doneCount / totalTasks * 100) : 0) + '%"></i></div>' +
           '<p class="ds-sub">Nog open: ' + esc(openNames.join(', ') || 'niemand') + '</p></section>' +
         '<section class="ds-card"><h2>' + esc(cap(maandNaam)) + '</h2><p class="groot num">' + esc(eur(maandTot.totaal_centen)) + '</p>' +
           '<p class="ds-sub">' + maandTot.totaal_aantal + ' drankjes</p>' +

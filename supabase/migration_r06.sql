@@ -362,10 +362,18 @@ DECLARE
   v_tr public.sd_taak_ruilen%ROWTYPE;
   v_new_rv public.sd_ruilverzoeken%ROWTYPE;
   v_item jsonb;
+  v_week date;
+  v_taak_id uuid;
+  v_van_id uuid;
+  v_naar_id uuid;
+  v_has_conflict boolean := false;
 BEGIN
   IF p_actie NOT IN ('goedkeuren', 'afwijzen', 'intrekken') THEN
     RAISE EXCEPTION 'Ongeldige actie.';
   END IF;
+
+  -- Serialiseer gelijktijdige ruil-akkoorden zodat twee akkoorden na elkaar verwerkt worden
+  PERFORM pg_advisory_xact_lock(hashtext('sd_ruil_lock'));
 
   SELECT * INTO v_row
   FROM public.sd_ruil_aanpassingen
@@ -401,6 +409,58 @@ BEGIN
     WHERE id = v_row.id
     RETURNING * INTO v_row;
     RETURN to_jsonb(v_row);
+  END IF;
+
+  -- Controleer bij wijzigen eerst alle nieuwe weken en taken VOORDAT de oude ruil wordt aangeraakt
+  IF v_row.actie = 'wijzigen' AND v_row.nieuwe_items IS NOT NULL THEN
+    FOR v_item IN SELECT * FROM jsonb_array_elements(v_row.nieuwe_items)
+    LOOP
+      v_week := (v_item->>'week_maandag')::date;
+      v_taak_id := (v_item->>'taak_id')::uuid;
+      v_van_id := (v_item->>'van_huisgenoot_id')::uuid;
+      v_naar_id := (v_item->>'naar_huisgenoot_id')::uuid;
+
+      IF v_week < v_current_monday THEN
+        v_has_conflict := true;
+        EXIT;
+      END IF;
+
+      IF EXISTS (
+        SELECT 1 FROM public.sd_taak_statussen s
+        WHERE s.week_maandag = v_week
+          AND s.huisgenoot_id IN (v_van_id, v_naar_id)
+          AND s.status IN ('gedaan', 'gedaan_door_ander')
+      ) THEN
+        v_has_conflict := true;
+        EXIT;
+      END IF;
+
+      IF EXISTS (
+        SELECT 1 FROM public.sd_taak_overdrachten o
+        WHERE o.ongedaan_op IS NULL
+          AND o.week_maandag = v_week
+          AND o.taak_id = v_taak_id
+          AND o.created_at > v_row.created_at
+          AND (v_row.bron_type <> 'ruilverzoek' OR o.ruilverzoek_id <> v_row.bron_id)
+      ) OR EXISTS (
+        SELECT 1 FROM public.sd_taak_ruilen r
+        WHERE r.ongedaan_op IS NULL
+          AND r.week_maandag = v_week
+          AND r.created_at > v_row.created_at
+          AND (v_row.bron_type <> 'taak_ruil' OR r.id <> v_row.bron_id)
+      ) THEN
+        v_has_conflict := true;
+        EXIT;
+      END IF;
+    END LOOP;
+
+    IF v_has_conflict THEN
+      UPDATE public.sd_ruil_aanpassingen
+      SET status = 'vervallen', afgehandeld_door_id = v_mijn_id, afgehandeld_op = v_now
+      WHERE id = v_row.id
+      RETURNING * INTO v_row;
+      RETURN to_jsonb(v_row);
+    END IF;
   END IF;
 
   -- Atomair goedkeuren met lock op de bronrij
@@ -504,13 +564,48 @@ SET search_path = public
 AS $$
 DECLARE
   v_now timestamptz := now();
+  v_local_date date := (v_now AT TIME ZONE 'Europe/Amsterdam')::date;
+  v_dow integer := extract(dow FROM v_local_date)::integer;
+  v_current_monday date := v_local_date + (CASE v_dow
+    WHEN 6 THEN 2
+    WHEN 0 THEN 1
+    WHEN 1 THEN 0
+    WHEN 2 THEN -1
+    WHEN 3 THEN -2
+    WHEN 4 THEN -3
+    WHEN 5 THEN -4
+  END);
+  v_rv public.sd_ruilverzoeken%ROWTYPE;
+  v_tr public.sd_taak_ruilen%ROWTYPE;
   v_count integer := 0;
 BEGIN
   IF NOT public.sd_is_admin() THEN
     RAISE EXCEPTION 'Alleen de admin mag een ruil direct terugdraaien.';
   END IF;
 
+  PERFORM pg_advisory_xact_lock(hashtext('sd_ruil_lock'));
+
   IF p_bron_type = 'ruilverzoek' THEN
+    SELECT * INTO v_rv FROM public.sd_ruilverzoeken WHERE id = p_bron_id FOR UPDATE;
+    IF NOT FOUND OR v_rv.status <> 'goedgekeurd' THEN
+      RAISE EXCEPTION 'Ruil niet gevonden of al teruggedraaid.';
+    END IF;
+
+    IF EXISTS (
+      SELECT 1 FROM public.sd_taak_overdrachten
+      WHERE ruilverzoek_id = p_bron_id AND ongedaan_op IS NULL AND week_maandag < v_current_monday
+    ) OR EXISTS (
+      SELECT 1 FROM public.sd_taak_overdrachten o
+      JOIN public.sd_taak_statussen s
+        ON s.week_maandag = o.week_maandag
+       AND (s.huisgenoot_id = o.van_huisgenoot_id OR s.huisgenoot_id = o.naar_huisgenoot_id)
+      WHERE o.ruilverzoek_id = p_bron_id
+        AND o.ongedaan_op IS NULL
+        AND s.status IN ('gedaan', 'gedaan_door_ander')
+    ) THEN
+      RAISE EXCEPTION 'Deze ruil kan niet meer worden teruggedraaid: een week is al voorbij of een taak is al gedaan.';
+    END IF;
+
     UPDATE public.sd_taak_overdrachten
     SET ongedaan_op = v_now
     WHERE ruilverzoek_id = p_bron_id AND ongedaan_op IS NULL;
@@ -523,6 +618,21 @@ BEGIN
     WHERE bron_type = 'ruilverzoek' AND bron_id = p_bron_id AND status = 'open';
     RETURN jsonb_build_object('ok', true, 'bron_type', 'ruilverzoek', 'bron_id', p_bron_id, 'ongedaan_op', v_now);
   ELSIF p_bron_type = 'taak_ruil' THEN
+    SELECT * INTO v_tr FROM public.sd_taak_ruilen WHERE id = p_bron_id FOR UPDATE;
+    IF NOT FOUND OR v_tr.ongedaan_op IS NOT NULL THEN
+      RAISE EXCEPTION 'Ruil niet gevonden of al teruggedraaid.';
+    END IF;
+
+    IF v_tr.week_maandag < v_current_monday
+       OR EXISTS (
+         SELECT 1 FROM public.sd_taak_statussen s
+         WHERE s.week_maandag = v_tr.week_maandag
+           AND s.huisgenoot_id IN (v_tr.huisgenoot_a_id, v_tr.huisgenoot_b_id)
+           AND s.status IN ('gedaan', 'gedaan_door_ander')
+       ) THEN
+      RAISE EXCEPTION 'Deze ruil kan niet meer worden teruggedraaid: een week is al voorbij of een taak is al gedaan.';
+    END IF;
+
     UPDATE public.sd_taak_ruilen
     SET ongedaan_op = v_now
     WHERE id = p_bron_id AND ongedaan_op IS NULL;

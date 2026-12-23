@@ -528,7 +528,12 @@
           });
         } else if (kind === 'ruil_aanpassing') {
           var raActie = val === 'yes' ? 'goedkeuren' : 'afwijzen';
-          p = SD.api.r06RespondRuilAanpassing(id, raActie).then(function () {
+          p = SD.api.r06RespondRuilAanpassing(id, raActie).then(function (res) {
+            if (res && res.status === 'vervallen') {
+              SD.dsUi.showToast('Dit verzoek is vervallen (een week is voorbij of het rooster is gewijzigd). De oude ruil blijft staan.', { isError: true });
+            } else {
+              SD.dsUi.showToast(raActie === 'goedkeuren' ? 'Ruil aangepast' : 'Afgewezen, de ruil blijft staan');
+            }
             return SD.huistaken && SD.huistaken.loadState ? SD.huistaken.loadState(null) : null;
           });
         }

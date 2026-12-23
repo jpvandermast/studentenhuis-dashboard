@@ -390,15 +390,33 @@
     var isAdmin = !!auth.isAdmin;
     var summary = summarizeSwapForUser(swap, myId);
     var adj = swap.open_aanpassing;
+    var isAdjRequester = !!(adj && adj.aanvrager_id === myId);
+    var isAdjReceiver = !!(adj && adj.ontvanger_id === myId);
+    var adjBannerText = '';
+    if (adj) {
+      if (isAdjRequester) {
+        adjBannerText = (adj.actie === 'wijzigen' ? 'Er staat een wijziging open.' : 'Je wilt deze ruil terugdraaien.') + ' ' + swap.other_naam + ' moet nog akkoord geven.';
+      } else if (isAdjReceiver) {
+        adjBannerText = swap.other_naam + (adj.actie === 'wijzigen' ? ' wil deze ruil wijzigen.' : ' wil deze ruil terugdraaien.');
+      } else {
+        adjBannerText = (adj.actie === 'wijzigen' ? 'Er staat een wijziging open.' : 'Er staat een verzoek om terug te draaien open.');
+      }
+    }
 
     var html =
       '<div class="ds-row">' + tile('arrows-left-right', 'a') +
         '<span class="grow"><span class="ds-item lijn">Met ' + esc(swap.other_naam) + '</span><span class="ds-sub">' + esc(summary) + '</span></span>' +
       '</div>' +
       (adj
-        ? '<p class="ds-banner let">' + esc(adj.actie === 'wijzigen' ? 'Er staat een wijziging open.' : 'Je wilt deze ruil terugdraaien.') + ' ' + esc(swap.other_naam) + ' moet nog akkoord geven.</p>' +
-          (adj.aanvrager_id === myId || isAdmin
-            ? '<button type="button" class="ds-btn calm wide knop" id="sw-adj-cancel">Verzoek intrekken</button>'
+        ? '<p class="ds-banner let">' + esc(adjBannerText) + '</p>' +
+          (isAdjReceiver || (isAdmin && !isAdjRequester)
+            ? '<div class="half knop">' +
+                '<button type="button" class="ds-btn main" id="sw-adj-ok">Akkoord</button>' +
+                '<button type="button" class="ds-btn calm" id="sw-adj-no">Nee</button>' +
+              '</div>'
+            : '') +
+          (isAdjRequester || isAdmin
+            ? '<button type="button" class="ds-btn calm wide ' + (isAdjReceiver ? 'mt' : 'knop') + '" id="sw-adj-cancel">Verzoek intrekken</button>'
             : '')
         : (r06RpcAvailable
             ? '<div class="half knop">' +
@@ -413,23 +431,36 @@
       title: 'Geruild met ' + swap.other_naam,
       html: html,
       onRender: function (body) {
-        var cancelBtn = body.querySelector('#sw-adj-cancel');
-        if (cancelBtn && adj) {
-          cancelBtn.addEventListener('click', function () {
-            cancelBtn.disabled = true;
-            SD.api.r06RespondRuilAanpassing(adj.id, 'intrekken')
-              .then(function () { return loadRuilAanpassingen(); })
-              .then(function () {
-                SD.dsUi.closePanel();
+        function handleAdjResponse(actie, btnEl) {
+          btnEl.disabled = true;
+          SD.api.r06RespondRuilAanpassing(adj.id, actie)
+            .then(function (res) {
+              return loadState(null).then(function () { return res; });
+            })
+            .then(function (res) {
+              SD.dsUi.closePanel();
+              if (res && res.status === 'vervallen') {
+                SD.dsUi.showToast('Dit verzoek is vervallen (een week is voorbij of het rooster is gewijzigd). De oude ruil blijft staan.', { isError: true });
+              } else if (actie === 'goedkeuren') {
+                SD.dsUi.showToast(adj.actie === 'terugdraaien' ? 'Ruil teruggedraaid' : 'Ruil aangepast');
+              } else if (actie === 'afwijzen') {
+                SD.dsUi.showToast('Afgewezen, de ruil blijft staan');
+              } else {
                 SD.dsUi.showToast('Verzoek ingetrokken');
-                if (SD.app && SD.app.renderAll) SD.app.renderAll();
-              })
-              .catch(function (err) {
-                cancelBtn.disabled = false;
-                SD.dsUi.showToast((err && err.message) || 'Intrekken mislukt.', { isError: true });
-              });
-          });
+              }
+            })
+            .catch(function (err) {
+              btnEl.disabled = false;
+              SD.dsUi.showToast((err && err.message) || 'Actie mislukt.', { isError: true });
+            });
         }
+
+        var okBtn = body.querySelector('#sw-adj-ok');
+        if (okBtn && adj) okBtn.addEventListener('click', function () { handleAdjResponse('goedkeuren', okBtn); });
+        var noBtn = body.querySelector('#sw-adj-no');
+        if (noBtn && adj) noBtn.addEventListener('click', function () { handleAdjResponse('afwijzen', noBtn); });
+        var cancelBtn = body.querySelector('#sw-adj-cancel');
+        if (cancelBtn && adj) cancelBtn.addEventListener('click', function () { handleAdjResponse('intrekken', cancelBtn); });
 
         var editBtn = body.querySelector('#sw-edit');
         if (editBtn) {
@@ -501,12 +532,34 @@
 
     function listUpcomingTasksFor(personId) {
       var out = [];
+      var seenKeys = {};
       for (var w = 0; w < 12; w++) {
         var mon = getMondayByOffset(st, w);
         var wd = computeWeek(st, mon);
         var tasks = (wd.byPersonTasks && wd.byPersonTasks[personId]) || [];
         tasks.forEach(function (mt) {
-          out.push({ week: mon, taak: mt.taak, key: mon + '|' + mt.taak.id });
+          var key = mon + '|' + mt.taak.id;
+          if (!seenKeys[key]) {
+            seenKeys[key] = true;
+            out.push({ week: mon, taak: mt.taak, key: key });
+          }
+        });
+      }
+      // Bij het wijzigen van een bestaande ruil: voeg ook de taken toe die door die ruil al verschoven waren,
+      // zodat ze zichtbaar, aangevinkt en uit te vinken zijn.
+      if (existingSwap && Array.isArray(existingSwap.items)) {
+        existingSwap.items.forEach(function (it) {
+          if (it.van_huisgenoot_id !== personId) return;
+          var key = it.week_maandag + '|' + it.taak_id;
+          if (!seenKeys[key]) {
+            var taak = (st.taken || []).find(function (t) { return t.id === it.taak_id; }) || { id: it.taak_id, naam: it.taak_naam || 'taak' };
+            seenKeys[key] = true;
+            out.push({ week: it.week_maandag, taak: taak, key: key });
+          }
+        });
+        out.sort(function (x, y) {
+          if (x.week !== y.week) return x.week < y.week ? -1 : 1;
+          return String(x.taak.naam || '').localeCompare(String(y.taak.naam || ''));
         });
       }
       return out;
@@ -537,17 +590,33 @@
       var aObj = hgs.find(function (h) { return h.id === state.aId; });
       var bObj = hgs.find(function (h) { return h.id === state.bId; });
 
-      // D3: rustige zin bij 2 taken in dezelfde week
-      var noteHtml = '';
-      if (state.krijg.length && state.aId) {
-        var wk = state.krijg[0].split('|')[0];
-        var givesSameWeek = state.geef.some(function (g) { return g.split('|')[0] === wk; });
-        var wdCheck = computeWeek(st, wk);
-        var hasNow = ((wdCheck.byPersonTasks && wdCheck.byPersonTasks[state.aId]) || []).length > 0;
-        if (!givesSameWeek && hasNow) {
-          noteHtml = '<p class="ds-sub let">' + (isAdminMode ? esc(aObj ? aObj.naam : '') + ' heeft' : 'Je hebt') + ' dan twee taken op ' + esc(shortDate(wk)) + '.</p>';
+      // D3: rustige zin bij 2 taken of geen taak in dezelfde week
+      var noteParts = [];
+      if (state.aId) {
+        var who = isAdminMode ? (aObj ? aObj.naam + ' heeft' : 'Diegene heeft') : 'Je hebt';
+        if (state.krijg.length) {
+          var wkK = state.krijg[0].split('|')[0];
+          var givesSameWeek = state.geef.some(function (g) { return g.split('|')[0] === wkK; });
+          var wdCheckK = computeWeek(st, wkK);
+          var hasNowK = ((wdCheckK.byPersonTasks && wdCheckK.byPersonTasks[state.aId]) || []).length > 0;
+          if (!givesSameWeek && hasNowK) {
+            noteParts.push(who + ' dan twee taken op ' + shortDate(wkK) + '.');
+          }
+        }
+        if (state.geef.length) {
+          var wkG = state.geef[0].split('|')[0];
+          var getsSameWeek = state.krijg.some(function (k) { return k.split('|')[0] === wkG; });
+          var wdCheckG = computeWeek(st, wkG);
+          var countNowG = ((wdCheckG.byPersonTasks && wdCheckG.byPersonTasks[state.aId]) || []).length;
+          var giveCountWk = state.geef.filter(function (g) { return g.split('|')[0] === wkG; }).length;
+          if (!getsSameWeek && countNowG > 0 && countNowG - giveCountWk <= 0) {
+            noteParts.push(who + ' dan geen taak op ' + shortDate(wkG) + '.');
+          }
         }
       }
+      var noteHtml = noteParts.length
+        ? noteParts.map(function (msg) { return '<p class="ds-sub let">' + esc(msg) + '</p>'; }).join('')
+        : '';
 
       return (
         (isAdminMode ? '<p class="ds-sub">Staat meteen vast. Allebei krijgen ze een melding.</p>' : '') +
@@ -872,7 +941,7 @@
               '<h2 class="ds-title">' + esc(cap(mt.taak.naam)) + '</h2>' +
               '<p class="ds-sub">Week van ' + esc(shortDate(curMon)) + '</p>' +
               '<ul class="punt">' + pts.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' +
-              '<button type="button" class="ds-btn ' + (isDone ? 'calm' : 'main') + ' wide" id="ht-my-toggle">' + (isDone ? 'Toch niet gedaan' : 'Taak afvinken') + '</button>' +
+              '<button type="button" class="ds-btn ' + (isDone ? 'calm' : 'main') + ' wide" data-ht-my-toggle="1">' + (isDone ? 'Toch niet gedaan' : 'Taak afvinken') + '</button>' +
             '</section>';
           }).join('')
         : '<section class="ds-card big taak-groot">' +
@@ -899,7 +968,9 @@
 
       var checkerHtml = '';
       if (wd0.checkerId === myId || auth.isAdmin) {
-        var doneCount = (st.taken || []).filter(function (t) { return !t.is_vrij && !t.is_checker; }).filter(function (t) {
+        var realTasksForChecker = (st.taken || []).filter(function (t) { return !t.is_vrij && !t.is_checker; });
+        var totalTasks = realTasksForChecker.length;
+        var doneCount = realTasksForChecker.filter(function (t) {
           var ass = wd0.assignments.find(function (a) { return (a.taak && a.taak.id === t.id) || a.taak_id === t.id; });
           return ass && isDoneStatus(getStatusRow(st, curMon, ass.huisgenoot_id));
         }).length;
@@ -908,7 +979,7 @@
           '<div class="ds-list">' +
             '<button type="button" class="ds-row" id="ht-checker-btn">' +
               tile('clipboard-text', 'a') +
-              '<span class="grow"><span class="ds-item lijn">' + doneCount + ' van 7 klaar</span><span class="ds-sub">Taken controleren en afvinken</span></span>' +
+              '<span class="grow"><span class="ds-item lijn">' + doneCount + ' van ' + totalTasks + ' klaar</span><span class="ds-sub">Taken controleren en afvinken</span></span>' +
               ic('caret-right') +
             '</button>' +
           '</div>';
@@ -1049,26 +1120,24 @@
     var chkBtn = container.querySelector('#ht-checker-btn');
     if (chkBtn) chkBtn.addEventListener('click', openCheckerModal);
 
-    var myTog = container.querySelector('#ht-my-toggle');
-    if (myTog) {
+    container.querySelectorAll('[data-ht-my-toggle]').forEach(function (myTog) {
       myTog.addEventListener('click', function () {
         if (!SD.app || !SD.app.isOnline()) { SD.dsUi.showToast('Dit kan weer zodra je internet hebt.'); return; }
-        var wd = computeWeek(st, curMon);
         var stRow = getStatusRow(st, curMon, myId);
         var nextDone = !isDoneStatus(stRow);
-        myTog.disabled = true;
+        container.querySelectorAll('[data-ht-my-toggle]').forEach(function (b) { b.disabled = true; });
         SD.api.toggleTaakStatus(curMon, myId, nextDone, 'telefoon')
           .then(function () { return loadState(curMon); })
           .then(function () {
-            renderTakenPage(container, o);
+            if (SD.app && SD.app.renderAll) SD.app.renderAll();
             SD.dsUi.showToast(nextDone ? 'Taak is gedaan' : 'Taak is weer open');
           })
           .catch(function (err) {
-            myTog.disabled = false;
+            container.querySelectorAll('[data-ht-my-toggle]').forEach(function (b) { b.disabled = false; });
             SD.dsUi.showToast((err && err.message) || 'Bijwerken mislukt.', { isError: true });
           });
       });
-    }
+    });
 
     var wkPrev = container.querySelector('#ht-wk-prev');
     if (wkPrev) wkPrev.addEventListener('click', function () { weekOffset = Math.max(0, weekOffset - 1); renderTakenPage(container, o); });
@@ -1112,8 +1181,16 @@
         var act = btn.getAttribute('data-ra-act');
         btn.parentNode.setAttribute('data-v', act === 'goedkeuren' ? 'yes' : 'no');
         SD.api.r06RespondRuilAanpassing(id, act)
-          .then(function () { return loadState(null); })
-          .then(function () { SD.dsUi.showToast(act === 'goedkeuren' ? 'Ruil aangepast' : 'Afgewezen, de ruil blijft staan'); })
+          .then(function (res) {
+            return loadState(null).then(function () { return res; });
+          })
+          .then(function (res) {
+            if (res && res.status === 'vervallen') {
+              SD.dsUi.showToast('Dit verzoek is vervallen (een week is voorbij of het rooster is gewijzigd). De oude ruil blijft staan.', { isError: true });
+            } else {
+              SD.dsUi.showToast(act === 'goedkeuren' ? 'Ruil aangepast' : 'Afgewezen, de ruil blijft staan');
+            }
+          })
           .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Actie mislukt.', { isError: true }); });
       });
     });
