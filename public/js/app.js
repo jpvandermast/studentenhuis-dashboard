@@ -214,7 +214,7 @@
             return '<button type="button" data-at-n="' + n + '" aria-pressed="' + (aantal === n ? 'true' : 'false') + '" class="num">' + n + '</button>';
           }).join('') +
         '</div>' +
-        '<p class="ds-sub mt">' + esc(SD.utils.formatEuro(aantal * defProd.prijs_centen)) + ', gedeeld door wie erbij is.</p>' +
+        '<p class="ds-sub mt">' + esc(SD.utils.formatEuro(aantal * defProd.prijs_centen)) + ', gedeeld door wie meedrinkt.</p>' +
         '<button type="button" class="ds-btn main wide knop" id="at-save">' + aantal + ' ' + esc(defProd.naam.toLowerCase()) + ' turven</button>'
       );
     }

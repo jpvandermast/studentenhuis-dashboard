@@ -727,7 +727,8 @@
                 ? (cache.huisgenoten || []).find(function (h) { return h.naam === r.huisgenoot_naam; })
                 : null;
               var hgId = r.huisgenoot_id || (matchedHg ? matchedHg.id : '');
-              return '<div class="ds-row smal"><span class="grow">' + esc(r.huisgenoot_naam) + '</span><b class="num">' + esc(eur(r.totaal_centen)) + '</b>' +
+              var deel = SD.utils.activiteitenDeelCenten(r);
+              return '<div class="ds-row smal"><span class="grow"><span class="lijn">' + esc(r.huisgenoot_naam) + '</span>' + (deel ? '<span class="ds-sub">' + esc(eur(deel)) + ' huisactiviteiten</span>' : '') + '</span><b class="num">' + esc(eur(r.totaal_centen)) + '</b>' +
                 (hgId ? '<button type="button" class="ds-btn calm" data-ma-rs-one="' + esc(hgId) + '" data-ma-rs-naam="' + esc(r.huisgenoot_naam || '') + '">Mail opnieuw</button>' : '') +
               '</div>';
             }).join('') + '</div>' +
@@ -1280,17 +1281,32 @@
           var startT = (raw.start_tijd || ev.van || '20:00').slice(0, 5);
           var eindT = (raw.eind_tijd || '').slice(0, 5);
           var heleDag = !!raw.hele_dag;
-          SD.dsUi.openPanel({
-            title: ev.titel,
-            html: '<div class="ds-field"><label for="mae-t">Titel</label><input id="mae-t" value="' + esc(raw.titel || ev.titel) + '"></div>' +
+          var titelNu = raw.titel || ev.titel;
+          var omschrijvingNu = raw.omschrijving || '';
+          var buildAct = function () {
+            var act = SD.agenda.findActivity && SD.agenda.findActivity(id);
+            return (act && SD.agenda.kentDrinkers(act)
+                ? '<section class="ds-field">' + SD.agenda.renderDeelnemers(act, null) + SD.agenda.renderDeelnemersKnop(act) + '</section>'
+                : '') +
+              '<div class="ds-field"><label for="mae-t">Titel</label><input id="mae-t" value="' + esc(titelNu) + '"></div>' +
               '<div class="ds-field"><label>Datum</label><div class="ds-drop" id="mae-cal"></div></div>' +
               '<div class="ds-field"><label>Begintijd</label><div id="mae-st"></div></div>' +
-              '<div class="ds-field"><label for="mae-o">Omschrijving <span>hoeft niet</span></label><textarea id="mae-o" rows="3">' + esc(raw.omschrijving || '') + '</textarea></div>' +
+              '<div class="ds-field"><label for="mae-o">Omschrijving <span>hoeft niet</span></label><textarea id="mae-o" rows="3">' + esc(omschrijvingNu) + '</textarea></div>' +
               '<button type="button" class="ds-btn main wide knop" id="mae-save">Opslaan</button>' +
-              '<button type="button" class="ds-btn danger wide knop" id="mae-del">Verwijderen</button>',
-            onRender: function (body) {
+              '<button type="button" class="ds-btn danger wide knop" id="mae-del">Verwijderen</button>';
+          };
+          var bindAct = function (body) {
               SD.dsUi.mountCalendar(body.querySelector('#mae-cal'), { selected: datum, onChange: function (iso) { datum = iso; } });
               var wheel = SD.dsUi.mountTimeWheel(body.querySelector('#mae-st'), startT);
+              var wieBtn = body.querySelector('[data-dn-open]');
+              if (wieBtn) {
+                wieBtn.addEventListener('click', function () {
+                  titelNu = body.querySelector('#mae-t').value;
+                  omschrijvingNu = body.querySelector('#mae-o').value;
+                  startT = wheel.getValue();
+                  SD.agenda.openDeelnemersPanel(id, function () { SD.dsUi.updatePanelContent(buildAct(), bindAct); });
+                });
+              }
               body.querySelector('#mae-save').addEventListener('click', function () {
                 var titel = body.querySelector('#mae-t').value.trim();
                 if (!titel) return;
@@ -1309,8 +1325,8 @@
                 SD.dsUi.closePanel();
                 removeAgendaItemWithUndo('act', id);
               });
-            }
-          });
+          };
+          SD.dsUi.openPanel({ title: ev.titel, html: buildAct(), onRender: bindAct });
         } else {
           var maker = hMap[ev.maker_id] || { naam: '?', kleur: '#888' };
           SD.dsUi.openPanel({

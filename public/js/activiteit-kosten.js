@@ -170,6 +170,25 @@
     return Array.isArray(allActiveIds) ? allActiveIds.filter(Boolean) : [];
   }
 
+  // Ronde 07: de groep waarover het bier wordt verdeeld, met en zonder wie niet meedrinkt.
+  // Zelfde regel als sd_r07_drinkers in de database.
+  function getActivityDrinkers(act, allActiveIds) {
+    var a = act || {};
+    var erbij = (Array.isArray(a.aanwezigheid) ? a.aanwezigheid : [])
+      .filter(function (x) { return x && x.status === 'ja'; })
+      .map(function (x) { return x.huisgenoot_id; });
+    var niet = Array.isArray(a.niet_drinkers) ? a.niet_drinkers : [];
+    var volgorde = Array.isArray(allActiveIds) ? allActiveIds : [];
+    var plek = function (id) { var i = volgorde.indexOf(id); return i === -1 ? volgorde.length : i; };
+    var groep = resolveActivityParticipants(erbij, a.genodigden, volgorde).slice()
+      .sort(function (x, y) { return plek(x) - plek(y); });
+    return {
+      niemandErbij: erbij.length === 0,
+      groep: groep,
+      drinkers: groep.filter(function (id) { return niet.indexOf(id) === -1; })
+    };
+  }
+
   function canEditOrDeleteActivity(act, ctx) {
     if (!act || !ctx) return false;
     var mode = ctx.mode || 'mobiel';
@@ -198,6 +217,7 @@
     pickBestPrikkerOption: pickBestPrikkerOption,
     splitActivityCostCents: splitActivityCostCents,
     resolveActivityParticipants: resolveActivityParticipants,
+    getActivityDrinkers: getActivityDrinkers,
     canEditOrDeleteActivity: canEditOrDeleteActivity,
     isValidEmailAddress: isValidEmailAddress
   };

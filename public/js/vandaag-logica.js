@@ -145,6 +145,22 @@
     };
   }
 
+  // Ronde 07 (E1): alles van vandaag tot en met eindIso op datum en tijd, behalve je eigen taak
+  // (die staat al bovenaan) en vragen die nog onder "Wacht op jou" staan.
+  function getThisWeekEvents(events, todayIso, eindIso, openActions) {
+    var open = {};
+    ((openActions && openActions.rsvp) || []).forEach(function (a) { open['act:' + a.id] = true; });
+    ((openActions && openActions.eetpolls) || []).forEach(function (p) { open['eten:' + p.id] = true; });
+    return (Array.isArray(events) ? events : [])
+      .filter(function (e) {
+        return e && e.kind !== 'taak' && e.datum >= todayIso && e.datum <= eindIso && !open[e.kind + ':' + e.id];
+      })
+      .sort(function (a, b) {
+        if (a.datum !== b.datum) return a.datum < b.datum ? -1 : 1;
+        return String(a.van || '').localeCompare(String(b.van || ''));
+      });
+  }
+
   function getMyDefaultTurfSummary(dashState, myId) {
     var state = dashState || {};
     var producten = Array.isArray(state.producten) ? state.producten : [];
@@ -191,6 +207,7 @@
     isPrikkerClosingSoon: isPrikkerClosingSoon,
     collectOpenActions: collectOpenActions,
     getNextUpcomingActivity: getNextUpcomingActivity,
+    getThisWeekEvents: getThisWeekEvents,
     getMyDefaultTurfSummary: getMyDefaultTurfSummary
   };
 });

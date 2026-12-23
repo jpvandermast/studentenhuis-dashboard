@@ -13,6 +13,7 @@
 
   var SD = global.SD || {};
   var showAllOpen = false;
+  var weekEvents = [];
   var popupCheckedForUser = null;
   var activePopupQueue = [];
   var activePopupIndex = 0;
@@ -258,6 +259,18 @@
     );
   }
 
+  function getWeekEvents(htState, r04State, myId, todayStr) {
+    if (!SD.agenda || !SD.vandaagLogica || !SD.roosterEngine) return [];
+    var open = SD.vandaagLogica.collectOpenActions({
+      activiteiten: (htState && htState.activiteiten) || [],
+      eetpolls: (r04State && r04State.eetpolls) || [],
+      myId: myId
+    });
+    return SD.vandaagLogica.getThisWeekEvents(
+      SD.agenda.collectAllEvents(htState, r04State, false), todayStr, SD.roosterEngine.addDays(todayStr, 6), open
+    );
+  }
+
   function renderThisWeekSection(htState, r04State, myId, todayStr) {
     var rows = [];
     if (htState && htState.config && myId && SD.huistaken && SD.huistaken.computeWeek) {
@@ -288,35 +301,10 @@
       }
     }
 
-    // Verjaardagen deze week (B5: geen grap!)
-    var endWeek = SD.roosterEngine ? SD.roosterEngine.addDays(todayStr, 6) : todayStr;
-    if (SD.r04Logica && r04State && Array.isArray(r04State.huisgenoten)) {
-      var bdays = SD.r04Logica.getBirthdaysInRange(r04State.huisgenoten, todayStr, endWeek);
-      bdays.forEach(function (b) {
-        rows.push(
-          '<div class="ds-row">' +
-            tile('cake', 'c') +
-            '<span class="grow"><span class="ds-item lijn">' + esc(b.huisgenoot.naam) + ' is jarig</span><span class="ds-sub">' + esc(relDate(b.datum, todayStr)) + '</span></span>' +
-          '</div>'
-        );
-      });
-    }
-
-    // Overige activiteiten / woonkamer deze week die al beantwoord zijn
-    if (htState && Array.isArray(htState.activiteiten)) {
-      htState.activiteiten
-        .filter(function (a) { return a && a.datum >= todayStr && a.datum <= endWeek; })
-        .slice(0, 3)
-        .forEach(function (a) {
-          var tijd = (!a.hele_dag && a.start_tijd) ? ', ' + a.start_tijd : '';
-          rows.push(
-            '<button type="button" class="ds-row" data-v-open-act="' + esc(a.id) + '">' +
-              tile('confetti', 'b') +
-              '<span class="grow"><span class="ds-item lijn">' + esc(a.titel) + '</span><span class="ds-sub">' + esc(relDate(a.datum, todayStr) + tijd) + '</span></span>' +
-              ic('caret-right') +
-            '</button>'
-          );
-        });
+    weekEvents = getWeekEvents(htState, r04State, myId, todayStr);
+    if (weekEvents.length) {
+      var hgMap = SD.agenda.getHgMap();
+      weekEvents.forEach(function (e) { rows.push(SD.agenda.renderEventRow(e, true, false, hgMap, todayStr)); });
     }
 
     if (!rows.length) return '';
@@ -489,14 +477,11 @@
       });
     }
 
-    container.querySelectorAll('[data-v-open-act]').forEach(function (btn) {
+    container.querySelectorAll('[data-ag-ev]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        var actId = btn.getAttribute('data-v-open-act');
-        if (SD.agenda && SD.agenda.openActivityDetailById) {
-          SD.agenda.openActivityDetailById(actId);
-        } else if (SD.app && SD.app.setPhoneView) {
-          SD.app.setPhoneView('agenda', { subtab: 'lijst' });
-        }
+        var key = btn.getAttribute('data-ag-ev');
+        var found = weekEvents.find(function (e) { return (e.kind + ':' + e.id) === key; });
+        if (found) SD.agenda.openEventDetail(found, false, function () { if (SD.app && SD.app.renderAll) SD.app.renderAll(); });
       });
     });
 
