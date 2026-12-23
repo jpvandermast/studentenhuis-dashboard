@@ -173,3 +173,30 @@ Grotendeels. De 19 punten waren aangepakt, maar het verversen (punt 3) maakte F7
 
 ### "Kon ik niet"
 Migratie: gedaan. Preview op echte toestellen: Josse. Mergen en `na_live`: Claude Code, na akkoord.
+
+## Controle 3 — 23 december 2026 (bug uit de preview)
+**Oordeel:** opgelost, wacht op preview. Niet gemerged.
+
+### In het kort (voor Josse)
+Beheer zocht namen op een plek waar de database ze niet neerzet. De testserver gaf die velden er zelf bij, waardoor de fout in controle 2 niet opviel. Dat is nu op beide plekken hersteld.
+
+### Gevonden en opgelost
+| # | Ernst | Waar | Wat |
+|---|---|---|---|
+| 1 | hoog | Overzicht, Turven | "?" en "Drankje": namen komen nu uit `sd_huisgenoten.naam` en `sd_producten.naam` |
+| 2 | hoog | Maand afsluiten | `regels` en `maand_naam` bestaan niet in `sd_maandoverzichten`: de bedragen per persoon en de tekst voor Wie Betaalt Wat waren leeg gebleven. De regels worden nu mee opgehaald |
+| 3 | middel | Overzicht, Turven | Ongedaan gemaakte turven zijn doorgestreept met "Ongedaan" en hebben geen prullenbak meer |
+| 4 | middel | Turven | Voorraadwijzigingen lezen `sd_producten.naam` en `aantal_delta` |
+| 5 | middel | Overzicht, Turven | Een turf op een huisactiviteit heeft geen huisgenoot: nu staat de naam van de activiteit er |
+| 6 | laag | Datumprikker | Las `tijd`, de database heeft `start_tijd`: er stond altijd "De hele dag" |
+| 7 | laag | Jaaroverzicht | Kleuren per persoon ontbraken, want de regels hebben geen `huisgenoot_id` |
+
+### Hoe er is gecontroleerd
+- Velden van alle 12 beheeronderdelen vergeleken met de kolommen en functies in de echte database (alleen gelezen). De overige onderdelen kloppen.
+- De gewijzigde query's zijn geldig op de echte database (opgevraagd met 0 rijen).
+- De mock-server kent nu de echte kolommen en weigert een kolom die niet bestaat.
+- Nieuwe test `tests/r06-beheer-velden.test.js`: faalt op de oude code, slaagt op de nieuwe. Totaal 106/106.
+- Browser op de mock-server: alle 12 onderdelen geopend, 0 console-fouten. Ingelogd op de echte gegevens is niet getest.
+
+### Opgevallen, niet aangepast
+In Beheer staan nog technische woorden uit de database, zoals `sent`, `cron_close` en `admin_correctie`.
