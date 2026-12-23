@@ -504,8 +504,15 @@
 
     if (currentPhoneView === 'vandaag') SD.vandaag.render(root);
     else if (currentPhoneView === 'turven') renderPhoneTurvenPage(root);
-    else if (currentPhoneView === 'taken') SD.huistaken.renderTakenPage(root, { subtab: phoneTakenSubtab });
-    else if (currentPhoneView === 'agenda') SD.agenda.renderAgendaPage(root, { mode: 'mobiel', subtab: phoneAgendaSubtab });
+    else if (currentPhoneView === 'taken') {
+      var ts = phoneTakenSubtab;
+      phoneTakenSubtab = null;
+      SD.huistaken.renderTakenPage(root, ts ? { subtab: ts } : {});
+    } else if (currentPhoneView === 'agenda') {
+      var ags = phoneAgendaSubtab;
+      phoneAgendaSubtab = null;
+      SD.agenda.renderAgendaPage(root, ags ? { mode: 'mobiel', subtab: ags } : { mode: 'mobiel' });
+    }
     else if (currentPhoneView === 'meer') SD.settings.renderSettingsPage(root);
   }
 

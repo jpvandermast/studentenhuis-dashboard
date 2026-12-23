@@ -61,10 +61,10 @@
     var hgMap = {};
     activeHgs.forEach(function (h) { hgMap[h.id] = h; });
 
-    var res = SD.roosterEngine.getAssignmentsForWeek({
-      startMaandag: cfg.start_maandag,
-      targetMaandag: weekMonday,
-      huisgenootVolgorde: order,
+    var res = SD.roosterEngine.computeWeekAssignments({
+      startMonday: cfg.start_maandag,
+      weekMonday: weekMonday,
+      orderIds: order,
       taken: taken,
       vasteRuilen: st.vaste_ruilen || [],
       weekRuilen: (st.week_ruilen || []).filter(function (r) { return !r.ongedaan_op; }),
@@ -84,7 +84,7 @@
         if (!byPersonTasks[pid]) byPersonTasks[pid] = [];
         byPersonTasks[pid].push({
           taak: taak,
-          isSwapped: !!(a.is_ruil || a.is_overdracht || a.geruild)
+          isSwapped: !!(a.is_geruild || a.is_overdracht || a.is_ruil || a.geruild)
         });
         hasRealTask[pid] = true;
       }
@@ -932,7 +932,7 @@
         var done = weekOffset === 0 && owner && isDoneStatus(getStatusRow(st, monR, owner.id));
         return '<button type="button" class="ds-row' + (isMe ? ' jij' : '') + '" data-ht-open="' + esc(monR + '|' + (t.id || t.slug)) + '">' +
           tile(SD.dsIcons.taskIcon(t.slug || t.naam, false), 'a') +
-          '<span class="grow"><span class="ds-item lijn">' + esc(cap(t.naam)) + '</span>' + (ass && ass.is_ruil ? '<span class="ds-sub">Geruild</span>' : '') + '</span>' +
+          '<span class="grow"><span class="ds-item lijn">' + esc(cap(t.naam)) + '</span>' + (ass && (ass.is_geruild || ass.is_ruil) ? '<span class="ds-sub">Geruild</span>' : '') + '</span>' +
           (done ? '<span class="gd" aria-label="Gedaan">' + ic('check') + '</span>' : '') +
           (owner ? '<span class="wie">' + esc(isMe ? 'Jij' : owner.naam) + person(owner.naam, owner.kleur) + '</span>' : '') +
         '</button>';
@@ -1040,7 +1040,7 @@
 
     SD.ui.bindSegmentedBar(container, 'data-ht-seg', function (next) {
       activeSubtab = next;
-      renderTakenPage(container, o);
+      renderTakenPage(container, { mode: 'mobiel' });
     });
 
     var ruilAdd = container.querySelector('#ht-ruil-add');

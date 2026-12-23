@@ -101,6 +101,7 @@
       '<div class="ds-sheet-body">' + (entry.html || '') + '</div>';
 
     els.sheet.setAttribute('aria-label', entry.title || 'Paneel');
+    els.sheet.removeAttribute('aria-hidden');
     els.sheet.classList.toggle('is-wide', !!entry.wide);
     els.sheet.scrollTop = entry.scrollTop || 0;
 
@@ -173,6 +174,8 @@
   function closePanel() {
     var wasOpen = document.body.classList.contains('is-panel-open');
     document.body.classList.remove('is-panel-open');
+    var els = ensureShellElements();
+    if (els.sheet) els.sheet.setAttribute('aria-hidden', 'true');
     var callbacks = panelStack.slice().reverse();
     panelStack = [];
     activeOnClose = null;

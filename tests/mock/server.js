@@ -495,6 +495,9 @@ function buildUserSession(role) {
       }
     };
   }
+  if (role === 'logged_out' || role === 'uitgelogd') {
+    return { deviceMode: 'mobiel', session: null };
+  }
   return { deviceMode: 'ipad', session: null };
 }
 
@@ -1129,7 +1132,7 @@ function injectMockBootstrap(html, reqUrl) {
   const snippet = `<script>
 (function(){
   try {
-    ${theme ? `localStorage.setItem('sd_theme_v2', ${JSON.stringify(theme)});` : ''}
+    ${theme ? `localStorage.setItem('sd_theme_v2', ${JSON.stringify(theme)});localStorage.setItem('sd_ipad_auto_dark_v1', '0');` : ''}
     ${authInfo ? `localStorage.setItem('sd_device_mode_v2', ${JSON.stringify(authInfo.deviceMode)});` : ''}
     ${authInfo ? `var sbKey = 'sb-' + window.location.hostname.split('.')[0] + '-auth-token';` : ''}
     ${authInfo && authInfo.session ? `localStorage.setItem(sbKey, ${JSON.stringify(JSON.stringify(authInfo.session))});` : ''}

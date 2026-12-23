@@ -596,7 +596,7 @@
         },
         onChange: function (iso) {
           selectedDay = iso;
-          renderAgendaPage(container, o);
+          renderAgendaPage(container, { mode: 'mobiel' });
         }
       });
 
@@ -675,18 +675,18 @@
 
     SD.ui.bindSegmentedBar(container, 'data-ag-seg', function (next) {
       activeSubtab = next;
-      renderAgendaPage(container, o);
+      renderAgendaPage(container, { mode: 'mobiel' });
     });
 
     container.querySelector('#ag-add-btn').addEventListener('click', function () {
-      openAddMenu('mobiel', function () { renderAgendaPage(container, o); });
+      openAddMenu('mobiel', function () { renderAgendaPage(container, { mode: 'mobiel' }); });
     });
 
     var moreBtn = container.querySelector('#ag-more-month');
     if (moreBtn) {
       moreBtn.addEventListener('click', function () {
         monthsAhead++;
-        renderAgendaPage(container, o);
+        renderAgendaPage(container, { mode: 'mobiel' });
       });
     }
 
@@ -704,7 +704,7 @@
         },
         onChange: function (iso) {
           selectedDay = iso;
-          renderAgendaPage(container, o);
+          renderAgendaPage(container, { mode: 'mobiel' });
         }
       });
     }

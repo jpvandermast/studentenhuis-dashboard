@@ -691,8 +691,8 @@
         '<button type="button" class="ds-btn wide mt" style="color:var(--sub)" id="popup-later-btn">Later</button>',
       onRender: function (body) {
         body.querySelector('#popup-later-btn').addEventListener('click', function () {
-          activePopupIndex++;
-          showNextPopup(htState, r04State, myId, todayStr);
+          activePopupQueue = [];
+          SD.dsUi.closePanel();
         });
         body.querySelectorAll('[data-pop-val]').forEach(function (btn) {
           btn.addEventListener('click', function () {
