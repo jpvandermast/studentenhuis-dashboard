@@ -1,0 +1,1876 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><title>Huize Simba ronde 08</title>
+<meta name="claude:search" content="Klikbaar ontwerp van vijf aanpassingen aan de huisapp van Huize Simba: vuilnis twee keer afvinken, taken los afvinken, een vaste balk onderaan, een overzicht van alle anytimers en een prijs met ingangsdatum. Bovenaan kies je het scherm en de dag. Prototype, mockup.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>/* Kleuren van Huize Simba. Uitleg staat in DESIGN.md. Maten en vormen: Designsysteem/basis.css */
+:root{
+  color-scheme:light;
+  /* Vlakken en tekst */
+  --bg:#f5f4f1; --card:#ffffff; --mute:#ebe9e4; --line:#e2dfd7; --ink:#161618; --sub:#57575e;
+  --seg-on:#ffffff; --toggle-off:#e9e7e1; --drop:#ffffff;
+  --nav:rgba(250,249,247,.9); --scrim:rgba(22,22,24,.42); --toast:#26262c;
+  --shadow:0 1px 2px rgba(22,22,24,.05),0 4px 14px rgba(22,22,24,.05);
+  /* Betekenis: ja, nee of fout, let op en misschien */
+  --yes-bg:#bfe9cc; --yes-ink:#125a2c; --yes-dot:#2f9e57;
+  --no-bg:#f7cac7; --no-ink:#8e1717; --no-dot:#d2453f;
+  --warn-bg:#fbe7a1; --warn-ink:#6b4e00;
+  /* Van Huize Simba */
+  --accent:#f68b1f;        /* warm oranje: hoofdknop, met donkere letters */
+  --on-accent:#2a1300;
+  --accent-ink:#a04100;    /* oranje als tekst: actieve tab, zachte knop */
+  --accent-soft:#fdebd8;
+  --on-toast:#ffc285;
+  --cat-a:#a04100; --cat-a-bg:#fdebd8;   /* huis: turven, taken, boodschappen */
+  --cat-b:#0d5c68; --cat-b-bg:#dbeff1;   /* samen: eten, activiteit, woonkamer */
+  --cat-c:#6b4e00; --cat-c-bg:#fbefc4;   /* verjaardag */
+}
+:root.dark{
+  color-scheme:dark;
+  --bg:#0c0c0e; --card:#1a1a1f; --mute:#2b2b33; --line:#2f2f38; --ink:#f5f5f7; --sub:#a9a9b3;
+  --seg-on:#4a4a55; --toggle-off:#44444f; --drop:#222228;
+  --nav:rgba(20,20,24,.9); --scrim:rgba(0,0,0,.6); --toast:#3a3a44; --shadow:none;
+  --yes-bg:#1f5a3c; --yes-ink:#c9f7da; --no-bg:#6e282b; --no-ink:#ffd6d3; --warn-bg:#574408; --warn-ink:#ffe48a;
+  --accent:#f9953a; --accent-ink:#ffb068; --accent-soft:#3d2816;
+  --cat-a:#ffb068; --cat-a-bg:#3d2816; --cat-b:#86d3dd; --cat-b-bg:#12353b; --cat-c:#ffe48a; --cat-c-bg:#3d3211;
+}
+/* Algemeen designsysteem, versie 1.0
+   Maten, vormen en gedrag voor ELKE app. Hier staan geen kleuren.
+   De kleuren komen uit het thema van de app. Begin met thema-sjabloon.css.
+   Zet class="dark" op <html> voor donker. Regels: 01-regels.md */
+
+:root{
+  /* Letters: zes maten, niet meer */
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;
+  --t-title:28px;  /* naam van het scherm */
+  --t-head:22px;   /* titel van paneel of grote kaart */
+  --t-item:17px;   /* naam van een regel, kopje, invoer */
+  --t-body:15px;   /* gewone tekst */
+  --t-small:13px;  /* bijschrift */
+  --t-tab:11px;    /* alleen het menu onderaan */
+  /* Ruimte: stappen van 4 */
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:20px; --s6:28px;
+  /* Rondingen */
+  --r-inner:11px;  /* het schuivende vlak in een schakelaar */
+  --r-ctl:14px;    /* knop, veld, schakelaar */
+  --r-card:20px;   /* kaart, lijst */
+  --r-sheet:26px;  /* paneel van onderen, grote kaart, melding */
+  --tap:44px;      /* kleinste tikvlak */
+  /* Beweging */
+  --slide:cubic-bezier(.32,.72,0,1);
+  --fast:.12s; --mid:.26s; --sheet:.34s;
+}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--t-body)/1.4 var(--font);-webkit-text-size-adjust:100%}
+h1,h2,h3,p,ul{margin:0;padding:0} ul{list-style:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;transition:transform var(--fast) ease-out}
+button:active{transform:scale(.97)} button:disabled{opacity:.45;cursor:default;transform:none}
+:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+
+/* Letters */
+.ds-title{font-size:var(--t-title);line-height:1.15;letter-spacing:-.02em;font-weight:700}
+.ds-head{font-size:var(--t-head);line-height:1.2;letter-spacing:-.01em;font-weight:700}
+.ds-section{display:flex;align-items:baseline;gap:var(--s2);font-size:var(--t-item);font-weight:700;margin:22px 0 10px}
+.ds-item{font-size:var(--t-item);line-height:1.25;font-weight:600}
+.ds-sub{color:var(--sub)} .ds-small{font-size:var(--t-small);color:var(--sub)}
+.ds-count{color:var(--sub);font-weight:400;font-size:var(--t-body);margin-left:6px}
+.ds-missing{color:var(--warn-ink);font-weight:500}
+
+/* Kop van een scherm */
+.ds-top{display:flex;align-items:center;gap:2px;min-height:70px;padding:14px 0 12px} .ds-top .sp{flex:1}
+.ds-icon-btn{width:var(--tap);height:var(--tap);display:grid;place-items:center;border-radius:50%;color:var(--sub)}
+.ds-plus{width:var(--tap);height:var(--tap);display:grid;place-items:center;border-radius:50%;background:var(--accent);color:var(--on-accent)}
+
+/* Knoppen */
+.ds-btn{min-height:46px;padding:0 var(--s4);border-radius:var(--r-ctl);font-weight:600;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.ds-btn.main{min-height:52px;font-size:var(--t-item);font-weight:700;background:var(--accent);color:var(--on-accent)}
+.ds-btn.soft{background:var(--accent-soft);color:var(--accent-ink)}
+.ds-btn.calm{background:var(--mute)}
+.ds-btn.danger{min-height:50px;background:var(--no-bg);color:var(--no-ink);font-weight:700}
+.ds-btn.wide{width:100%}
+
+/* Schakelaar tussen weergaven */
+.ds-seg{display:flex;background:var(--mute);border-radius:var(--r-ctl);padding:3px}
+.ds-seg button{flex:1;min-height:var(--tap);border-radius:var(--r-inner);font-weight:500;color:var(--sub)}
+.ds-seg button[aria-pressed=true]{background:var(--seg-on);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+
+/* Ja of nee: niets gekozen, daarna groen of rood */
+.ds-choice{position:relative;display:grid;grid-template-columns:1fr 1fr;height:46px;background:var(--mute);border-radius:var(--r-ctl)}
+.ds-choice i{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:var(--r-inner);background:var(--yes-bg);opacity:0;transition:transform var(--mid) var(--slide),background-color .2s,opacity .15s}
+.ds-choice[data-v=yes] i{opacity:1} .ds-choice[data-v=no] i{opacity:1;transform:translateX(100%);background:var(--no-bg)}
+.ds-choice button{position:relative;font-weight:600;border-radius:var(--r-ctl)}
+.ds-choice[data-v=yes] button,.ds-choice[data-v=no] button{color:var(--sub);font-weight:500}
+.ds-choice[data-v=yes] button:first-of-type{color:var(--yes-ink);font-weight:700}
+.ds-choice[data-v=no] button:last-of-type{color:var(--no-ink);font-weight:700}
+.ds-choice::after{content:"";position:absolute;left:50%;top:14px;bottom:14px;width:1px;background:var(--sub);opacity:.35}
+.ds-choice[data-v=yes]::after,.ds-choice[data-v=no]::after{opacity:0}
+
+/* Aan of uit */
+.ds-toggle{flex:none;width:52px;height:32px;border-radius:16px;background:var(--toggle-off);position:relative;transition:background-color .2s}
+.ds-toggle::after{content:"";position:absolute;top:2px;left:2px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transition:transform .24s var(--slide)}
+[aria-checked=true]>.ds-toggle{background:var(--yes-dot)} [aria-checked=true]>.ds-toggle::after{transform:translateX(20px)}
+
+/* Icoonvlak en persoon */
+.ds-tile{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--mute);color:var(--sub)}
+.ds-tile.a{background:var(--cat-a-bg);color:var(--cat-a)} .ds-tile.b{background:var(--cat-b-bg);color:var(--cat-b)} .ds-tile.c{background:var(--cat-c-bg);color:var(--cat-c)}
+.ds-tile.big{width:52px;height:52px;border-radius:16px}
+.ds-person{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--cat-b-bg);color:var(--cat-b);font-weight:700;font-size:var(--t-item)}
+
+/* Kaart, lijst en regel */
+.ds-card{background:var(--card);border-radius:var(--r-card);box-shadow:var(--shadow);padding:14px}
+.ds-card.big{border-radius:var(--r-sheet);padding:18px}
+.ds-list{background:var(--card);border-radius:var(--r-card);box-shadow:var(--shadow);padding:2px 14px}
+.ds-row{display:flex;align-items:center;gap:var(--s3);width:100%;min-height:64px;padding:10px 0;text-align:left;border-bottom:1px solid var(--line)}
+.ds-row:last-child{border:0} .ds-row>.grow{flex:1} .ds-row>svg:last-child{color:var(--sub)}
+
+/* Rij met datums of soorten */
+.ds-strip{display:flex;gap:var(--s2);overflow-x:auto;scrollbar-width:none;padding:2px 0 6px}.ds-strip::-webkit-scrollbar{display:none}
+.ds-day{flex:0 0 62px;height:82px;border-radius:18px;background:var(--card);box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:var(--t-small);color:var(--sub)}
+.ds-day b{font-size:var(--t-head);line-height:1.15;color:var(--ink)}
+.ds-day.next{background:var(--accent);color:var(--on-accent)} .ds-day.next b{color:inherit}
+.ds-dot{width:8px;height:8px;border-radius:50%;margin-top:4px;border:2px solid currentColor}
+.ds-dot.yes{background:var(--yes-dot);border-color:var(--yes-dot)} .ds-dot.no{background:var(--no-dot);border-color:var(--no-dot)}
+
+/* Invoer */
+.ds-field{margin-top:14px} .ds-field label{display:block;font-weight:600;margin-bottom:6px} .ds-field label span{color:var(--sub);font-weight:400}
+.ds-field input,.ds-field textarea,.ds-field select,.ds-pick{-webkit-appearance:none;appearance:none;display:block;width:100%;min-height:50px;padding:12px 14px;margin:0;border:1px solid transparent;border-radius:var(--r-ctl);background:var(--mute);color:var(--ink);font-family:inherit;font-size:var(--t-item);line-height:1.35;text-align:left}
+.ds-field textarea{resize:none} .ds-field ::placeholder{color:var(--sub);opacity:1}
+.ds-field [aria-invalid=true]{border-color:var(--no-ink)} .ds-error{color:var(--no-ink);font-weight:500;margin-top:6px}
+.ds-pick{display:flex;align-items:center;gap:var(--s2)} .ds-pick svg{color:var(--sub)} .ds-pick[aria-expanded=true]{border-color:var(--accent-ink);color:var(--accent-ink)}
+.ds-chips{display:flex;flex-wrap:wrap;gap:var(--s2)} .ds-chips button{min-height:var(--tap);min-width:var(--tap);padding:0 14px;border-radius:22px;background:var(--mute);font-weight:500}
+.ds-chips.one [aria-pressed=true]{background:var(--accent);color:var(--on-accent);font-weight:600}
+.ds-chips.many [aria-pressed=true]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+
+/* Kalender en tijdwiel: klappen open onder het veld */
+.ds-drop{background:var(--drop);border:1px solid var(--line);border-radius:var(--r-card);padding:6px 10px 10px;margin-top:10px;box-shadow:var(--shadow)}
+.ds-cal-head{display:flex;align-items:center;justify-content:space-between;font-size:var(--t-item);font-weight:700;padding-left:var(--s2)} .ds-cal-head div{display:flex} .ds-cal-head .ds-icon-btn{color:var(--accent-ink)}
+.ds-cal{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;gap:2px 0} .ds-cal span{font-size:var(--t-small);color:var(--sub);padding:4px 0}
+.ds-cal button{width:100%;max-width:44px;height:44px;margin:0 auto;border-radius:50%;font-size:var(--t-item)} .ds-cal .today{color:var(--accent-ink);font-weight:700}
+.ds-cal button[aria-pressed=true]{background:var(--accent);color:var(--on-accent);font-weight:600} .ds-cal button:disabled{opacity:.32}
+.ds-wheel{position:relative;display:flex;justify-content:center;align-items:center;gap:14px;font-size:var(--t-head)}
+.ds-wheel::before{content:"";position:absolute;inset:50% 0 auto;height:44px;margin-top:-22px;border-radius:12px;background:var(--mute)}
+.ds-wheel>b{position:relative} .ds-wheel>div{position:relative;height:220px;width:76px;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;padding:88px 0;overscroll-behavior:contain}
+.ds-wheel>div::-webkit-scrollbar{display:none} .ds-wheel button{display:block;width:100%;height:44px;scroll-snap-align:center;color:var(--sub);font-variant-numeric:tabular-nums} .ds-wheel .on{color:var(--ink);font-weight:700}
+
+/* Paneel van onderen */
+.ds-scrim{background:var(--scrim)}
+.ds-sheet{background:var(--card);border-radius:var(--r-sheet) var(--r-sheet) 0 0;padding:10px 20px 28px}
+.ds-sheet::before{content:"";display:block;width:36px;height:5px;border-radius:3px;background:var(--mute);margin:0 auto 6px}
+.ds-sheet-head{display:flex;align-items:center} .ds-sheet-head>:first-child{flex:1}
+
+/* Menu onderaan */
+.ds-tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--nav);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid var(--line);padding:6px 4px calc(8px + env(safe-area-inset-bottom,0px))}
+.ds-tabs button{min-height:50px;font-size:var(--t-tab);font-weight:500;color:var(--sub);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px} .ds-tabs [aria-current]{color:var(--accent-ink);font-weight:700}
+
+/* Meldingen en toestanden */
+.ds-toast{min-height:52px;padding:4px 6px 4px 18px;border-radius:var(--r-sheet);background:var(--toast);color:#fff;font-weight:500;display:flex;align-items:center;gap:var(--s2)} .ds-toast span{flex:1} .ds-toast button{min-height:44px;padding:0 14px;font-weight:700;color:var(--on-toast)}
+.ds-banner{display:flex;gap:var(--s3);align-items:center;background:var(--warn-bg);color:var(--warn-ink);border-radius:18px;padding:12px 14px}
+.ds-badge{display:inline-block;font-size:var(--t-small);font-weight:600;background:var(--cat-b-bg);color:var(--cat-b);border-radius:8px;padding:2px 8px}
+.ds-empty{text-align:center;padding:44px 20px} .ds-empty .ds-tile{width:64px;height:64px;border-radius:20px;margin:0 auto 14px} .ds-empty .ds-btn{margin-top:20px;padding:0 24px}
+.ds-skel{border-radius:var(--r-card);background:var(--mute);animation:ds-skel 1.3s ease-in-out infinite alternate} @keyframes ds-skel{to{opacity:.45}}
+
+/* Grotere schermen. Zet de klasse op <html>: ds-wall (tablet of scherm aan de muur) of ds-desk (laptop met muis) */
+.ds-wall{--t-title:34px;--t-head:26px;--t-item:20px;--t-body:17px;--t-small:15px;--t-tab:13px;--tap:56px}
+.ds-desk{--t-title:28px;--t-head:20px;--t-item:15px;--t-body:14px;--t-small:13px;--tap:36px}
+.ds-wall .ds-top{min-height:96px} .ds-desk .ds-top{min-height:84px}
+.ds-wall .ds-btn{min-height:56px;padding:0 24px} .ds-desk .ds-btn{min-height:38px;border-radius:11px}
+.ds-wall .ds-row{min-height:72px} .ds-desk .ds-row{min-height:52px;padding:7px 0}
+.ds-wall .ds-tile,.ds-wall .ds-person{width:48px;height:48px} .ds-desk .ds-tile,.ds-desk .ds-person{width:32px;height:32px;border-radius:10px} .ds-desk .ds-person{border-radius:50%;font-size:14px}
+.ds-desk .ds-field input,.ds-desk .ds-field textarea,.ds-desk .ds-pick{min-height:42px;font-size:15px;padding:9px 12px}
+/* Balk links */
+.ds-rail{position:fixed;inset:0 auto 0 0;background:var(--nav);border-right:1px solid var(--line);overflow-y:auto}
+.ds-wall .ds-rail{width:104px;display:grid;align-content:center;gap:10px;padding:16px 8px}
+.ds-wall .ds-rail button{min-height:82px;border-radius:20px;font-size:var(--t-tab);font-weight:600;color:var(--sub);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.ds-desk .ds-rail{width:236px;padding:18px 12px} .ds-desk .ds-rail h3{font-size:var(--t-small);color:var(--sub);font-weight:600;margin:16px 10px 4px}
+.ds-desk .ds-rail button{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:0 10px;border-radius:10px;font-size:var(--t-item);text-align:left}
+.ds-rail button[aria-current]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+/* Venster in het midden, en zijpaneel */
+.ds-window{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(560px,calc(100vw - 48px));max-height:calc(100dvh - 48px);overflow-y:auto;background:var(--card);border-radius:var(--r-sheet);padding:20px 28px 28px}
+.ds-side{position:fixed;inset:0 0 0 auto;width:400px;overflow-y:auto;background:var(--card);border-left:1px solid var(--line);padding:18px 24px 28px}
+/* Tabel, alleen op de laptop. De knop in de eerste cel maakt de hele regel klikbaar */
+.ds-table{width:100%;border-collapse:collapse;text-align:left} .ds-table th{font-size:var(--t-small);font-weight:600;color:var(--sub);padding:10px 18px}
+.ds-table td{height:46px;padding:0 18px;border-top:1px solid var(--line)} .ds-table tr{position:relative}
+.ds-table .ds-open{font-weight:600;text-align:left} .ds-table .ds-open::after{content:"";position:absolute;inset:0} .ds-table td .ds-icon-btn{position:relative;z-index:1}
+@media (hover:hover) and (pointer:fine){.ds-table tbody tr:has(.ds-open):hover,.ds-desk .ds-rail button:not([aria-current]):hover{background:var(--mute)}}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* ============================================================================
+   Huize Simba — App-specifieke stijlen (ronde 06)
+   Kleuren: public/css/thema.css · Maten en componenten: public/css/basis.css
+   Geen losse kleurcodes buiten thema.css (eigen kleur per persoon via --k).
+   ============================================================================ */
+
+html, body {
+  height: 100%;
+  overscroll-behavior: none;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+body {
+  font: var(--t-body)/1.4 var(--font);
+  -webkit-text-size-adjust: 100%;
+}
+
+svg {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+  flex: none;
+  display: block;
+}
+
+button, a, [role="button"] {
+  touch-action: manipulation;
+}
+
+input, textarea, select {
+  font-size: 17px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Break-ui: lange namen/e-mails breken netjes en duwen acties nooit weg */
+.grow {
+  min-width: 0;
+  flex: 1;
+}
+.lijn {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.wrap-anywhere {
+  overflow-wrap: anywhere;
+}
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* App shell */
+.app-shell {
+  position: relative;
+  min-height: 100dvh;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-scroll {
+  flex: 1;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: env(safe-area-inset-top, 0px) 16px calc(92px + env(safe-area-inset-bottom, 0px));
+  overscroll-behavior: contain;
+}
+
+/* Kop */
+.top-date {
+  color: var(--sub);
+  font-size: var(--t-body);
+}
+
+.bell {
+  position: relative;
+}
+.bell b {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+}
+
+/* Persoon-rondje (eigen kleur komt alleen hier terug, via --k) */
+.p {
+  --k: var(--sub);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-weight: 700;
+  font-size: var(--t-item);
+  background: color-mix(in srgb, var(--k) 48%, var(--card));
+  color: var(--ink);
+}
+.p.kl {
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
+}
+.avs {
+  display: flex;
+  flex: none;
+}
+.avs .p {
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
+  border: 2px solid var(--card);
+  margin-left: -8px;
+}
+.avs .p:first-child {
+  margin-left: 0;
+}
+
+/* Badges / statussen */
+.klaar {
+  color: var(--yes-ink);
+  background: var(--yes-bg);
+  border-radius: 8px;
+  padding: 2px 8px;
+  font-size: var(--t-small);
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
+}
+.open {
+  color: var(--warn-ink);
+  background: var(--warn-bg);
+  border-radius: 8px;
+  padding: 2px 8px;
+  font-size: var(--t-small);
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
+}
+.stip {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
+/* Offline banner */
+#offline-banner {
+  margin: 8px 16px 0;
+  display: flex;
+  gap: var(--s3);
+  align-items: center;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border-radius: 18px;
+  padding: 12px 14px;
+  font-size: var(--t-body);
+  font-weight: 500;
+}
+
+/* Turf-kaart bovenaan Vandaag en Turven */
+.turf-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.turf-top .grow {
+  flex: 1;
+}
+.turf-top strong {
+  font-size: var(--t-title);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  display: inline-block;
+  transform-origin: left center;
+}
+.turf-top strong.tik {
+  animation: tik 0.3s var(--slide);
+}
+@keyframes tik {
+  40% { transform: scale(1.22); }
+}
+
+.half {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.half .ds-btn {
+  flex: 1;
+  padding: 0 10px;
+}
+
+/* Drankjes-keuze */
+.prod {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.prod button {
+  position: relative;
+  overflow: hidden;
+  min-height: 58px;
+  border-radius: 18px;
+  padding: 6px 8px;
+  font-size: var(--t-body);
+  line-height: 1.25;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.prod button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  box-shadow: none;
+}
+.prod button span {
+  display: block;
+  font-size: var(--t-small);
+  font-weight: 400;
+}
+.prod-reset-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: var(--on-accent);
+  opacity: 0.35;
+  transform-origin: left center;
+}
+@keyframes sd-shrink {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+.plus1 {
+  min-height: 44px;
+  padding: 0 14px;
+  flex: none;
+}
+.tal {
+  font-size: var(--t-item);
+  font-weight: 600;
+  min-width: 24px;
+  text-align: right;
+  flex: none;
+}
+
+/* Vragen & 3-delige schakelaar (Ja / Misschien / Nee) */
+.vraag {
+  padding: 14px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.vraag:last-child {
+  border: 0;
+}
+.kop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.kop .grow {
+  flex: 1;
+}
+
+.ds-choice.drie {
+  grid-template-columns: repeat(3, 1fr);
+}
+.ds-choice.drie i {
+  width: calc((100% - 6px) / 3);
+}
+.ds-choice.drie::after {
+  content: "";
+  position: absolute;
+  left: 33.33%;
+  top: 14px;
+  bottom: 14px;
+  width: 1px;
+  background: var(--sub);
+  opacity: 0.35;
+  box-shadow: none;
+}
+.ds-choice.drie::before {
+  content: "";
+  position: absolute;
+  left: 66.66%;
+  top: 14px;
+  bottom: 14px;
+  width: 1px;
+  background: var(--sub);
+  opacity: 0.35;
+}
+.ds-choice.drie[data-v="yes"]::after,
+.ds-choice.drie[data-v="maybe"]::after,
+.ds-choice.drie[data-v="no"]::after,
+.ds-choice.drie[data-v="yes"]::before,
+.ds-choice.drie[data-v="maybe"]::before,
+.ds-choice.drie[data-v="no"]::before {
+  opacity: 0;
+}
+.ds-choice.drie[data-v="maybe"] i {
+  opacity: 1;
+  transform: translateX(100%);
+  background: var(--warn-bg);
+}
+.ds-choice.drie[data-v="no"] i {
+  opacity: 1;
+  transform: translateX(200%);
+  background: var(--no-bg);
+}
+.ds-choice.drie[data-v="maybe"] button {
+  color: var(--sub);
+  font-weight: 500;
+}
+.ds-choice.drie[data-v="maybe"] button:nth-of-type(2) {
+  color: var(--warn-ink);
+  font-weight: 700;
+}
+.ds-choice.drie[data-v="no"] button {
+  color: var(--sub);
+  font-weight: 500;
+}
+.ds-choice.drie[data-v="no"] button:last-of-type {
+  color: var(--no-ink);
+  font-weight: 700;
+}
+.ds-choice.drie[data-v="yes"] button:first-of-type {
+  color: var(--yes-ink);
+  font-weight: 700;
+}
+
+/* Ja / Nee achter een naam in een rij */
+.ds-choice.klein {
+  flex: none;
+  width: 124px;
+}
+
+/* Inline boodschappen-invoer */
+.shop {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0 14px;
+}
+.shop input {
+  flex: 1;
+  min-width: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl);
+  background: var(--mute);
+  color: var(--ink);
+  font: inherit;
+  font-size: 17px;
+}
+.shop input::placeholder {
+  color: var(--sub);
+  opacity: 1;
+}
+.shop button {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.noline {
+  border: 0 !important;
+}
+.meer {
+  width: 100%;
+  margin: 0 0 12px;
+  min-height: 46px;
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.mt { margin-top: 12px; }
+.knop { margin-top: 20px; }
+.sub1 { margin-bottom: 18px; }
+.let { margin-top: 14px; }
+
+/* Info-knop */
+.i-btn {
+  width: 44px;
+  height: 44px;
+  margin: -12px -10px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--sub);
+  align-self: center;
+  flex: none;
+}
+.i-btn svg {
+  width: 19px;
+  height: 19px;
+}
+.uitleg {
+  color: var(--sub);
+  margin: -2px 0 12px;
+  font-size: var(--t-body);
+}
+
+/* Bak tijden: drank-tegels & podium */
+.dr {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.dr button {
+  min-height: 72px;
+  padding: 8px 4px;
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  font-size: var(--t-small);
+  font-weight: 500;
+  color: var(--sub);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+}
+.dr svg {
+  width: 26px;
+  height: 26px;
+}
+.dr button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  box-shadow: none;
+}
+#ds-sheet .dr button:not([aria-pressed="true"]) {
+  background: var(--mute);
+  box-shadow: none;
+}
+
+.pod {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+.pod > div,
+.pod > button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.pod b {
+  font-size: var(--t-item);
+  margin-top: 6px;
+  font-weight: 600;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pod span.num {
+  color: var(--sub);
+  margin-bottom: 8px;
+}
+.pod i {
+  width: 100%;
+  font-style: normal;
+  font-size: 28px;
+  font-weight: 700;
+  border-radius: 18px 18px 8px 8px;
+  display: grid;
+  place-items: center;
+}
+.p1 i { height: 104px; background: var(--accent); color: var(--on-accent); }
+.p2 i { height: 74px; background: var(--cat-b-bg); color: var(--cat-b); }
+.p3 i { height: 52px; background: var(--cat-c-bg); color: var(--cat-c); }
+.pod .p1 .num { font-weight: 700; color: var(--ink); font-size: var(--t-item); }
+
+.plek {
+  width: 24px;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: var(--t-item);
+  text-align: center;
+  flex: none;
+}
+
+/* Taken */
+.taak-groot h2 { margin: 14px 0 2px; }
+.taak-groot .punt { margin: 14px 0 16px; }
+.taak-groot .punt li:first-child { border-top: 1px solid var(--line); }
+.kopje { display: flex; align-items: center; justify-content: space-between; }
+.punt { margin: 6px 0 18px; }
+.punt li { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: var(--t-item); }
+.punt li:last-child { border: 0; }
+
+.week {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+  gap: 8px;
+}
+.week > div {
+  flex: 1;
+  text-align: center;
+}
+.jij {
+  background: var(--accent-soft);
+  margin: 0 -14px;
+  padding-inline: 14px;
+  width: calc(100% + 28px);
+}
+#ds-sheet .jij {
+  margin: 0 -20px;
+  padding-inline: 20px;
+  width: calc(100% + 40px);
+}
+.wie {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  flex: none;
+}
+.wie .p {
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
+}
+.gd {
+  color: var(--yes-dot);
+  flex: none;
+}
+
+.wkop {
+  position: sticky;
+  top: 44px;
+  background: var(--card);
+  font-size: var(--t-item);
+  padding: 14px 0 6px;
+  z-index: 1;
+}
+.ds-row.smal {
+  min-height: 52px;
+  padding: 5px 0;
+}
+
+/* Vinkjes & steppers */
+.vink {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--sub);
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: transparent;
+}
+.vink svg {
+  width: 16px;
+  height: 16px;
+}
+[aria-checked="true"] .vink {
+  background: var(--yes-dot);
+  border-color: var(--yes-dot);
+  color: var(--on-accent);
+}
+[role="checkbox"][aria-checked="true"] .ds-item {
+  text-decoration: line-through;
+  color: var(--sub);
+  font-weight: 500;
+}
+.vakjes .ds-row {
+  min-height: 56px;
+}
+.vakjes [role="checkbox"][aria-checked="true"] .ds-item {
+  text-decoration: none;
+  color: var(--ink);
+  font-weight: 600;
+}
+.vakjes [aria-checked="true"] .vink {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.vk {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  text-align: left;
+}
+.stap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.stap button {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--mute);
+  display: grid;
+  place-items: center;
+}
+.stap output {
+  flex: 1;
+  text-align: center;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.twee {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+/* Kalender extra's */
+.ds-cal.vol button {
+  height: 50px;
+  max-width: 46px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+}
+.ds-cal em {
+  display: flex;
+  gap: 3px;
+  height: 6px;
+  margin-top: 3px;
+}
+.ds-cal em i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.ds-cal em .a { background: var(--accent); }
+.ds-cal em .b { background: var(--cat-b); }
+.ds-cal em .c { background: var(--warn-ink); }
+.ds-cal [aria-pressed="true"] em i { background: currentColor; }
+
+.ds-wheel .wheel-wide {
+  width: 130px;
+}
+
+/* Detailfeiten */
+.feit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  font-size: var(--t-item);
+}
+.feit > svg {
+  color: var(--sub);
+  width: 24px;
+  margin: 0 4px;
+}
+.omsch {
+  font-size: var(--t-item);
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.wieb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 10px 0;
+}
+.wieb > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Inloggen */
+.login-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--bg);
+  overflow-y: auto;
+  padding: calc(36px + env(safe-area-inset-top, 0px)) 16px calc(32px + env(safe-area-inset-bottom, 0px));
+}
+.login-inner {
+  max-width: 440px;
+  margin: 0 auto;
+}
+.namen {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.namen button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  min-height: 58px;
+}
+
+/* Onderbalk telefoon */
+.ds-tabs.phone-nav {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 20;
+}
+.ds-tabs.phone-nav svg {
+  width: 25px;
+  height: 25px;
+}
+
+/* Unified Paneel / Sheet / Venster / Zijpaneel */
+#ds-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s;
+}
+#ds-sheet {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 61;
+  max-height: 88dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--card);
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  padding: 10px 20px calc(28px + env(safe-area-inset-bottom, 0px));
+  transform: translateY(104%);
+  visibility: hidden;
+  transition: transform var(--sheet) var(--slide), visibility 0s var(--sheet);
+}
+#ds-sheet::before {
+  content: "";
+  display: block;
+  width: 36px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--mute);
+  margin: 0 auto 6px;
+}
+#ds-sheet .ds-sheet-head {
+  position: sticky;
+  top: -10px;
+  background: var(--card);
+  z-index: 2;
+  margin: 0 -20px;
+  padding: 4px 20px 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#ds-sheet .ds-sheet-head > h2 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.is-panel-open #ds-dim {
+  opacity: 1;
+  pointer-events: auto;
+}
+body.is-panel-open #ds-sheet {
+  transform: none;
+  visibility: visible;
+  transition: transform var(--sheet) var(--slide);
+}
+
+/* Toast */
+#ds-toast {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  z-index: 80;
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none;
+  transition: opacity 0.2s, transform var(--mid) var(--slide);
+}
+#ds-toast.aan {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+#ds-toast.is-error {
+  background: var(--no-ink);
+  color: var(--no-bg);
+}
+
+/* Met een terugknop staat de titel er direct achter */
+#ds-sheet .ds-sheet-head > [data-ds-back] {
+  flex: none;
+}
+
+/* Kleurkiezer in beheer */
+.kleuren {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.kleuren button {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--k);
+  border: 3px solid var(--card);
+}
+.kleuren button[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+/* Cijferblok (iPad Bak tijden) */
+.links-rechts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 36px;
+}
+.tijdG {
+  display: block;
+  text-align: center;
+  font-size: 60px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.3;
+}
+.pad9 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.pad9 button {
+  height: 68px;
+  border-radius: 18px;
+  background: var(--mute);
+  font-size: 28px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+}
+.pad9 svg {
+  width: 28px;
+  height: 28px;
+}
+
+/* Anytimer whiteboard matrix (iPad & MacBook) */
+.bord {
+  padding: 10px 12px;
+  overflow-x: auto;
+}
+.bord table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 4px 3px;
+  table-layout: fixed;
+}
+.bord th {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0;
+  text-align: center;
+}
+.bord th:first-child {
+  width: 96px;
+  text-align: left;
+  font-size: 15px;
+}
+.bord thead th .p {
+  margin: 0 auto 4px;
+}
+.bord thead th span:last-child {
+  display: block;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bord td {
+  padding: 0;
+}
+.bord button {
+  display: block;
+  width: 100%;
+  height: 56px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 22px;
+  font-weight: 700;
+}
+.bord button.nul {
+  background: var(--mute);
+  color: var(--sub);
+}
+.bord .zelf {
+  background: repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 9px);
+  border-radius: 12px;
+  height: 56px;
+}
+
+/* Verberg iPad / MacBook shells standaard (telefoon) */
+.ipad-shell,
+.macbook-shell {
+  display: none;
+}
+
+/* ============================================================================
+   HUIS-IPAD (ds-wall op <html>)
+   ============================================================================ */
+html.ds-wall .phone-shell,
+html.ds-wall .macbook-shell {
+  display: none !important;
+}
+html.ds-wall .ipad-shell {
+  display: block;
+}
+html.ds-wall .app-scroll {
+  max-width: none;
+  padding: 0 28px 28px 132px;
+}
+html.ds-wall .ds-rail button svg {
+  width: 32px;
+  height: 32px;
+}
+html.ds-wall .p {
+  width: 46px;
+  height: 46px;
+  font-size: 20px;
+}
+html.ds-wall .p.kl {
+  width: 36px;
+  height: 36px;
+  font-size: 16px;
+}
+html.ds-wall .ds-tile svg {
+  width: 27px;
+  height: 27px;
+}
+html.ds-wall .ds-tile.big {
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+}
+html.ds-wall .ds-tile.big svg {
+  width: 36px;
+  height: 36px;
+}
+html.ds-wall .ds-chips button {
+  border-radius: 28px;
+  padding: 0 18px;
+}
+html.ds-wall .klaar,
+html.ds-wall .open {
+  font-size: 15px;
+  padding: 4px 10px;
+}
+html.ds-wall .prod {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+}
+html.ds-wall .prod button {
+  height: 64px;
+  min-width: 132px;
+  font-size: 20px;
+  border-radius: 20px;
+}
+html.ds-wall .prod button span {
+  font-size: 15px;
+}
+html.ds-wall .kol {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 290px;
+  gap: 24px;
+}
+html.ds-wall .kol.gelijk {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+html.ds-wall .tegels {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: minmax(190px, 210px);
+  gap: 14px;
+}
+html.ds-wall .tegels > button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 16px;
+  overflow: hidden;
+}
+html.ds-wall .tn {
+  font-size: 25px;
+  letter-spacing: -0.01em;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.ds-wall .tv {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 2px;
+}
+html.ds-wall .tegels strong {
+  font-size: 62px;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  margin-top: auto;
+}
+html.ds-wall .tegels .act {
+  background: var(--cat-b-bg);
+  color: var(--cat-b);
+}
+html.ds-wall .tegels .act svg {
+  width: 40px;
+  height: 40px;
+}
+html.ds-wall .tegels .act b {
+  font-size: 21px;
+  line-height: 1.2;
+  margin-top: auto;
+}
+.flits {
+  animation: flits 0.7s ease-out;
+}
+@keyframes flits {
+  0% { background: var(--accent); color: var(--on-accent); }
+}
+
+.klok {
+  font-size: 80px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  margin: 22px 0 2px;
+}
+.undo-card {
+  padding: 14px;
+}
+.undo-card .ds-btn {
+  width: 100%;
+  margin-top: 10px;
+  min-height: 52px;
+  padding: 0 12px;
+}
+html.ds-wall .dr button {
+  height: 92px;
+  font-size: 17px;
+}
+html.ds-wall .dr svg {
+  width: 34px;
+  height: 34px;
+}
+html.ds-wall .pod { margin-top: 16px; }
+html.ds-wall .pod b { font-size: 22px; }
+html.ds-wall .pod span.num { font-size: 20px; }
+html.ds-wall .pod .p1 .num { font-size: 26px; }
+html.ds-wall .pod i { font-size: 44px; }
+html.ds-wall .p1 i { height: 170px; }
+html.ds-wall .p2 i { height: 120px; }
+html.ds-wall .p3 i { height: 80px; }
+html.ds-wall .pod .p { width: 60px; height: 60px; font-size: 26px; }
+html.ds-wall .ds-row.smal { min-height: 62px; }
+
+html.ds-wall .tk {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+html.ds-wall .tk > button {
+  min-height: 142px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+  padding: 18px 20px;
+}
+html.ds-wall .tk b {
+  display: block;
+  font-size: 24px;
+  line-height: 1.15;
+}
+html.ds-wall .wie2 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 86px;
+  flex: none;
+  font-weight: 600;
+}
+
+/* Grote maandkalender op iPad */
+.ds-cal.groot {
+  gap: 4px;
+}
+.ds-cal.groot button {
+  max-width: none;
+  height: 98px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 7px;
+  text-align: left;
+  overflow: hidden;
+  gap: 3px;
+}
+.ds-cal.groot em {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  font-style: normal;
+  font-size: 13px;
+  line-height: 1.25;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 2px 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: var(--mute);
+  color: var(--ink);
+}
+.ds-cal.groot .b {
+  background: var(--cat-b-bg);
+  color: var(--cat-b);
+}
+.ds-cal.groot .c {
+  background: var(--cat-c-bg);
+  color: var(--cat-c);
+}
+
+/* iPad gecentreerd venster */
+html.ds-wall #ds-sheet {
+  inset: 50% auto auto 50%;
+  width: min(560px, calc(100vw - 48px));
+  max-height: calc(100dvh - 48px);
+  border-radius: var(--r-sheet);
+  padding: 20px 28px 28px;
+  transform: translate(-50%, -46%) scale(0.96);
+  opacity: 0;
+  transition: transform var(--mid) var(--slide), opacity 0.2s, visibility 0s var(--mid);
+}
+html.ds-wall #ds-sheet.is-wide {
+  width: min(900px, calc(100vw - 48px));
+}
+html.ds-wall #ds-sheet::before {
+  display: none;
+}
+html.ds-wall #ds-sheet .ds-sheet-head {
+  top: -20px;
+  margin: 0 -28px;
+  padding: 4px 28px 10px;
+}
+html.ds-wall #ds-sheet .jij {
+  margin: 0;
+  width: 100%;
+}
+html.ds-wall body.is-panel-open #ds-sheet {
+  transform: translate(-50%, -50%);
+  opacity: 1;
+  transition: transform var(--mid) var(--slide), opacity 0.2s;
+}
+html.ds-wall #ds-toast {
+  left: auto;
+  right: 28px;
+  bottom: 24px;
+  width: min(480px, calc(100vw - 56px));
+}
+.namen.drie3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 10px;
+}
+html.ds-wall .drie3 .ds-card {
+  background: var(--mute);
+  box-shadow: none;
+}
+.drie3 button {
+  padding: 14px 12px;
+  gap: 10px;
+}
+
+/* Kleine iPad (1024x768) */
+@media (max-width: 1080px) {
+  html.ds-wall .ds-rail { width: 96px; }
+  html.ds-wall .app-scroll { padding: 0 20px 20px 116px; }
+  html.ds-wall .kol { grid-template-columns: minmax(0, 1fr) 260px; gap: 18px; }
+  html.ds-wall .tegels { grid-auto-rows: minmax(175px, 195px); gap: 12px; }
+  html.ds-wall .tn { font-size: 22px; }
+  html.ds-wall .tegels strong { font-size: 52px; }
+  html.ds-wall .klok { font-size: 68px; }
+  html.ds-wall .bord button,
+  html.ds-wall .bord .zelf { height: 38px; font-size: 16px; border-radius: 9px; }
+  html.ds-wall .bord thead th span:last-child { font-size: 11px; }
+  html.ds-wall .bord th:first-child { width: 78px; font-size: 13px; }
+  html.ds-wall .tk > button { min-height: 124px; padding: 14px; gap: 12px; }
+  html.ds-wall .tk b { font-size: 21px; }
+  html.ds-wall .ds-cal.groot button { height: 82px; }
+  html.ds-wall .prod button { min-width: 112px; }
+}
+
+/* ============================================================================
+   MACBOOK BEHEER (ds-desk op <html>)
+   ============================================================================ */
+html.ds-desk .phone-shell,
+html.ds-desk .ipad-shell {
+  display: none !important;
+}
+html.ds-desk .macbook-shell {
+  display: block;
+}
+html.ds-desk .app-scroll {
+  max-width: none;
+  padding: 0 32px 40px 268px;
+  transition: padding var(--mid) var(--slide);
+}
+html.ds-desk body.is-panel-open .app-scroll {
+  padding-right: 428px;
+}
+html.ds-desk .merk {
+  font-size: 17px;
+  font-weight: 700;
+  padding: 4px 10px 12px;
+}
+html.ds-desk .merk span {
+  color: var(--sub);
+  font-weight: 400;
+  margin-left: 6px;
+}
+html.ds-desk .ds-rail button svg {
+  width: 20px;
+  height: 20px;
+  color: var(--sub);
+}
+html.ds-desk .ds-rail button[aria-current] svg {
+  color: inherit;
+}
+html.ds-desk .ds-tile svg {
+  width: 19px;
+  height: 19px;
+}
+html.ds-desk .ds-row.smal {
+  min-height: 42px;
+}
+html.ds-desk .p {
+  width: 32px;
+  height: 32px;
+  font-size: 14px;
+}
+html.ds-desk .p.kl {
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+}
+html.ds-desk .ds-section {
+  margin: 26px 0 10px;
+}
+.tabel {
+  padding: 4px 0;
+  overflow-x: auto;
+}
+.mp {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+}
+.m3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.m3 .ds-card {
+  padding: 18px;
+}
+.m3 h2 {
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+.groot {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+.groot span {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--sub);
+  letter-spacing: 0;
+}
+.balk {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--mute);
+  margin: 8px 0 12px;
+  overflow: hidden;
+}
+.balk i {
+  display: block;
+  height: 100%;
+  background: var(--yes-dot);
+  border-radius: 4px;
+}
+.m2 {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 24px;
+}
+.m2.r {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+html.ds-desk body.is-panel-open .m2,
+html.ds-desk body.is-panel-open .m2.r,
+html.ds-desk body.is-panel-open .m3 {
+  grid-template-columns: minmax(0, 1fr);
+}
+html.ds-desk .bord button,
+html.ds-desk .bord .zelf {
+  height: 42px;
+  font-size: 17px;
+  border-radius: 9px;
+}
+html.ds-desk #ds-dim {
+  display: none;
+}
+html.ds-desk #ds-sheet {
+  inset: 0 0 0 auto;
+  width: 400px;
+  max-height: none;
+  border-radius: 0;
+  border-left: 1px solid var(--line);
+  padding: 18px 24px 28px;
+  transform: translateX(104%);
+  transition: transform var(--mid) var(--slide), visibility 0s var(--mid);
+}
+html.ds-desk #ds-sheet::before {
+  display: none;
+}
+html.ds-desk #ds-sheet .ds-sheet-head {
+  top: -18px;
+  margin: 0 -24px;
+  padding: 6px 24px 10px;
+}
+html.ds-desk body.is-panel-open #ds-sheet {
+  transform: none;
+  transition: transform var(--mid) var(--slide);
+}
+html.ds-desk #ds-toast {
+  left: auto;
+  right: 24px;
+  bottom: 24px;
+  width: 420px;
+}
+html.ds-desk .stap button {
+  width: 42px;
+  height: 42px;
+}
+html.ds-desk .ds-chips {
+  gap: 6px;
+}
+html.ds-desk .ds-chips button {
+  padding: 0 12px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ds-table tbody tr:has(.ds-open):hover,
+  html.ds-desk .ds-rail button:not([aria-current]):hover,
+  html.ds-desk .ds-icon-btn:hover {
+    background: var(--mute);
+  }
+}
+
+/* 320px telefoon verfijning (Z2) */
+@media (max-width: 350px) {
+  .app-scroll {
+    padding-inline: 12px;
+  }
+  .ds-cal button {
+    max-width: 38px;
+    height: 38px;
+  }
+  .namen {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Basisregels uit basis.css voor .ds-table en .ds-rail (verzekeren correcte weergave) */
+.ds-table td .ds-open {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+}
+.ds-table td .ds-icon-btn {
+  margin: 0 -8px 0 auto;
+}
+</style>
+<style>
+/* Rand van het voorbeeld: hoort niet bij de app */
+html,body{height:100%;overflow:hidden}
+body{display:flex;flex-direction:column;background:var(--mute)}
+#pr{flex:none;background:var(--card);border-bottom:1px solid var(--line);padding:8px 12px;display:grid;gap:6px;font-size:13px}
+#pr div{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;align-items:center}
+#pr button{flex:none;min-height:36px;padding:0 12px;border-radius:18px;background:var(--mute);font-size:13px;font-weight:500}
+#pr button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#pr p{color:var(--sub);min-height:18px}
+#vak{flex:1;overflow:auto;position:relative}
+#st{position:relative;transform-origin:0 0;overflow:hidden;background:var(--bg);margin:0 auto;transform:translateZ(0)}
+#scr{height:100%;overflow:auto}
+#st .app-scroll{padding-top:0}
+/* Nieuw in ronde 08 */
+.beurt{border-top:1px solid var(--line);margin:0 0 4px}
+.beurt .ds-row{min-height:68px}
+.beurt .ds-btn{flex:none}
+.wiewie{table-layout:fixed;width:100%;border-collapse:separate;border-spacing:2px}
+.wiewie th{font-size:13px;font-weight:500;padding:0;text-align:left;overflow:hidden;white-space:nowrap}
+.wiewie tbody th{width:76px;height:32px}
+.wiewie thead th:first-child{width:76px;vertical-align:bottom;color:var(--sub);line-height:1.35;padding-bottom:4px}
+.wiewie thead th:not(:first-child){height:78px;vertical-align:bottom}
+.wiewie thead span{writing-mode:vertical-rl;transform:rotate(180deg);display:block;margin:0 auto;line-height:1}
+.wiewie td{height:32px;padding:0;text-align:center;border-radius:8px;background:var(--mute);font-size:15px;font-weight:700}
+.wiewie td.vol{background:var(--accent);color:var(--on-accent)}
+.wiewie td.zelf{height:32px;border-radius:8px;background:repeating-linear-gradient(135deg,var(--line) 0 2px,transparent 2px 7px)}
+.wiewie .ik{color:var(--accent-ink);font-weight:700}
+.prijsgevolg{background:var(--mute);border-radius:var(--r-ctl);padding:12px 14px;margin-top:14px}
+.prijsgevolg b{display:block}
+</style></head><body>
+<div id="pr"><div id="p1"></div><div id="p2"></div><p id="p3"></p></div>
+<div id="vak"><div id="st"><div id="scr"></div><nav class="ds-tabs phone-nav" id="nav"></nav><nav class="ds-rail" id="rail"></nav>
+<div id="ds-dim" class="ds-scrim"></div><section id="ds-sheet" role="dialog" aria-modal="true" tabindex="-1"></section><div id="ds-toast" class="ds-toast" role="status"></div></div></div>
+<script>/* ============================================================================
+   Huize Simba — Phosphor SVG-iconen (gevuld + regular voor tabs)
+   Bron: docs/ontwerp/r06-ontwerp.html (alleen lokaal in de app opgenomen, A2)
+   ============================================================================ */
+
+(function (global) {
+  'use strict';
+
+  var SD = global.SD || {};
+  var SPRITE_ID = 'ds-phosphor-sprite';
+  var SPRITE_MARKUP = "<symbol id=\"beer-stein\" viewBox=\"0 0 256 256\"><path d=\"M216,88H200V72a40,40,0,0,0-40-40H148.82c-11.91-10.2-28-16-44.82-16C68.71,16,40,41.12,40,72V208a16,16,0,0,0,16,16H184a16,16,0,0,0,16-16v-8h16a24,24,0,0,0,24-24V112A24,24,0,0,0,216,88ZM104,184a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0ZM57,64c4.46-18.24,23.85-32,47-32,13.87,0,27.06,5,36.21,13.78A8,8,0,0,0,145.74,48H160a24,24,0,0,1,22.62,16ZM224,176a8,8,0,0,1-8,8H200V104h16a8,8,0,0,1,8,8Z\"/></symbol><symbol id=\"cooking-pot\" viewBox=\"0 0 256 256\"><path d=\"M88,48V16a8,8,0,0,1,16,0V48a8,8,0,0,1-16,0Zm40,8a8,8,0,0,0,8-8V16a8,8,0,0,0-16,0V48A8,8,0,0,0,128,56Zm32,0a8,8,0,0,0,8-8V16a8,8,0,0,0-16,0V48A8,8,0,0,0,160,56Zm94.4,35.2a8,8,0,0,0-11.2-1.6L224,104V80a8,8,0,0,0-8-8H40a8,8,0,0,0-8,8v24L12.8,89.6a8,8,0,0,0-9.6,12.8L32,124v60a32,32,0,0,0,32,32H192a32,32,0,0,0,32-32V124l28.8-21.6A8,8,0,0,0,254.4,91.2Z\"/></symbol><symbol id=\"confetti\" viewBox=\"0 0 256 256\"><path d=\"M111.49,52.63a15.8,15.8,0,0,0-26,5.77L33,202.78A15.83,15.83,0,0,0,47.76,224a16,16,0,0,0,5.46-1l144.37-52.5a15.8,15.8,0,0,0,5.78-26ZM65.14,161.13l19.2-52.79,63.32,63.32-52.8,19.2ZM160,72a37.8,37.8,0,0,1,3.84-15.58C169.14,45.83,179.14,40,192,40c6.7,0,11-2.29,13.65-7.21A22,22,0,0,0,208,23.94,8,8,0,0,1,224,24c0,12.86-8.52,32-32,32-6.7,0-11,2.29-13.65,7.21A22,22,0,0,0,176,72.06,8,8,0,0,1,160,72ZM136,40V16a8,8,0,0,1,16,0V40a8,8,0,0,1-16,0Zm101.66,82.34a8,8,0,1,1-11.32,11.31l-16-16a8,8,0,0,1,11.32-11.32Zm4.87-42.75-24,8a8,8,0,0,1-5.06-15.18l24-8a8,8,0,0,1,5.06,15.18Z\"/></symbol><symbol id=\"arrows-left-right\" viewBox=\"0 0 256 256\"><path d=\"M42.34,85.66a8,8,0,0,1,0-11.32l32-32A8,8,0,0,1,88,48V72H208a8,8,0,0,1,0,16H88v24a8,8,0,0,1-13.66,5.66Zm171.32,84.68-32-32A8,8,0,0,0,168,144v24H48a8,8,0,0,0,0,16H168v24a8,8,0,0,0,13.66,5.66l32-32A8,8,0,0,0,213.66,170.34Z\"/></symbol><symbol id=\"calendar-dots\" viewBox=\"0 0 256 256\"><path d=\"M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM84,184a12,12,0,1,1,12-12A12,12,0,0,1,84,184Zm44,0a12,12,0,1,1,12-12A12,12,0,0,1,128,184Zm0-40a12,12,0,1,1,12-12A12,12,0,0,1,128,144Zm44,40a12,12,0,1,1,12-12A12,12,0,0,1,172,184Zm0-40a12,12,0,1,1,12-12A12,12,0,0,1,172,144Zm36-64H48V48H72v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24Z\"/></symbol><symbol id=\"broom\" viewBox=\"0 0 256 256\"><path d=\"M235.29,216.7C212.86,205.69,200,182.12,200,152V134.69a15.94,15.94,0,0,0-10.09-14.87l-28.65-11.46A8,8,0,0,1,156.79,98l22.32-56.67C184,28.79,178,14.21,165.34,9.51a24,24,0,0,0-30.7,13.71L112.25,80.08a8,8,0,0,1-10.41,4.5L73.11,73.08a15.91,15.91,0,0,0-17.38,3.66C34.68,98.4,24,123.71,24,152a111.53,111.53,0,0,0,31.15,77.53A8.06,8.06,0,0,0,61,232H232a8,8,0,0,0,8-7.51A8.21,8.21,0,0,0,235.29,216.7ZM115.11,216a87.52,87.52,0,0,1-24.26-41.71,8.21,8.21,0,0,0-9.25-6.18A8,8,0,0,0,75.28,178a105.33,105.33,0,0,0,18.36,38H64.44A95.62,95.62,0,0,1,40,152a85.92,85.92,0,0,1,7.73-36.3l137.8,55.13c3,18.06,10.55,33.5,21.89,45.19Z\"/></symbol><symbol id=\"cake\" viewBox=\"0 0 256 256\"><path d=\"M208,88H136V79a32.06,32.06,0,0,0,24-31c0-28-26.44-45.91-27.56-46.66a8,8,0,0,0-8.88,0C122.44,2.09,96,20,96,48a32.06,32.06,0,0,0,24,31v9H48a24,24,0,0,0-24,24v23.33a40.84,40.84,0,0,0,8,24.24V200a24,24,0,0,0,24,24H200a24,24,0,0,0,24-24V159.57a40.84,40.84,0,0,0,8-24.24V112A24,24,0,0,0,208,88ZM112,48c0-13.57,10-24.46,16-29.79,6,5.33,16,16.22,16,29.79a16,16,0,0,1-32,0Zm104,87.33c0,13.25-10.46,24.31-23.32,24.66A24,24,0,0,1,168,136a8,8,0,0,0-16,0,24,24,0,0,1-48,0,8,8,0,0,0-16,0,24,24,0,0,1-24.68,24C50.46,159.64,40,148.58,40,135.33V112a8,8,0,0,1,8-8H208a8,8,0,0,1,8,8Z\"/></symbol><symbol id=\"couch\" viewBox=\"0 0 256 256\"><path d=\"M16,100V72A16,16,0,0,1,32,56h84a4,4,0,0,1,4,4v76H64a32,32,0,0,0-32-32H20A4,4,0,0,1,16,100Zm208,4h12a4,4,0,0,0,4-4V72a16,16,0,0,0-16-16H140a4,4,0,0,0-4,4v76h56A32,32,0,0,1,224,104Zm8,16h-8a16,16,0,0,0-16,16v8a8,8,0,0,1-8,8H56a8,8,0,0,1-8-8v-8a16,16,0,0,0-16-16H24A16,16,0,0,0,8,136v32a16,16,0,0,0,16,16h8v15.73A8.18,8.18,0,0,0,39.47,208,8,8,0,0,0,48,200V184H208v15.73a8.17,8.17,0,0,0,7.47,8.25,8,8,0,0,0,8.53-8V184h8a16,16,0,0,0,16-16V136A16,16,0,0,0,232,120Z\"/></symbol><symbol id=\"basket\" viewBox=\"0 0 256 256\"><path d=\"M238,82.73A8,8,0,0,0,232,80H187.63L134,18.73a8,8,0,0,0-12,0L68.37,80H24a8,8,0,0,0-7.93,9.06L31.14,202.12A16.06,16.06,0,0,0,47,216H209a16.06,16.06,0,0,0,15.86-13.88L239.93,89.06A8,8,0,0,0,238,82.73ZM81.6,184a7.32,7.32,0,0,1-.81,0,8,8,0,0,1-8-7.2l-5.6-56a8,8,0,0,1,15.92-1.6l5.6,56A8,8,0,0,1,81.6,184Zm54.4-8a8,8,0,0,1-16,0V120a8,8,0,0,1,16,0ZM89.63,80,128,36.15,166.37,80Zm99.13,40.8-5.6,56a8,8,0,0,1-7.95,7.2,7.32,7.32,0,0,1-.81,0,8,8,0,0,1-7.16-8.76l5.6-56a8,8,0,0,1,15.92,1.6Z\"/></symbol><symbol id=\"bathtub\" viewBox=\"0 0 256 256\"><path d=\"M240,96H216a8,8,0,0,0-8-8H136a8,8,0,0,0-8,8H64V52A12,12,0,0,1,76,40a12.44,12.44,0,0,1,12.16,9.59,8,8,0,0,0,15.68-3.18A28.32,28.32,0,0,0,76,24,28,28,0,0,0,48,52V96H16a8,8,0,0,0-8,8v40a56.06,56.06,0,0,0,56,56v16a8,8,0,0,0,16,0V200h96v16a8,8,0,0,0,16,0V200a56.06,56.06,0,0,0,56-56V104A8,8,0,0,0,240,96Zm-40,8v40H144V104Z\"/></symbol><symbol id=\"house-simple\" viewBox=\"0 0 256 256\"><path d=\"M224,120v96a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V120a15.87,15.87,0,0,1,4.69-11.32l80-80a16,16,0,0,1,22.62,0l80,80A15.87,15.87,0,0,1,224,120Z\"/></symbol><symbol id=\"calendar-blank\" viewBox=\"0 0 256 256\"><path d=\"M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,48H48V48H72v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24Z\"/></symbol><symbol id=\"squares-four\" viewBox=\"0 0 256 256\"><path d=\"M120,56v48a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V56A16,16,0,0,1,56,40h48A16,16,0,0,1,120,56Zm80-16H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm-96,96H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm96,0H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Z\"/></symbol><symbol id=\"pint-glass\" viewBox=\"0 0 256 256\"><path d=\"M206,26.69A8,8,0,0,0,200,24H56a8,8,0,0,0-7.94,9l23.15,193A16,16,0,0,0,87.1,240h81.8a16,16,0,0,0,15.89-14.09L207.94,33A8,8,0,0,0,206,26.69ZM191,40,188.1,64H67.9L65,40Z\"/></symbol><symbol id=\"beer-bottle\" viewBox=\"0 0 256 256\"><path d=\"M245.66,42.34l-32-32a8,8,0,0,0-11.32,11.32l1.48,1.47L148.65,64.51l-38.22,7.65a8.05,8.05,0,0,0-4.09,2.18L23,157.66a24,24,0,0,0,0,33.94L64.4,233a24,24,0,0,0,33.94,0l83.32-83.31a8,8,0,0,0,2.18-4.09l7.65-38.22,41.38-55.17,1.47,1.48a8,8,0,0,0,11.32-11.32ZM81.37,224a7.94,7.94,0,0,1-5.65-2.34L34.34,180.28a8,8,0,0,1,0-11.31L40,163.31,92.69,216,87,221.66A8,8,0,0,1,81.37,224ZM177.6,99.2a7.92,7.92,0,0,0-1.44,3.23l-7.53,37.63L160,148.69,107.31,96l8.63-8.63,37.63-7.53a7.92,7.92,0,0,0,3.23-1.44l58.45-43.84,6.19,6.19Z\"/></symbol><symbol id=\"wine\" viewBox=\"0 0 256 256\"><path d=\"M205.33,103.67,183.56,29.74A8,8,0,0,0,175.89,24H80.11a8,8,0,0,0-7.67,5.74L50.67,103.67a63.46,63.46,0,0,0,17.42,64.67A87.41,87.41,0,0,0,120,191.63V232H88a8,8,0,1,0,0,16h80a8,8,0,1,0,0-16H136V191.63a87.39,87.39,0,0,0,51.91-23.29A63.48,63.48,0,0,0,205.33,103.67ZM86.09,40h83.82L190,108.19c.09.3.17.6.25.9-21.42,7.68-45.54-1.6-58.63-8.23C106.43,88.11,86.43,86.49,71.68,88.93Z\"/></symbol><symbol id=\"oven\" viewBox=\"0 0 256 256\"><path d=\"M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM172,56a12,12,0,1,1-12,12A12,12,0,0,1,172,56Zm-44,0a12,12,0,1,1-12,12A12,12,0,0,1,128,56ZM84,56A12,12,0,1,1,72,68,12,12,0,0,1,84,56ZM192,192H64V104H192Z\"/></symbol><symbol id=\"toilet\" viewBox=\"0 0 256 256\"><path d=\"M60,88H196a4,4,0,0,0,4-4V40a16,16,0,0,0-16-16H72A16,16,0,0,0,56,40V84A4,4,0,0,0,60,88ZM88,48h15.73A8.18,8.18,0,0,1,112,55.47,8,8,0,0,1,104,64H88.27A8.18,8.18,0,0,1,80,56.53,8,8,0,0,1,88,48Zm136,64.06a8,8,0,0,0-8-8.06H40a8,8,0,0,0-8,8.06,96.1,96.1,0,0,0,51.68,85.08l-3.47,24.27a16.43,16.43,0,0,0,1.63,10A16,16,0,0,0,96,240h63.66a16.52,16.52,0,0,0,9.72-3,16,16,0,0,0,6.46-15.23l-3.52-24.6A96.1,96.1,0,0,0,224,112.06ZM96,224l2.93-20.5a96.15,96.15,0,0,0,58.14,0L160,224Z\"/></symbol><symbol id=\"door\" viewBox=\"0 0 256 256\"><path d=\"M232,216H208V40a16,16,0,0,0-16-16H64A16,16,0,0,0,48,40V216H24a8,8,0,0,0,0,16H232a8,8,0,0,0,0-16Zm-68-72a12,12,0,1,1,12-12A12,12,0,0,1,164,144Z\"/></symbol><symbol id=\"trash\" viewBox=\"0 0 256 256\"><path d=\"M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM112,168a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm0-120H96V40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8Z\"/></symbol><symbol id=\"clipboard-text\" viewBox=\"0 0 256 256\"><path d=\"M200,32H163.74a47.92,47.92,0,0,0-71.48,0H56A16,16,0,0,0,40,48V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V48A16,16,0,0,0,200,32Zm-72,0a32,32,0,0,1,32,32H96A32,32,0,0,1,128,32Zm32,128H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Zm0-32H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Z\"/></symbol><symbol id=\"umbrella\" viewBox=\"0 0 256 256\"><path d=\"M240,126.63A112.21,112.21,0,0,0,128,24h0A112.21,112.21,0,0,0,16.05,126.63,16,16,0,0,0,32,144h88v56a32,32,0,0,0,64,0,8,8,0,0,0-16,0,16,16,0,0,1-32,0V144h88a16,16,0,0,0,16-17.37ZM32,128a96.15,96.15,0,0,1,76.2-85.89C96.48,58,81.85,86.11,80.17,128H32Zm143.83,0c-1.68-41.89-16.31-70-28-85.94A96.07,96.07,0,0,1,224,128Z\"/></symbol><symbol id=\"timer\" viewBox=\"0 0 256 256\"><path d=\"M128,40a96,96,0,1,0,96,96A96.11,96.11,0,0,0,128,40Zm45.66,61.66-40,40a8,8,0,0,1-11.32-11.32l40-40a8,8,0,0,1,11.32,11.32ZM96,16a8,8,0,0,1,8-8h48a8,8,0,0,1,0,16H104A8,8,0,0,1,96,16Z\"/></symbol><symbol id=\"chart-bar\" viewBox=\"0 0 256 256\"><path d=\"M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1,0-16h8V136a8,8,0,0,1,8-8H72a8,8,0,0,1,8,8v64H96V88a8,8,0,0,1,8-8h32a8,8,0,0,1,8,8V200h16V40a8,8,0,0,1,8-8h40a8,8,0,0,1,8,8V200h8A8,8,0,0,1,232,208Z\"/></symbol><symbol id=\"moon\" viewBox=\"0 0 256 256\"><path d=\"M235.54,150.21a104.84,104.84,0,0,1-37,52.91A104,104,0,0,1,32,120,103.09,103.09,0,0,1,52.88,57.48a104.84,104.84,0,0,1,52.91-37,8,8,0,0,1,10,10,88.08,88.08,0,0,0,109.8,109.8,8,8,0,0,1,10,10Z\"/></symbol><symbol id=\"device-mobile\" viewBox=\"0 0 256 256\"><path d=\"M176,16H80A24,24,0,0,0,56,40V216a24,24,0,0,0,24,24h96a24,24,0,0,0,24-24V40A24,24,0,0,0,176,16ZM80,32h96a8,8,0,0,1,8,8v8H72V40A8,8,0,0,1,80,32Zm96,192H80a8,8,0,0,1-8-8v-8H184v8A8,8,0,0,1,176,224Z\"/></symbol><symbol id=\"device-tablet\" viewBox=\"0 0 256 256\"><path d=\"M192,24H64A24,24,0,0,0,40,48V208a24,24,0,0,0,24,24H192a24,24,0,0,0,24-24V48A24,24,0,0,0,192,24ZM64,40H192a8,8,0,0,1,8,8v8H56V48A8,8,0,0,1,64,40ZM192,216H64a8,8,0,0,1-8-8v-8H200v8A8,8,0,0,1,192,216Z\"/></symbol><symbol id=\"laptop\" viewBox=\"0 0 256 256\"><path d=\"M232,168h-8V72a24,24,0,0,0-24-24H56A24,24,0,0,0,32,72v96H24a8,8,0,0,0-8,8v16a24,24,0,0,0,24,24H216a24,24,0,0,0,24-24V176A8,8,0,0,0,232,168ZM112,72h32a8,8,0,0,1,0,16H112a8,8,0,0,1,0-16ZM224,192a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8v-8H224Z\"/></symbol><symbol id=\"lightning\" viewBox=\"0 0 256 256\"><path d=\"M213.85,125.46l-112,120a8,8,0,0,1-13.69-7l14.66-73.33L45.19,143.49a8,8,0,0,1-3-13l112-120a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95Z\"/></symbol><symbol id=\"users\" viewBox=\"0 0 256 256\"><path d=\"M164.47,195.63a8,8,0,0,1-6.7,12.37H10.23a8,8,0,0,1-6.7-12.37,95.83,95.83,0,0,1,47.22-37.71,60,60,0,1,1,66.5,0A95.83,95.83,0,0,1,164.47,195.63Zm87.91-.15a95.87,95.87,0,0,0-47.13-37.56A60,60,0,0,0,144.7,54.59a4,4,0,0,0-1.33,6A75.83,75.83,0,0,1,147,150.53a4,4,0,0,0,1.07,5.53,112.32,112.32,0,0,1,29.85,30.83,23.92,23.92,0,0,1,3.65,16.47,4,4,0,0,0,3.95,4.64h60.3a8,8,0,0,0,7.73-5.93A8.22,8.22,0,0,0,252.38,195.48Z\"/></symbol><symbol id=\"envelope\" viewBox=\"0 0 256 256\"><path d=\"M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM98.71,128,40,181.81V74.19Zm11.84,10.85,12,11.05a8,8,0,0,0,10.82,0l12-11.05,58,53.15H52.57ZM157.29,128,216,74.18V181.82Z\"/></symbol><symbol id=\"lock\" viewBox=\"0 0 256 256\"><path d=\"M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80Zm-80,84a12,12,0,1,1,12-12A12,12,0,0,1,128,164Zm32-84H96V56a32,32,0,0,1,64,0Z\"/></symbol><symbol id=\"sign-out\" viewBox=\"0 0 256 256\"><path d=\"M120,216a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V40a8,8,0,0,1,8-8h64a8,8,0,0,1,0,16H56V208h56A8,8,0,0,1,120,216Zm109.66-93.66-40-40A8,8,0,0,0,176,88v32H112a8,8,0,0,0,0,16h64v32a8,8,0,0,0,13.66,5.66l40-40A8,8,0,0,0,229.66,122.34Z\"/></symbol><symbol id=\"shield\" viewBox=\"0 0 256 256\"><path d=\"M224,56v56c0,52.72-25.52,84.67-46.93,102.19-23.06,18.86-46,25.27-47,25.53a8,8,0,0,1-4.2,0c-1-.26-23.91-6.67-47-25.53C57.52,196.67,32,164.72,32,112V56A16,16,0,0,1,48,40H208A16,16,0,0,1,224,56Z\"/></symbol><symbol id=\"bell\" viewBox=\"0 0 256 256\"><path d=\"M225.29,165.93C216.61,151,212,129.57,212,104a84,84,0,0,0-168,0c0,25.58-4.59,47-13.27,61.93A20.08,20.08,0,0,0,30.66,186,19.77,19.77,0,0,0,48,196H84.18a44,44,0,0,0,87.64,0H208a19.77,19.77,0,0,0,17.31-10A20.08,20.08,0,0,0,225.29,165.93ZM128,212a20,20,0,0,1-19.6-16h39.2A20,20,0,0,1,128,212ZM54.66,172C63.51,154,68,131.14,68,104a60,60,0,0,1,120,0c0,27.13,4.48,50,13.33,68Z\"/></symbol><symbol id=\"caret-right\" viewBox=\"0 0 256 256\"><path d=\"M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z\"/></symbol><symbol id=\"caret-left\" viewBox=\"0 0 256 256\"><path d=\"M168.49,199.51a12,12,0,0,1-17,17l-80-80a12,12,0,0,1,0-17l80-80a12,12,0,0,1,17,17L97,128Z\"/></symbol><symbol id=\"plus\" viewBox=\"0 0 256 256\"><path d=\"M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z\"/></symbol><symbol id=\"minus\" viewBox=\"0 0 256 256\"><path d=\"M228,128a12,12,0,0,1-12,12H40a12,12,0,0,1,0-24H216A12,12,0,0,1,228,128Z\"/></symbol><symbol id=\"x\" viewBox=\"0 0 256 256\"><path d=\"M208.49,191.51a12,12,0,0,1-17,17L128,145,64.49,208.49a12,12,0,0,1-17-17L111,128,47.51,64.49a12,12,0,0,1,17-17L128,111l63.51-63.52a12,12,0,0,1,17,17L145,128Z\"/></symbol><symbol id=\"check\" viewBox=\"0 0 256 256\"><path d=\"M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z\"/></symbol><symbol id=\"info\" viewBox=\"0 0 256 256\"><path d=\"M108,84a16,16,0,1,1,16,16A16,16,0,0,1,108,84Zm128,44A108,108,0,1,1,128,20,108.12,108.12,0,0,1,236,128Zm-24,0a84,84,0,1,0-84,84A84.09,84.09,0,0,0,212,128Zm-72,36.68V132a20,20,0,0,0-20-20,12,12,0,0,0-4,23.32V168a20,20,0,0,0,20,20,12,12,0,0,0,4-23.32Z\"/></symbol><symbol id=\"timer-r\" viewBox=\"0 0 256 256\"><path d=\"M128,40a96,96,0,1,0,96,96A96.11,96.11,0,0,0,128,40Zm0,176a80,80,0,1,1,80-80A80.09,80.09,0,0,1,128,216ZM173.66,90.34a8,8,0,0,1,0,11.32l-40,40a8,8,0,0,1-11.32-11.32l40-40A8,8,0,0,1,173.66,90.34ZM96,16a8,8,0,0,1,8-8h48a8,8,0,0,1,0,16H104A8,8,0,0,1,96,16Z\"/></symbol><symbol id=\"lightning-r\" viewBox=\"0 0 256 256\"><path d=\"M215.79,118.17a8,8,0,0,0-5-5.66L153.18,90.9l14.66-73.33a8,8,0,0,0-13.69-7l-112,120a8,8,0,0,0,3,13l57.63,21.61L88.16,238.43a8,8,0,0,0,13.69,7l112-120A8,8,0,0,0,215.79,118.17ZM109.37,214l10.47-52.38a8,8,0,0,0-5-9.06L62,132.71l84.62-90.66L136.16,94.43a8,8,0,0,0,5,9.06l52.8,19.8Z\"/></symbol><symbol id=\"house-simple-r\" viewBox=\"0 0 256 256\"><path d=\"M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8H216a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H48V120l80-80,80,80Z\"/></symbol><symbol id=\"beer-stein-r\" viewBox=\"0 0 256 256\"><path d=\"M104,104v80a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm40-8a8,8,0,0,0-8,8v80a8,8,0,0,0,16,0V104A8,8,0,0,0,144,96Zm96,16v64a24,24,0,0,1-24,24H200v8a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V72c0-30.88,28.71-56,64-56,16.77,0,32.91,5.8,44.82,16H160a40,40,0,0,1,40,40V88h16A24,24,0,0,1,240,112ZM57,64H182.62A24,24,0,0,0,160,48H145.74a8,8,0,0,1-5.53-2.22C131.06,37,117.87,32,104,32,80.82,32,61.43,45.76,57,64ZM184,208V80H56V208H184Zm40-96a8,8,0,0,0-8-8H200v80h16a8,8,0,0,0,8-8Z\"/></symbol><symbol id=\"broom-r\" viewBox=\"0 0 256 256\"><path d=\"M235.5,216.81c-22.56-11-35.5-34.58-35.5-64.8V134.73a15.94,15.94,0,0,0-10.09-14.87L165,110a8,8,0,0,1-4.48-10.34l21.32-53a28,28,0,0,0-16.1-37,28.14,28.14,0,0,0-35.82,16,.61.61,0,0,0,0,.12L108.9,79a8,8,0,0,1-10.37,4.49L73.11,73.14A15.89,15.89,0,0,0,55.74,76.8C34.68,98.45,24,123.75,24,152a111.45,111.45,0,0,0,31.18,77.53A8,8,0,0,0,61,232H232a8,8,0,0,0,3.5-15.19ZM67.14,88l25.41,10.3a24,24,0,0,0,31.23-13.45l21-53c2.56-6.11,9.47-9.27,15.43-7a12,12,0,0,1,6.88,15.92L145.69,93.76a24,24,0,0,0,13.43,31.14L184,134.73V152c0,.33,0,.66,0,1L55.77,101.71A108.84,108.84,0,0,1,67.14,88Zm48,128a87.53,87.53,0,0,1-24.34-42,8,8,0,0,0-15.49,4,105.16,105.16,0,0,0,18.36,38H64.44A95.54,95.54,0,0,1,40,152a85.9,85.9,0,0,1,7.73-36.29l137.8,55.12c3,18,10.56,33.48,21.89,45.16Z\"/></symbol><symbol id=\"calendar-blank-r\" viewBox=\"0 0 256 256\"><path d=\"M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Z\"/></symbol><symbol id=\"squares-four-r\" viewBox=\"0 0 256 256\"><path d=\"M104,40H56A16,16,0,0,0,40,56v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,104,40Zm0,64H56V56h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,64H152V56h48v48Zm-96,32H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm0,64H56V152h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Zm0,64H152V152h48v48Z\"/></symbol><symbol id=\"gear\" viewBox=\"0 0 256 256\"><path d=\"M237.94,107.21a8,8,0,0,0-3.89-5.4l-29.83-17-.12-33.62a8,8,0,0,0-2.83-6.08,111.91,111.91,0,0,0-36.72-20.67,8,8,0,0,0-6.46.59L128,41.85,97.88,25a8,8,0,0,0-6.47-.6A111.92,111.92,0,0,0,54.73,45.15a8,8,0,0,0-2.83,6.07l-.15,33.65-29.83,17a8,8,0,0,0-3.89,5.4,106.47,106.47,0,0,0,0,41.56,8,8,0,0,0,3.89,5.4l29.83,17,.12,33.63a8,8,0,0,0,2.83,6.08,111.91,111.91,0,0,0,36.72,20.67,8,8,0,0,0,6.46-.59L128,214.15,158.12,231a7.91,7.91,0,0,0,3.9,1,8.09,8.09,0,0,0,2.57-.42,112.1,112.1,0,0,0,36.68-20.73,8,8,0,0,0,2.83-6.07l.15-33.65,29.83-17a8,8,0,0,0,3.89-5.4A106.47,106.47,0,0,0,237.94,107.21ZM128,168a40,40,0,1,1,40-40A40,40,0,0,1,128,168Z\"/></symbol><symbol id=\"caret-up\" viewBox=\"0 0 256 256\"><path d=\"M216.49,168.49a12,12,0,0,1-17,0L128,97,56.49,168.49a12,12,0,0,1-17-17l80-80a12,12,0,0,1,17,0l80,80A12,12,0,0,1,216.49,168.49Z\"/></symbol><symbol id=\"caret-down\" viewBox=\"0 0 256 256\"><path d=\"M216.49,104.49l-80,80a12,12,0,0,1-17,0l-80-80a12,12,0,0,1,17-17L128,159l71.51-71.52a12,12,0,0,1,17,17Z\"/></symbol><symbol id=\"wis\" viewBox=\"0 0 256 256\"><path d=\"M216,36H68.53a20.09,20.09,0,0,0-17.15,9.71L5.71,121.83a12,12,0,0,0,0,12.34l45.67,76.12A20.09,20.09,0,0,0,68.53,220H216a20,20,0,0,0,20-20V56A20,20,0,0,0,216,36Zm-4,160H70.8L30,128,70.8,60H212ZM103.51,143.51,119,128l-15.52-15.51a12,12,0,0,1,17-17L136,111l15.51-15.52a12,12,0,0,1,17,17L153,128l15.52,15.51a12,12,0,0,1-17,17L136,145l-15.51,15.52a12,12,0,0,1-17-17Z\"/></symbol><symbol id=\"bell-f\" viewBox=\"0 0 256 256\"><path d=\"M221.8,175.94C216.25,166.38,208,139.33,208,104a80,80,0,1,0-160,0c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.81a40,40,0,0,0,78.38,0H208a16,16,0,0,0,13.8-24.06ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216Z\"/></symbol><symbol id=\"calendar-r\" viewBox=\"0 0 256 256\"><path d=\"M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Z\"/></symbol><symbol id=\"pin\" viewBox=\"0 0 256 256\"><path d=\"M128,64a40,40,0,1,0,40,40A40,40,0,0,0,128,64Zm0,64a24,24,0,1,1,24-24A24,24,0,0,1,128,128Zm0-112a88.1,88.1,0,0,0-88,88c0,31.4,14.51,64.68,42,96.25a254.19,254.19,0,0,0,41.45,38.3,8,8,0,0,0,9.18,0A254.19,254.19,0,0,0,174,200.25c27.45-31.57,42-64.85,42-96.25A88.1,88.1,0,0,0,128,16Zm0,206c-16.53-13-72-60.75-72-118a72,72,0,0,1,144,0C200,161.23,144.53,209,128,222Z\"/></symbol><symbol id=\"wifi\" viewBox=\"0 0 256 256\"><path d=\"M216.88,207.93a12,12,0,1,1-17.76,16.14L147.78,167.6a56.06,56.06,0,0,0-52.71,7.1,12,12,0,0,1-14.14-19.4,79.35,79.35,0,0,1,41.92-15.12L103.51,118.9a104.18,104.18,0,0,0-40.06,19.55,12,12,0,0,1-14.9-18.81A128.46,128.46,0,0,1,85.61,99.21l-17.31-19a151.14,151.14,0,0,0-36.68,22.28A12,12,0,1,1,16.39,83.91a175.52,175.52,0,0,1,35-22.38L39.12,48.07A12,12,0,1,1,56.88,31.93ZM128,188a16,16,0,1,0,16,16A16,16,0,0,0,128,188Zm64.55-49.55a12,12,0,0,0,14.9-18.81A127.27,127.27,0,0,0,170,99.05a12,12,0,0,0-7.87,22.67A103.62,103.62,0,0,1,192.55,138.45Zm47.06-54.54A176.33,176.33,0,0,0,128,44c-3.94,0-7.93.13-11.86.39a12,12,0,1,0,1.59,24c3.4-.23,6.86-.34,10.27-.34a152.24,152.24,0,0,1,96.38,34.46,12,12,0,1,0,15.23-18.55Z\"/></symbol><symbol id=\"dots\" viewBox=\"0 0 256 256\"><path d=\"M144,128a16,16,0,1,1-16-16A16,16,0,0,1,144,128ZM60,112a16,16,0,1,0,16,16A16,16,0,0,0,60,112Zm136,0a16,16,0,1,0,16,16A16,16,0,0,0,196,112Z\"/></symbol>";
+
+  function ensureSprite() {
+    if (typeof document === 'undefined') return;
+    if (document.getElementById(SPRITE_ID)) return;
+    var wrap = document.createElement('div');
+    wrap.innerHTML = '<svg id="' + SPRITE_ID + '" style="display:none" aria-hidden="true">' + SPRITE_MARKUP + '</svg>';
+    var svg = wrap.firstElementChild;
+    if (svg && document.body) {
+      document.body.insertBefore(svg, document.body.firstChild);
+    }
+  }
+
+  function esc(str) {
+    return String(str === null || str === undefined ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function icon(name, cls) {
+    return '<svg' + (cls ? ' class="' + esc(cls) + '"' : '') + ' aria-hidden="true"><use href="#' + esc(name) + '"/></svg>';
+  }
+
+  function tile(iconName, cat, extra) {
+    var cls = 'ds-tile' + (cat ? ' ' + cat : '') + (extra ? ' ' + extra : '');
+    return '<span class="' + esc(cls) + '">' + icon(iconName) + '</span>';
+  }
+
+  function person(naam, kleur, extra) {
+    var safeNaam = String(naam || '?').trim();
+    var letter = safeNaam ? Array.from(safeNaam)[0].toUpperCase() : '?';
+    var safeColor = (SD.utils && SD.utils.safeTileColor) ? SD.utils.safeTileColor(kleur) : (kleur || '#888');
+    var cls = 'p' + (extra ? ' ' + extra : '');
+    return '<span class="' + esc(cls) + '" style="--k:' + esc(safeColor) + '" aria-hidden="true">' + esc(letter) + '</span>';
+  }
+
+  function drinkIcon(naam) {
+    var n = String(naam || '').toLowerCase();
+    if (n.indexOf('fris') !== -1 || n.indexOf('glas') !== -1 || n.indexOf('cola') !== -1 || n.indexOf('water') !== -1) {
+      return 'pint-glass';
+    }
+    if (n.indexOf('wijn') !== -1 || n.indexOf('wine') !== -1) {
+      return 'wine';
+    }
+    if (n.indexOf('riet') !== -1 || (n.indexOf('bier') !== -1 && n.indexOf('fles') === -1)) {
+      return 'beer-stein';
+    }
+    return 'beer-bottle';
+  }
+
+  function taskIcon(slugOrName, isVrij) {
+    if (isVrij) return 'umbrella';
+    var s = String(slugOrName || '').toLowerCase();
+    if (s.indexOf('vrij') !== -1) return 'umbrella';
+    if (s.indexOf('keuken') !== -1) return 'oven';
+    if (s.indexOf('woonkamer') !== -1) return 'couch';
+    if (s.indexOf('wc') !== -1 || s.indexOf('toilet') !== -1) return 'toilet';
+    if (s.indexOf('badkamer') !== -1 || s.indexOf('douche') !== -1) return 'bathtub';
+    if (s.indexOf('gang') !== -1 || s.indexOf('trap') !== -1) return 'door';
+    if (s.indexOf('vuilnis') !== -1 || s.indexOf('afval') !== -1) return 'trash';
+    if (s.indexOf('checker') !== -1 || s.indexOf('check') !== -1) return 'clipboard-text';
+    return 'broom';
+  }
+
+  SD.dsIcons = {
+    ensureSprite: ensureSprite,
+    icon: icon,
+    tile: tile,
+    person: person,
+    drinkIcon: drinkIcon,
+    taskIcon: taskIcon
+  };
+
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', ensureSprite);
+    } else {
+      ensureSprite();
+    }
+  }
+
+  global.SD = SD;
+})(window);
+</script>
+<script>
+{
+const $=s=>document.querySelector(s),root=document.documentElement,I=SD.dsIcons,ic=I.icon,tile=I.tile;
+const HG=['Josse','Annabel','Sophie','Melchior','Bastiaan','Dagmar','Jesse','Aimee','Eline','Lars','Laurens'];
+const KL=['#e8792b','#c2487a','#3d8b6e','#4a6fc4','#8a5a2b','#a03fa0','#2f8fa8','#c79a1e','#6a7d2a','#b5443c','#5a55b0'];
+const p=(n,x)=>I.person(n,KL[HG.indexOf(n)],x);
+const DG=[['zo 27 dec',-1],['ma 28 dec',0],['di 29 dec',1],['wo 30 dec',2],['do 31 dec',3],['vr 1 jan',4],['za 2 jan',5],['zo 3 jan',6]];
+let scherm='tel',tab='taken',sub='mijn',dag=0,klaar={bad:false,ma:false,vr:false},donker=false,ti,undo,commit;
+let prijs={oud:52,nu:52,vanaf:null},f={};
+// voorbeeld: M[houder][op]
+const M=HG.map(()=>HG.map(()=>0));[[0,3,2],[0,9,1],[1,0,1],[2,6,1],[3,0,1],[4,10,3],[5,1,1],[6,4,1],[7,2,2],[9,0,1],[9,4,1],[10,5,1],[8,7,1]].forEach(([a,b,n])=>M[a][b]=n);
+const nieuweWeek=()=>dag>=5;
+const vuil=()=>(klaar.ma?1:0)+(klaar.vr?1:0);
+const lbl=(ok,t)=>ok?'<span class="klaar">Gedaan</span>':`<span class="open">${t||'Nog open'}</span>`;
+const vuilLbl=()=>vuil()==2?lbl(1):vuil()==1?'<span class="open">1 van 2</span>':lbl(0);
+const row=(l,t,s,r,d)=>`<${d?'button type="button"':'div'} class="ds-row" ${d||''}>${l}<span class="grow"><span class="ds-item lijn">${t}</span>${s?`<span class="ds-sub">${s}</span>`:''}</span>${r||''}${d?ic('caret-right'):''}</${d?'button':'div'}>`;
+
+function beurt(k,ipad){const m=k=='ma',ok=klaar[k],mag=m?dag>=-1:dag>=3,naam=m?'Maandag':'Vrijdag';
+ return `<div class="ds-row"><span class="grow"><span class="ds-item lijn">${naam}</span><span class="ds-sub">${ok?'Gedaan':m?'28 december':mag?'1 januari':'Kan vanaf donderdag'}</span></span>${ok?`<button class="ds-btn calm" data-v="${k}">Toch niet gedaan</button>`:mag?`<button class="ds-btn main" data-v="${k}">Afvinken</button>`:''}</div>`}
+const pt=a=>`<ul class="punt">${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;
+const VP=['Alle vuilniszakken wegbrengen','Nieuwe zakken in de bakken doen'];
+const vuilKaart=()=>`<section class="ds-card big taak-groot"><div class="kopje">${tile('trash','a','big')}${vuilLbl()}</div><h2 class="ds-title">Vuilnis</h2><p class="ds-sub">Week van ma 28 dec</p>${pt(VP)}<div class="beurt">${beurt('ma')}${beurt('vr')}</div></section>`;
+const gewoon=(k,i,t,w,pts,dis)=>`<section class="ds-card big taak-groot mt"><div class="kopje">${tile(i,'a','big')}${lbl(klaar[k])}</div><h2 class="ds-title">${t}</h2><p class="ds-sub">Week van ${w}</p>${pt(pts)}<button class="ds-btn ${klaar[k]?'calm':'main'} wide" ${dis?'disabled':''} data-v="${k}">${klaar[k]?'Toch niet gedaan':'Taak afvinken'}</button></section>`;
+
+const T={
+vandaag(){const r=[];
+ if(!nieuweWeek()){r.push(row(tile('bathtub','a'),'Badkamer','Jouw taak, ma 28 dec',lbl(klaar.bad),'data-ga="taken"'));r.push(row(tile('trash','a'),'Vuilnis','Jouw taak, maandag en vrijdag',vuilLbl(),'data-ga="taken"'))}
+ else{r.push(row(tile('trash','a'),'Vuilnis van vrijdag','Jouw taak, 1 januari',lbl(klaar.vr),'data-ga="taken"'));r.push(row(tile('door','a'),'Gangen','Jouw taak, ma 4 jan','','data-ga="taken"'))}
+ return `<header class="ds-top"><h1 class="ds-title">Vandaag</h1></header><h2 class="ds-section" style="margin-top:4px">Deze week</h2><div class="ds-list">${r.join('')}</div><p class="ds-sub" style="margin:16px 4px">De rest van Vandaag blijft zoals nu.</p>`},
+turven(){const mijn=HG.map((n,i)=>[n,M[0][i]]).filter(x=>x[1]),op=HG.map((n,i)=>[n,M[i][0]]).filter(x=>x[1]);
+ return `<header class="ds-top"><h1 class="ds-title">Turven</h1><span class="sp"></span><button class="ds-plus" data-niet aria-label="Anytimer toevoegen">${ic('plus')}</button></header><div class="ds-seg sub1"><button data-niet>Turven</button><button data-niet>Bak tijden</button><button aria-pressed="true">Anytimers</button></div>
+ <h2 class="ds-section" style="margin-top:4px">Van jou</h2><div class="ds-list">${mijn.map(([n,a])=>`<div class="ds-row">${p(n)}<span class="grow ds-item">${n}<span class="ds-count num">${a}</span></span><button class="ds-btn soft" data-niet>Inzetten</button></div>`).join('')}</div>
+ <h2 class="ds-section">Op jou</h2><div class="ds-list">${op.map(([n,a])=>`<div class="ds-row">${p(n)}<span class="grow ds-item">${n}</span><span class="tal num">${a}</span></div>`).join('')}</div>
+ <button class="ds-btn soft wide mt" data-huis>Anytimers in huis</button>
+ <h2 class="ds-section">Laatst ingezet</h2><div class="ds-list">${row(p('Sophie'),'Sophie','20 dec')}</div>`},
+taken(){let h='';
+ if(sub=='mijn'){h=nieuweWeek()
+  ?`<h2 class="ds-section" style="margin-top:4px">Vorige week</h2><div class="ds-list"><div class="ds-row">${tile('trash','a')}<span class="grow"><span class="ds-item lijn">Vuilnis</span><span class="ds-sub">${klaar.vr?'Vrijdag, gedaan':'Vrijdag, kan nog t/m zondag'}</span></span><button class="ds-btn ${klaar.vr?'calm':'soft'}" data-v="vr">${klaar.vr?'Toch niet':'Afvinken'}</button></div></div><h2 class="ds-section">Deze week</h2>`+gewoon('gang','door','Gangen','ma 4 jan',['Stofzuigen','Dweilen'],dag<6)+(dag<6?'<p class="ds-sub" style="margin:10px 4px">Afvinken kan vanaf zondag, zoals nu.</p>':'')
+  :vuilKaart()+gewoon('bad','bathtub','Badkamer','ma 28 dec',['Douche en wastafel schoonmaken','Vloer dweilen'])}
+ else if(sub=='rooster'){const L=[['oven','Keuken 1','Annabel',1],['oven','Keuken 2','Lars',0],['couch','Woonkamer','Dagmar',1],['toilet','WC','Jesse',0],['bathtub','Badkamer','Josse',klaar.bad],['door','Gangen','Eline',1],['trash','Vuilnis','Josse','v'],['clipboard-text','Checker','Aimee',0]];
+  h=`<div class="week"><span></span><div><div class="ds-item">Deze week</div><div class="ds-sub">ma 28 dec</div></div><span></span></div><div class="ds-list">${L.map(([i,t,n,k])=>`<button class="ds-row ${n=='Josse'?'jij':''}" ${k=='v'?'data-vpan':'data-niet'}>${tile(i,'a')}<span class="grow"><span class="ds-item lijn">${t}</span>${k=='v'&&vuil()==1?'<span class="ds-sub">1 van 2 gedaan</span>':''}</span>${(k=='v'?vuil()==2:k)?`<span class="gd" role="img" aria-label="Gedaan">${ic('check')}</span>`:''}<span class="wie">${n=='Josse'?'Jij':n}${p(n)}</span></button>`).join('')}</div>`}
+ if(sub=='mijn'&&!nieuweWeek())h+=`<h2 class="ds-section">Als jij checker bent</h2><div class="ds-list">${row(tile('clipboard-text','a'),`${3+(klaar.bad?1:0)+(vuil()==2?1:0)} van 7 klaar`,'Taken controleren en afvinken','','data-check')}</div>`;
+ return `<header class="ds-top"><h1 class="ds-title">Taken</h1></header><div class="ds-seg sub1">${[['mijn','Mijn taak'],['rooster','Rooster'],['','Ruilen']].map(([a,b])=>`<button ${a?`data-sub="${a}"`:'data-niet'} aria-pressed="${a==sub}">${b}</button>`).join('')}</div>${h}`}};
+
+const TK=[['oven','Keuken 1','Annabel',1],['oven','Keuken 2','Lars',0],['couch','Woonkamer','Dagmar',1],['toilet','WC','Jesse',0],['bathtub','Badkamer','Josse','b'],['door','Gangen','Eline',1],['trash','Vuilnis','Josse','v'],['clipboard-text','Checker','Aimee',0]];
+const ipad=()=>{const w=nieuweWeek(),W2=['Laurens','Jesse','Lars','Bastiaan','Dagmar','Josse','Annabel','Sophie'];
+return `<main class="app-scroll"><header class="ds-top"><h1 class="ds-title">Deze week</h1><span class="ds-sub" style="margin-left:14px">${w?'ma 4 jan':'ma 28 dec'}</span></header>${w?`<div class="ds-list" style="margin-bottom:14px"><div class="ds-row">${tile('trash','a')}<span class="grow"><span class="ds-item lijn">Vuilnis van vrijdag</span><span class="ds-sub">Josse, ${klaar.vr?'gedaan':'kan nog t/m zondag'}</span></span><button class="ds-btn ${klaar.vr?'calm':'soft'}" data-v="vr">${klaar.vr?'Toch niet gedaan':'Ik ben Josse, afvinken'}</button></div></div>`:''}<div class="tk">${TK.map(([i,t,n,k],x)=>{if(w){n=W2[x];k=0}return `<button class="ds-card" ${k=='v'?'data-vpan':k=='b'?'data-bpan':'data-niet'}>${tile(i,'a','big')}<span class="grow"><b>${t}</b></span>${k=='v'?vuilLbl():lbl(k=='b'?klaar.bad:k)}<span class="wie2">${p(n)}<span>${n}</span></span></button>`}).join('')}</div></main>`};
+const eur=c=>'€ '+(c/100).toFixed(2).replace('.',',');
+const mac=()=>`<main class="app-scroll"><header class="ds-top"><h1 class="ds-title">Drankjes</h1><span class="sp"></span><button class="ds-btn main" data-niet>Drankje toevoegen</button></header><div class="ds-card tabel"><table class="ds-table"><thead><tr><th>Naam</th><th>Prijs</th><th>Status</th></tr></thead><tbody><tr><td><button class="ds-open" data-bier><span class="mp">${tile('beer-stein','a')}Bier</span></button></td><td class="num">${eur(prijs.nu)}</td><td><span class="klaar">Standaard</span></td></tr><tr><td><span class="mp">${tile('beer-bottle','a')}Apple Bandit</span></td><td class="num">€ 1,39</td><td>In gebruik</td></tr></tbody></table></div><p class="ds-sub" style="margin-top:14px">Voorbeeld met de oude prijs van € 0,52. Klik op Bier en vul 0,40 in.</p></main>`;
+
+/* paneel en melding */
+function paneel(t,h){$('#ds-sheet').innerHTML=`<div class="ds-sheet-head"><h2 class="ds-head">${t}</h2><button class="ds-icon-btn" data-dicht aria-label="Sluiten">${ic('x')}</button></div>${h}`;document.body.classList.add('is-panel-open');zijwaarts()}
+const dicht=()=>document.body.classList.remove('is-panel-open');
+function toast(t,u){commit?.();commit=null;undo=u;$('#ds-toast').innerHTML=`<span></span>${u?'<button data-undo>Ongedaan maken</button>':''}`;$('#ds-toast span').textContent=t;$('#ds-toast').classList.add('aan');clearTimeout(ti);ti=setTimeout(()=>{$('#ds-toast').classList.remove('aan')},u?6000:2600)}
+function huisPaneel(){paneel('Anytimers in huis',`<table class="wiewie"><thead><tr><th>van →<br>op ↓</th>${HG.map((n,i)=>`<th scope="col"><span class="${i?'':'ik'}">${n}</span></th>`).join('')}</tr></thead><tbody>${HG.map((n,o)=>`<tr><th scope="row" class="${o?'':'ik'}">${n}</th>${HG.map((h,a)=>a==o?'<td class="zelf"></td>':`<td class="num ${M[a][o]?'vol':''}" ${M[a][o]?`aria-label="${h} heeft er ${M[a][o]} op ${n}"`:''}>${M[a][o]||''}</td>`).join('')}</tr>`).join('')}</tbody></table>`)}
+function vPaneel(){paneel('Vuilnis',`<div class="feit">${p('Josse','kl')}<span>${scherm=='ipad'?'Josse':'Jij'}, ma 28 dec</span></div>${pt(VP)}<div class="beurt">${beurt('ma')}${beurt('vr')}</div>`)}
+function cPaneel(){const st=(t,n,ok)=>row(p(n),n,t,lbl(ok));paneel('Checken',st('Keuken 1','Annabel',1)+st('Keuken 2','Lars',0)+st('Woonkamer','Dagmar',1)+st('WC','Jesse',0)+st('Badkamer','Josse',klaar.bad)+st('Gangen','Eline',1)+st('Vuilnis, maandag','Josse',klaar.ma)+st('Vuilnis, vrijdag','Josse',klaar.vr))}
+function bPaneel(){paneel('Badkamer',`<div class="feit">${p('Josse','kl')}<span>Josse, ma 28 dec</span></div>${pt(['Douche en wastafel schoonmaken','Vloer dweilen'])}<button class="ds-btn ${klaar.bad?'calm':'main'} wide" data-v="bad">${klaar.bad?'Toch niet gedaan':'Ik ben Josse, taak afvinken'}</button>`)}
+let open=null;
+/* prijs: 22 turven op 8 t/m 18 dec, 12 op 27 t/m 29 dec */
+const TV=[[8,3],[11,6],[13,4],[16,5],[18,4],[27,5],[28,4],[29,3]];
+const cent=s=>{const m=/^\s*(\d{1,3})(?:[.,](\d{1,2}))?\s*$/.exec(s);return m?+m[1]*100+ +(m[2]||'0').padEnd(2,'0'):null};
+function gevolg(){const c=cent(f.txt);if(c===null)return '<p class="ds-error" role="alert">Vul een prijs in, zoals 0,40</p>';const zelf=c==prijs.nu;const n=TV.filter(x=>x[0]>=f.d).reduce((s,x)=>s+x[1],0),v=n*(prijs.nu-c);
+ return `<div class="ds-field"><label>Geldt vanaf</label><button class="ds-pick" data-cal aria-expanded="${!!f.cal}">${ic('calendar-blank')}${f.d==29?'Vandaag, 29 december':f.d+' december'}</button>${f.cal?`<div class="ds-drop"><div class="ds-cal-head"><span>December 2026</span></div><div class="ds-cal"><span>ma</span><span>di</span><span>wo</span><span>do</span><span>vr</span><span>za</span><span>zo</span><i></i>${Array.from({length:31},(_,i)=>`<button data-d="${i+1}" class="${i==28?'today':''}" aria-pressed="${f.d==i+1}" ${i>28?'disabled':''}>${i+1}</button>`).join('')}</div></div>`:''}</div>
+ ${zelf&&f.d==29?'':`<div class="prijsgevolg"><b>${zelf||!n?(zelf?'Alles vanaf die dag heeft deze prijs al':'Alleen nieuwe turven krijgen deze prijs'):`${n} ${n==1?'drankje krijgt':'drankjes krijgen'} de nieuwe prijs`}</b><span class="ds-sub">${n&&v?`Het huis betaalt samen ${eur(Math.abs(v))} ${v>0?'minder':'meer'}. `:''}Afgesloten maanden veranderen niet.</span></div>`}`}
+function bierPaneel(){f={txt:(prijs.nu/100).toFixed(2).replace('.',','),d:29,cal:false};paneel('Bier',`<div class="ds-field"><label for="nm">Naam</label><input id="nm" value="Bier"></div><div class="ds-field"><label for="pz">Prijs (€)</label><input id="pz" inputmode="decimal" value="${f.txt}"></div><div id="gv"></div><div class="twee"><div class="ds-field"><label for="vp">Verpakking</label><input id="vp" value="24"></div><div class="ds-field"><label for="dr">Drempel</label><input id="dr" value="12"></div></div><div class="ds-field"><label for="vo">Volgorde</label><input id="vo" value="1"></div><button class="ds-btn main wide knop" data-prijsok>Opslaan</button><div class="half"><button class="ds-btn calm" data-niet>Uit gebruik</button></div>`);$('#gv').innerHTML=gevolg();$('#pz').oninput=e=>{f.txt=e.target.value;$('#gv').innerHTML=gevolg()}}
+
+const MEL={0:()=>'17:00, melding: Huistaak vandaag',1:()=>klaar.ma&&klaar.bad?'17:00, geen melding: alles van maandag is gedaan':`17:00, melding: Je hebt ${[!klaar.ma&&'vuilnis (maandag)',!klaar.bad&&'badkamer'].filter(Boolean).join(' en ')} nog niet afgevinkt`,4:()=>klaar.vr?'17:00, geen melding: vrijdag is al gedaan':'17:00, melding: Vuilnis op vrijdag',5:()=>klaar.vr?'17:00, geen melding: vrijdag is gedaan':'17:00, melding: Vuilnis van vrijdag nog niet afgevinkt'};
+function maat(){const v=$('#vak'),s=$('#st'),W=v.clientWidth,H=v.clientHeight;let w,h,k=1;
+ if(scherm=='tel'){w=Math.min(W,W>600?390:W);h=W>600?Math.min(H,844):H}else{[w,h]=scherm=='ipad'?[1180,820]:[1180,760];k=Math.min(1,Math.max(Math.min(W/w,H/h),W<600?.55:.4))}
+ s.style.width=w+'px';s.style.height=h+'px';s.style.transform=k==1?'translateZ(0)':`scale(${k})`;s.style.marginLeft=Math.max(0,(W-w*k)/2)+'px';s.style.marginBottom=(h*k-h)+'px';s.style.marginRight=(w*k-w)+'px'}
+const zijwaarts=()=>{if(scherm=='mac')$('#vak').scrollLeft=9999};
+function teken(){
+ root.className=(donker?'dark ':'')+({ipad:'ds-wall',mac:'ds-desk'}[scherm]||'');
+ $('#p1').innerHTML=[['tel','Telefoon'],['ipad','Huis-iPad'],['mac','Beheer, prijs']].map(([a,b])=>`<button data-sch="${a}" aria-pressed="${a==scherm}">${b}</button>`).join('')+`<button data-dk aria-pressed="${donker}">Donker</button>`;
+ const dagen=scherm!='mac'&&(scherm=='ipad'||tab!='turven');
+ $('#p2').innerHTML=dagen?DG.map(([t,d])=>`<button data-dag="${d}" aria-pressed="${d==dag}">${t}</button>`).join(''):'';
+ $('#p2').style.display=dagen?'':'none';
+ $('#p3').textContent=dagen?(MEL[dag]?MEL[dag]():'Geen melding op deze dag'):'Voorbeeldgegevens';
+ $('#nav').style.display=scherm=='tel'?'':'none';$('#rail').style.display=scherm=='tel'?'none':'';
+ const N=[['vandaag','Vandaag','house-simple'],['turven','Turven','beer-stein'],['taken','Taken','broom'],['agenda','Agenda','calendar-blank'],['meer','Meer','squares-four']];
+ if(scherm=='tel'){$('#nav').innerHTML=N.map(([a,b,i])=>`<button data-ga="${a}" ${a==tab?'aria-current="page"':''}>${ic(a==tab?i:i+'-r')}<span>${b}</span></button>`).join('');$('#scr').innerHTML=`<main class="app-scroll">${T[tab]()}</main>`}
+ else if(scherm=='ipad'){$('#rail').innerHTML=[['Turven','beer-stein'],['Bak tijden','timer'],['Anytimers','lightning'],['Taken','broom'],['Agenda','calendar-blank'],['Meer','squares-four']].map(([a,i])=>`<button data-niet ${a=='Taken'?'aria-current="page"':''}>${ic(i)}<span>${a}</span></button>`).join('');$('#scr').innerHTML=ipad()}
+ else{$('#rail').innerHTML='<div class="merk">Huize Simba<span>beheer</span></div>'+['Overzicht','Huisgenoten','Turven','Drankjes','Maand afsluiten','Anytimers','Taken','Agenda'].map(a=>`<button data-niet ${a=='Drankjes'?'aria-current="page"':''}>${a}</button>`).join('');$('#scr').innerHTML=mac()}
+ maat()}
+const NM={bad:'Badkamer',ma:'Vuilnis van maandag',vr:'Vuilnis van vrijdag',gang:'Gangen'};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b){if(e.target.id=='ds-dim')dicht();return}const d=b.dataset,h=a=>b.hasAttribute('data-'+a);
+ if(d.sch){scherm=d.sch;dicht();teken();$('#vak').scrollLeft=0}
+ else if(h('dk')){donker=!donker;teken()}
+ else if(d.dag){dag=+d.dag;dicht();teken()}
+ else if(d.ga){if(!T[d.ga])return toast('Dit scherm verandert niet');tab=d.ga;if(tab=='taken')sub='mijn';teken();$('#scr').scrollTop=0}
+ else if(d.sub){sub=d.sub;teken()}
+ else if(d.v){const k=d.v;klaar[k]=!klaar[k];dicht();teken();toast(NM[k]+(klaar[k]?' is gedaan':' is weer open'))}
+ else if(h('huis'))huisPaneel(); else if(h('vpan'))vPaneel(); else if(h('bpan'))bPaneel(); else if(h('check'))cPaneel(); else if(h('bier'))bierPaneel();
+ else if(h('cal')){f.cal=!f.cal;$('#gv').innerHTML=gevolg()}
+ else if(d.d){f.d=+d.d;f.cal=false;$('#gv').innerHTML=gevolg()}
+ else if(h('prijsok')){const c=cent(f.txt);if(c===null)return;const o=prijs.nu;prijs.nu=c;dicht();teken();toast(`Bier is ${eur(c)} vanaf ${f.d} december`,()=>{prijs.nu=o;teken()})}
+ else if(h('undo')){undo?.();undo=null;$('#ds-toast').classList.remove('aan')}
+ else if(h('dicht'))dicht(); else if(h('niet'))toast('Dit verandert niet')});
+addEventListener('keydown',e=>{if(e.key=='Escape')dicht()});
+addEventListener('resize',maat);
+if(root.dataset.theme=='dark')donker=true;
+teken();
+}
+</script></body></html>
