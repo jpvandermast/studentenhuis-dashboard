@@ -513,6 +513,10 @@ function createInitialDb() {
     ruilAanpassingen: [],
     prikkers,
     statussen: [],
+    r08Startweek: engine.addDays(currentMonday, -7),
+    beurtStatussen: [],
+    prijswijzigingen: [],
+    prijsVolgnummer: 0,
     turven: [
       { id: 't-ongedaan', huisgenoot_id: 'hg-sophie', product_id: 'prod-bier', aantal: 2, prijs_centen: 75, bron: 'tablet', created_at: twoHoursAgoIso, ongedaan_op: nowIso },
       { id: 't-november', huisgenoot_id: null, activiteit_id: 'act-3', geturfd_door_id: 'hg-lars', product_id: 'prod-bier', aantal: 10, prijs_centen: 75, bron: 'tablet', created_at: '2026-11-14T20:00:00.000Z', ongedaan_op: null },
@@ -782,12 +786,17 @@ function buildJaaroverzicht() {
   };
 }
 
-function buildHuistakenState(auth) {
+function buildHuistakenState(auth, pWeekMaandag) {
+  const targetWeek = (pWeekMaandag && /^\d{4}-\d{2}-\d{2}$/.test(String(pWeekMaandag)))
+    ? String(pWeekMaandag)
+    : db.currentMonday;
+  const prevWeek = engine.addDays(targetWeek, -7);
   return {
     server_now: new Date().toISOString(),
     amsterdam_date: amsterdamDateStr(0),
     huidige_week_maandag: db.currentMonday,
-    week_maandag: db.currentMonday,
+    week_maandag: targetWeek,
+    r08_startweek: db.r08Startweek || null,
     mijn_huisgenoot_id: auth.huisgenootId,
     is_admin: auth.isAdmin,
     config: {
@@ -807,8 +816,60 @@ function buildHuistakenState(auth) {
     ruilverzoeken: db.ruilverzoeken || [],
     activiteiten: db.activiteiten.map((a) => Object.assign({}, a, activiteitStand(a, auth.huisgenootId))),
     prikkers: db.prikkers || [],
-    statussen: db.statussen || []
+    statussen: (db.statussen || []).filter((s) => s.week_maandag === targetWeek),
+    beurt_statussen: (db.beurtStatussen || []).filter((s) => s.week_maandag === targetWeek || s.week_maandag === prevWeek)
   };
+}
+
+function r08VroegstePrijsdag() {
+  if (db.maandoverzichten && db.maandoverzichten.length) {
+    const maxEind = db.maandoverzichten.map((m) => m.periode_eind).sort().pop();
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(new Date(maxEind));
+  }
+  const active = (db.turven || []).filter((t) => !t.ongedaan_op);
+  if (active.length) {
+    const minTs = active.map((t) => t.created_at).sort()[0];
+    const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(new Date(minTs));
+    return d.slice(0, 7) + '-01';
+  }
+  return amsterdamDateStr(0).slice(0, 7) + '-01';
+}
+
+function r08AmsterdamMidnightIso(dateStr) {
+  // Bereken 00:00 Europe/Amsterdam voor dateStr (YYYY-MM-DD)
+  const probe = new Date(dateStr + 'T12:00:00Z');
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Amsterdam',
+    timeZoneName: 'shortOffset',
+    hour: '2-digit'
+  }).formatToParts(probe);
+  const tz = (parts.find((p) => p.type === 'timeZoneName') || { value: 'GMT+1' }).value;
+  const m = tz.match(/GMT([+-])(\d+)(?::(\d+))?/);
+  const sign = m ? (m[1] === '+' ? 1 : -1) : 1;
+  const hrs = m ? parseInt(m[2], 10) : 1;
+  const mins = m && m[3] ? parseInt(m[3], 10) : 0;
+  const offsetMs = sign * (hrs * 60 + mins) * 60 * 1000;
+  const [y, mo, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, mo - 1, d) - offsetMs).toISOString();
+}
+
+function r08CheckBeurtDag(weekMonday, beurt, localDate, isAdmin, allowEarly) {
+  if (isAdmin) return null;
+  if (beurt === 'enkel') {
+    if (!allowEarly && localDate < engine.addDays(weekMonday, -1)) return 'Afvinken kan vanaf zondag van deze taakweek.';
+    return null;
+  }
+  if (beurt === 'maandag') {
+    if (!allowEarly && localDate < engine.addDays(weekMonday, -1)) return 'Vuilnis van maandag kan vanaf zondag van deze taakweek.';
+    if (localDate > engine.addDays(weekMonday, 4)) return 'Vuilnis van maandag kan t/m vrijdag van deze taakweek.';
+    return null;
+  }
+  if (beurt === 'vrijdag') {
+    if (!allowEarly && localDate < engine.addDays(weekMonday, 3)) return 'Vuilnis van vrijdag kan vanaf donderdag.';
+    if (localDate > engine.addDays(weekMonday, 6)) return 'Vuilnis van vrijdag kan t/m zondag.';
+    return null;
+  }
+  return 'Ongeldige beurt.';
 }
 
 function buildR04State(auth) {
@@ -829,7 +890,7 @@ async function handleRpc(name, body, auth, res) {
   const today = amsterdamDateStr(0);
 
   if (name === 'sd_get_dashboard_state') return sendJson(res, 200, buildDashboardState());
-  if (name === 'sd_get_huistaken_state') return sendJson(res, 200, buildHuistakenState(auth));
+  if (name === 'sd_get_huistaken_state') return sendJson(res, 200, buildHuistakenState(auth, body.p_week_maandag));
   if (name === 'sd_get_jaaroverzicht') return sendJson(res, 200, buildJaaroverzicht());
   if (name === 'sd_r07_admin_zet_deelnemer') {
     const fout = adminZetDeelnemer(body, auth);
@@ -1514,6 +1575,148 @@ async function handleRpc(name, body, auth, res) {
     return sendJson(res, 200, { ok: true, ongedaan_op: nowIso });
   }
 
+  // --- Ronde 08 mock RPC's ---
+  if (name === 'sd_r08_toggle_taak_beurt') {
+    const tk = db.taken.find((t) => t.id === body.p_taak_id);
+    if (!tk || tk.is_vrij) return sendJson(res, 400, { message: 'Taak niet gevonden.' });
+    if (tk.is_vuilnis && !['maandag', 'vrijdag'].includes(body.p_beurt)) {
+      return sendJson(res, 400, { message: 'Kies maandag of vrijdag voor vuilnis.' });
+    }
+    if (!tk.is_vuilnis && body.p_beurt !== 'enkel') {
+      return sendJson(res, 400, { message: 'Deze taak heeft geen aparte maandag- of vrijdagbeurt.' });
+    }
+    const errDag = r08CheckBeurtDag(body.p_week_maandag, body.p_beurt, today, auth.isAdmin, false);
+    if (errDag) return sendJson(res, 400, { message: errDag });
+    const nowIso = new Date().toISOString();
+    let row = (db.beurtStatussen || []).find(
+      (s) => s.week_maandag === body.p_week_maandag && s.taak_id === body.p_taak_id && s.beurt === body.p_beurt
+    );
+    if (!row) {
+      row = { id: 'bs-' + crypto.randomUUID().slice(0, 8), week_maandag: body.p_week_maandag, taak_id: body.p_taak_id, beurt: body.p_beurt };
+      db.beurtStatussen.push(row);
+    }
+    row.status = body.p_gedaan ? 'gedaan' : 'open';
+    row.gedaan_door_huisgenoot_id = null;
+    row.bron = body.p_bron || 'telefoon';
+    row.afgevinkt_op = body.p_gedaan ? nowIso : null;
+    row.updated_at = nowIso;
+    return sendJson(res, 200, row);
+  }
+
+  if (name === 'sd_r08_checker_update_beurt') {
+    if (!['open', 'gedaan', 'vrijgesteld', 'gedaan_door_ander'].includes(body.p_status)) {
+      return sendJson(res, 400, { message: 'Ongeldige status.' });
+    }
+    if (body.p_status === 'gedaan_door_ander' && !body.p_gedaan_door_id) {
+      return sendJson(res, 400, { message: 'Kies welke huisgenoot de taak heeft gedaan.' });
+    }
+    const tk = db.taken.find((t) => t.id === body.p_taak_id);
+    if (!tk || tk.is_vrij) return sendJson(res, 400, { message: 'Taak niet gevonden.' });
+    const errDag = r08CheckBeurtDag(body.p_week_maandag, body.p_beurt, today, auth.isAdmin, ['open', 'vrijgesteld'].includes(body.p_status));
+    if (errDag) return sendJson(res, 400, { message: errDag });
+    const nowIso = new Date().toISOString();
+    let row = (db.beurtStatussen || []).find(
+      (s) => s.week_maandag === body.p_week_maandag && s.taak_id === body.p_taak_id && s.beurt === body.p_beurt
+    );
+    if (!row) {
+      row = { id: 'bs-' + crypto.randomUUID().slice(0, 8), week_maandag: body.p_week_maandag, taak_id: body.p_taak_id, beurt: body.p_beurt };
+      db.beurtStatussen.push(row);
+    }
+    row.status = body.p_status;
+    row.gedaan_door_huisgenoot_id = body.p_status === 'gedaan_door_ander' ? body.p_gedaan_door_id : null;
+    row.notitie = body.p_notitie || null;
+    row.bron = auth.isAdmin && body.p_bron === 'admin' ? 'admin' : 'checker';
+    row.afgevinkt_op = ['gedaan', 'gedaan_door_ander'].includes(body.p_status) ? nowIso : null;
+    row.updated_at = nowIso;
+    return sendJson(res, 200, row);
+  }
+
+  if (name === 'sd_r08_preview_prijswijziging') {
+    if (!auth.isAdmin) return sendJson(res, 403, { message: 'Alleen de beheerder mag prijzen bekijken of aanpassen.' });
+    const prod = db.producten.find((p) => p.id === body.p_product_id);
+    if (!prod) return sendJson(res, 404, { message: 'Drankje niet gevonden.' });
+    const nieuw = Number(body.p_nieuwe_prijs_centen);
+    if (!Number.isInteger(nieuw) || nieuw < 0 || nieuw > 100000) return sendJson(res, 400, { message: 'Ongeldige prijs.' });
+    const vroegste = r08VroegstePrijsdag();
+    const vanafDag = body.p_geldt_vanaf || today;
+    if (vanafDag > today) return sendJson(res, 400, { message: 'Kies vandaag of een eerdere dag.' });
+    if (vanafDag < vroegste) return sendJson(res, 400, { message: `Deze datum ligt in een afgesloten maand. Kies een datum vanaf ${vroegste}.` });
+    const vanafIso = r08AmsterdamMidnightIso(vanafDag);
+    const doel = db.turven.filter((t) => t.product_id === prod.id && !t.ongedaan_op && t.created_at >= vanafIso && t.prijs_centen !== nieuw);
+    return sendJson(res, 200, {
+      product_id: prod.id,
+      oude_prijs_centen: prod.prijs_centen,
+      nieuwe_prijs_centen: nieuw,
+      geldt_vanaf: vanafDag,
+      vroegste_dag: vroegste,
+      vandaag: today,
+      aantal_rijen: doel.length,
+      aantal_drankjes: doel.reduce((s, t) => s + t.aantal, 0),
+      verschil_centen: doel.reduce((s, t) => s + t.aantal * (nieuw - t.prijs_centen), 0)
+    });
+  }
+
+  if (name === 'sd_r08_wijzig_prijs') {
+    if (!auth.isAdmin) return sendJson(res, 403, { message: 'Alleen de beheerder mag prijzen aanpassen.' });
+    const prod = db.producten.find((p) => p.id === body.p_product_id);
+    if (!prod) return sendJson(res, 404, { message: 'Drankje niet gevonden.' });
+    const nieuw = Number(body.p_nieuwe_prijs_centen);
+    if (!Number.isInteger(nieuw) || nieuw < 0 || nieuw > 100000) return sendJson(res, 400, { message: 'Ongeldige prijs.' });
+    const vroegste = r08VroegstePrijsdag();
+    const vanafDag = body.p_geldt_vanaf || today;
+    if (vanafDag > today) return sendJson(res, 400, { message: 'Kies vandaag of een eerdere dag.' });
+    if (vanafDag < vroegste) return sendJson(res, 400, { message: `Deze datum ligt in een afgesloten maand. Kies een datum vanaf ${vroegste}.` });
+    if (nieuw === prod.prijs_centen && vanafDag === today) {
+      return sendJson(res, 200, { gewijzigd: false, wijziging_id: null, aantal_rijen: 0, aantal_drankjes: 0, verschil_centen: 0, oude_prijs_centen: prod.prijs_centen, nieuwe_prijs_centen: nieuw, geldt_vanaf: vanafDag });
+    }
+    const vanafIso = r08AmsterdamMidnightIso(vanafDag);
+    const nowIso = new Date().toISOString();
+    const doel = db.turven.filter((t) => t.product_id === prod.id && !t.ongedaan_op && t.created_at >= vanafIso && t.prijs_centen !== nieuw);
+    const oudeTurven = doel.map((t) => ({ id: t.id, prijs_centen: t.prijs_centen }));
+    const aantal = doel.reduce((s, t) => s + t.aantal, 0);
+    const verschil = doel.reduce((s, t) => s + t.aantal * (nieuw - t.prijs_centen), 0);
+    doel.forEach((t) => { t.prijs_centen = nieuw; });
+    const oudPrijs = prod.prijs_centen;
+    prod.prijs_centen = nieuw;
+    const w = {
+      id: 'pw-' + crypto.randomUUID().slice(0, 8),
+      volgnummer: ++db.prijsVolgnummer,
+      product_id: prod.id,
+      oude_prijs_centen: oudPrijs,
+      nieuwe_prijs_centen: nieuw,
+      geldt_vanaf: vanafIso,
+      oude_turf_prijzen: oudeTurven,
+      aangemaakt_op: nowIso,
+      ongedaan_op: null
+    };
+    db.prijswijzigingen.push(w);
+    return sendJson(res, 200, {
+      gewijzigd: true,
+      wijziging_id: w.id,
+      aantal_rijen: doel.length,
+      aantal_drankjes: aantal,
+      verschil_centen: verschil,
+      oude_prijs_centen: oudPrijs,
+      nieuwe_prijs_centen: nieuw,
+      geldt_vanaf: vanafDag
+    });
+  }
+
+  if (name === 'sd_r08_undo_prijswijziging') {
+    if (!auth.isAdmin) return sendJson(res, 403, { message: 'Alleen de beheerder mag een prijswijziging ongedaan maken.' });
+    const w = (db.prijswijzigingen || []).find((x) => x.id === body.p_wijziging_id);
+    if (!w) return sendJson(res, 404, { message: 'Prijswijziging niet gevonden.' });
+    if (w.ongedaan_op) return sendJson(res, 400, { message: 'Deze prijswijziging is al ongedaan gemaakt.' });
+    w.ongedaan_op = new Date().toISOString();
+    const prod = db.producten.find((p) => p.id === w.product_id);
+    if (prod) prod.prijs_centen = w.oude_prijs_centen;
+    (w.oude_turf_prijzen || []).forEach((it) => {
+      const t = db.turven.find((x) => x.id === it.id && !x.ongedaan_op);
+      if (t) t.prijs_centen = it.prijs_centen;
+    });
+    return sendJson(res, 200, { ok: true, wijziging_id: w.id, product_id: w.product_id, herstelde_prijs_centen: w.oude_prijs_centen });
+  }
+
   return sendJson(res, 200, { ok: true });
 }
 
@@ -1543,6 +1746,14 @@ const TABELLEN = {
     rijen: () => db.meldingen.filter((m) => m.bron === 'taak'),
     kolommen: 'id dedup_key soort week_maandag huisgenoot_id titel bericht status fout created_at gelezen_op',
     koppelingen: { sd_huisgenoten: 'huisgenoot_id' }
+  },
+  sd_taak_beurt_statussen: {
+    rijen: () => db.beurtStatussen || [],
+    kolommen: 'id week_maandag taak_id beurt status gedaan_door_huisgenoot_id bron notitie afgevinkt_op updated_at'
+  },
+  sd_prijswijzigingen: {
+    rijen: () => db.prijswijzigingen || [],
+    kolommen: 'id volgnummer product_id oude_prijs_centen nieuwe_prijs_centen geldt_vanaf oude_turf_prijzen aangemaakt_op ongedaan_op'
   }
 };
 
@@ -1600,6 +1811,12 @@ function handleTableRest(req, pathname, query, body, res) {
     const hg = db.huisgenoten.find((h) => h.id === id);
     if (hg) Object.assign(hg, body);
     return sendJson(res, 200, hg || null);
+  }
+  if (req.method === 'PATCH' && table === 'sd_producten') {
+    const id = String(query.get('id') || '').replace(/^eq\./, '');
+    const pr = db.producten.find((p) => p.id === id);
+    if (pr) Object.assign(pr, body);
+    return sendJson(res, 200, pr || null);
   }
   return sendJson(res, 200, body || {});
 }
