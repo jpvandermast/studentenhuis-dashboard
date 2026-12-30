@@ -45,4 +45,8 @@ De ronde is goed gebouwd. Alle onderdelen werken in de testversie en het ziet er
 Grotendeels. "Geen afwijkingen van het plan" klopte niet voor de cron: het plan zei stoppen bij elke andere fout. B5 stond op gedaan, maar was niet in beeld getest.
 
 ### Live zetten
-Zie onderaan, wordt na de merge ingevuld.
+Op 30 december 2026 om 18:17 is `migration_r08.sql` uitgevoerd op productie, direct gevolgd door de merge (commit `4b75ded`). Live op https://studentenhuis-dashboard.vercel.app.
+
+- Database: startweek 28 december. De 6 al gedane taken staan nog op gedaan, vuilnis telt als maandagbeurt en vrijdag staat open. Alle turven hebben dezelfde prijs als ervoor.
+- Live-site: 5 van 7 klaar, vuilnis op "1 van 2", geen console-errors en geen serverfouten.
+- Niet op de live-site getest: ingelogd afvinken en een prijs opslaan. Dat zou echte gegevens veranderen of een melding sturen.

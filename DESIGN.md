@@ -5,7 +5,7 @@
 - **Bijgewerkt:** 29 december 2026
 - **Goedgekeurd ontwerp:** `docs/ontwerp/r06-ontwerp.html` (openen in een browser, alles is klikbaar). Goedgekeurd op 23 december 2026, voor telefoon, huis-iPad en MacBook
 - **Aanvulling ronde 08:** `docs/ontwerp/r08-ontwerp.html`, goedgekeurd op 29 december 2026. Alleen voor vuilnis, losse taken, anytimers in huis en de prijs met ingangsdatum
-- **Stand in de app:** ronde 06 en ronde 07 staan live. Ronde 08 (vuilnis twee keer, losse taken, prijs met ingangsdatum, anytimers in huis en vaste onderste balk) staat gebouwd op branch `r08-vuilnis-prijs-anytimers`.
+- **Stand in de app:** ronde 06, 07 en 08 staan live.
 
 ## Gevoel
 Rustig en functioneel. Geen grappen in de app. Het speelse zit in het icoon.
