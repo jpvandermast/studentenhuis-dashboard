@@ -47,13 +47,9 @@ function amsterdamDateStr(offsetDays = 0) {
   return fmt.format(d);
 }
 
+// Taakweek loopt van zaterdag t/m vrijdag, net als in de database
 function getMondayOf(dateStr) {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  const dow = dt.getUTCDay();
-  const diff = dow === 0 ? -6 : (1 - dow);
-  dt.setUTCDate(dt.getUTCDate() + diff);
-  return dt.toISOString().slice(0, 10);
+  return engine.getTaskWeekMonday(dateStr);
 }
 
 function createInitialDb() {
