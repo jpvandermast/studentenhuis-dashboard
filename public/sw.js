@@ -1,6 +1,6 @@
 /* Service Worker voor Huize Simba — offline turven én webpush-meldingen */
 
-var CACHE_NAME = 'huize-simba-v11';
+var CACHE_NAME = 'huize-simba-v12';
 var APP_SHELL = [
   '/',
   '/index.html',

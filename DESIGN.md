@@ -5,7 +5,7 @@
 - **Bijgewerkt:** 29 december 2026
 - **Goedgekeurd ontwerp:** `docs/ontwerp/r06-ontwerp.html` (openen in een browser, alles is klikbaar). Goedgekeurd op 23 december 2026, voor telefoon, huis-iPad en MacBook
 - **Aanvulling ronde 08:** `docs/ontwerp/r08-ontwerp.html`, goedgekeurd op 29 december 2026. Alleen voor vuilnis, losse taken, anytimers in huis en de prijs met ingangsdatum
-- **Stand in de app:** ronde 06 staat live. Ronde 07 (wie drinkt mee op een huisavond) staat ook live.
+- **Stand in de app:** ronde 06 en ronde 07 staan live. Ronde 08 (vuilnis twee keer, losse taken, prijs met ingangsdatum, anytimers in huis en vaste onderste balk) staat gebouwd op branch `r08-vuilnis-prijs-anytimers`.
 
 ## Gevoel
 Rustig en functioneel. Geen grappen in de app. Het speelse zit in het icoon.
@@ -106,11 +106,12 @@ Goedgekeurd op 23 december 2026.
 - **Telefoon:** `public/js/nav-ui.js` (5 tabs), `public/js/vandaag.js`, `public/js/app.js` (Turven-schakelaar), `public/js/bak-tijden.js`, `public/js/anytimers.js`, `public/js/huistaken.js`, `public/js/agenda.js`, `public/js/datumprikker.js`, `public/js/r04-ui.js`, `public/js/r05-ui.js`, `public/js/settings.js` (Meer & inlogscherm).
 - **Huis-iPad:** gedeelde modules in `mode: 'ipad'`, balk links (`IPAD_RAIL_ITEMS` in `public/js/app.js`), `public/js/clock-wakelock.js` (klok & service-worker update A5), auto-donker en 10m admin-timer in `public/js/settings.js`.
 - **MacBook beheer:** `public/js/macbook.js` (12 onderdelen in 5 groepen, `.ds-table` + 400px zijpaneel, volledige G4-pariteit). `public/js/admin.js` is nu een dunne brug naar `macbook.js`.
-- **Service worker:** `public/sw.js` (`huize-simba-v11`, nieuwe CSS/JS/iconen; reload één keer bij `controllerchange`).
+- **Service worker:** `public/sw.js` (`huize-simba-v12`, nieuwe CSS/JS/iconen; reload één keer bij `controllerchange`).
 - **Database-migraties:** `supabase/migration_r06.sql` (alleen toevoegingen: `sd_ruil_aanpassingen` + `sd_r06_*`, vóór keuren preview) en `supabase/migration_r06_na_live.sql` (oude rechten C4/D7 dichtzetten, pas na mergen).
 - **Wie drinkt mee (ronde 07):** `public/js/agenda.js` (`renderDeelnemers` voor de lijst, `openDeelnemersPanel` voor de beheerder; Beheer gebruikt dezelfde), `.ds-choice.klein` in `app.css` voor Ja / Nee achter een naam, en `supabase/migration_r07.sql`. Eén databasefunctie (`sd_r07_drinkers`) bepaalt wie meebetaalt.
 - **Deze week (ronde 07):** `getThisWeekEvents` in `public/js/vandaag-logica.js`, met dezelfde rijen als de Agenda.
-- **Tests & screenshots:** `tests/r06-logica.test.js`, `tests/r06-sql-migratie.test.js`, mock-server `tests/mock/server.js`, screenshots in `docs/screenshots/r06/` en `docs/screenshots/r07/`.
+- **Vuilnis twee keer, losse taken, prijs met ingangsdatum, anytimers in huis en onderste balk (ronde 08):** `supabase/migration_r08.sql` (`sd_taak_beurt_statussen`, `sd_prijswijzigingen`, `sd_r08_*`), gedeelde beurt- en statuslogica in `public/js/rooster-engine.js` en `public/js/r06-logica.js` (`buildWeekTaskStatusRows`), schermen in `huistaken.js`, `vandaag.js`, `anytimers.js` (`.wiewie`), `macbook.js` (`.prijsgevolg`, kalender `maxIso` in `ds-ui.js`), `api/notifications/cron.js` (`zaterdag_vuilnis`, gegroepeerde ma/di-meldingen), en vaste telefoon-onderbalk zonder `position: fixed` in `public/css/app.css` (alleen `html:not(.ds-wall):not(.ds-desk)`).
+- **Tests & screenshots:** `tests/r06-logica.test.js`, `tests/r06-sql-migratie.test.js`, `tests/r08-logica-en-cron.test.js`, `tests/db/r08-draaien.sh`, mock-server `tests/mock/server.js`, screenshots in `docs/screenshots/r06/`, `docs/screenshots/r07/` en `docs/screenshots/r08/`.
 
 ## Keuzes
 | Datum | Keuze van Josse | Waarom |

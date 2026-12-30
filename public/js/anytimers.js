@@ -85,6 +85,46 @@
     );
   }
 
+  // Ronde 08 (E1–E5): alleen-lezen bord voor op de telefoon, met eigen naam gemarkeerd
+  function buildReadOnlyHouseMatrixHtml(state, myId) {
+    var hgs = ((state && state.huisgenoten) || []).filter(function (h) { return h.actief !== false; });
+    var matrix = SD.anytimerLogica
+      ? SD.anytimerLogica.berekenHuisMatrix((state && state.anytimers) || [], hgs)
+      : { huisgenoten: hgs, rows: [] };
+
+    return (
+      '<table class="wiewie">' +
+        '<thead><tr>' +
+          '<th>van →<br>op ↓</th>' +
+          matrix.huisgenoten.map(function (h) {
+            return '<th scope="col"><span class="' + (h.id === myId ? 'ik' : '') + '">' + esc(h.naam) + '</span></th>';
+          }).join('') +
+        '</tr></thead>' +
+        '<tbody>' +
+          matrix.rows.map(function (row) {
+            return '<tr>' +
+              '<th scope="row" class="' + (row.op.id === myId ? 'ik' : '') + '">' + esc(row.op.naam) + '</th>' +
+              row.cells.map(function (c) {
+                if (c.isSelf) return '<td class="zelf"></td>';
+                var houder = matrix.huisgenoten.find(function (x) { return x.id === c.houder_id; });
+                var lbl = c.aantal ? ((houder ? houder.naam : '?') + ' heeft er ' + c.aantal + ' op ' + row.op.naam) : '';
+                return '<td class="num' + (c.aantal ? ' vol' : '') + '"' + (lbl ? ' aria-label="' + esc(lbl) + '"' : '') + '>' + (c.aantal || '') + '</td>';
+              }).join('') +
+            '</tr>';
+          }).join('') +
+        '</tbody>' +
+      '</table>'
+    );
+  }
+
+  function openHouseMatrixPanel(myId) {
+    if (!cachedState) return;
+    SD.dsUi.openPanel({
+      title: 'Anytimers in huis',
+      html: buildReadOnlyHouseMatrixHtml(cachedState, myId)
+    });
+  }
+
   function openCellModal(houderId, opId, isIpad, onChanged) {
     if (!cachedState) return;
     var hgMap = buildHgMap(cachedState);
@@ -377,12 +417,17 @@
       return;
     }
 
-    // Telefoon (C5, C6)
+    // Telefoon (C5, C6, r08 E1–E5)
     var mine = SD.anytimerLogica ? SD.anytimerLogica.berekenMijnAnytimers(cachedState.anytimers || [], myId, hgMap) : { beschikbaarPerPersoon: [] };
     var opMij = SD.anytimerLogica ? SD.anytimerLogica.berekenOpMij(cachedState.anytimers || [], myId, hgMap) : [];
+    var huisBtnHtml = '<button type="button" class="ds-btn soft wide mt" id="any-huis-btn">Anytimers in huis</button>';
 
     if (!mine.beschikbaarPerPersoon.length && !opMij.length && !recent.length) {
-      container.innerHTML = SD.dsUi.renderEmptyState('beer-stein', 'Nog geen anytimers', 'Heb je er een gewonnen? Zet hem erbij met het plusje.');
+      container.innerHTML =
+        SD.dsUi.renderEmptyState('beer-stein', 'Nog geen anytimers', 'Heb je er een gewonnen? Zet hem erbij met het plusje.') +
+        huisBtnHtml;
+      var emptyHuisBtn = container.querySelector('#any-huis-btn');
+      if (emptyHuisBtn) emptyHuisBtn.addEventListener('click', function () { openHouseMatrixPanel(myId); });
       return;
     }
 
@@ -412,6 +457,7 @@
             }).join('')
           : '<p class="ds-sub" style="padding:18px 0">Niemand heeft er een op jou.</p>') +
       '</div>' +
+      huisBtnHtml +
       (recent.length
         ? '<h2 class="ds-section">Laatst ingezet</h2>' +
           '<div class="ds-list">' +
@@ -429,6 +475,9 @@
 
     var infoBtn = container.querySelector('#any-info-btn');
     if (infoBtn) infoBtn.addEventListener('click', function () { showInfo = !showInfo; render(container, o); });
+
+    var huisBtn = container.querySelector('#any-huis-btn');
+    if (huisBtn) huisBtn.addEventListener('click', function () { openHouseMatrixPanel(myId); });
 
     container.querySelectorAll('[data-any-view]').forEach(function (btn) {
       btn.addEventListener('click', function () { openPersonAnytimersPanel(btn.getAttribute('data-any-view')); });
@@ -472,6 +521,8 @@
     loadState: loadState,
     render: render,
     buildWhiteboardHtml: buildWhiteboardHtml,
+    buildReadOnlyHouseMatrixHtml: buildReadOnlyHouseMatrixHtml,
+    openHouseMatrixPanel: openHouseMatrixPanel,
     openAddModal: openAddModal,
     openCellModal: openCellModal
   };

@@ -70,6 +70,39 @@ input, textarea, select {
   overscroll-behavior: contain;
 }
 
+/* Ronde 08 (F1/F2): vaste onderste balk op de telefoon zonder position:fixed-hoogtesprong in iOS PWA.
+   Alleen telefoon (html:not(.ds-wall):not(.ds-desk)); iPad en MacBook blijven ongemoeid. */
+html:not(.ds-wall):not(.ds-desk),
+html:not(.ds-wall):not(.ds-desk) body {
+  height: 100dvh;
+  overflow: hidden;
+}
+@media (display-mode: standalone) {
+  html:not(.ds-wall):not(.ds-desk),
+  html:not(.ds-wall):not(.ds-desk) body {
+    height: 100vh;
+  }
+}
+html:not(.ds-wall):not(.ds-desk) .app-shell,
+html:not(.ds-wall):not(.ds-desk) .phone-shell {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+html:not(.ds-wall):not(.ds-desk) .phone-shell > .app-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: env(safe-area-inset-top, 0px) 16px 24px;
+}
+html:not(.ds-wall):not(.ds-desk) .ds-tabs.phone-nav {
+  position: static;
+  flex: none;
+}
+
 /* Kop */
 .top-date {
   color: var(--sub);
