@@ -26,6 +26,7 @@
     eetpoll_nieuw: { TTL: 43200, urgency: 'normal' },              // 12 uur
     verjaardag: { TTL: 43200, urgency: 'normal' },                 // 12 uur
     vrijdag_vuilnis: { TTL: 43200, urgency: 'normal' },            // 12 uur
+    zaterdag_vuilnis: { TTL: 86400, urgency: 'high' },             // 24 uur
     maandag: { TTL: 86400, urgency: 'normal' },                    // 24 uur
     dinsdag_herinnering: { TTL: 172800, urgency: 'high' },         // 48 uur
     afgevinkt_checker: { TTL: 172800, urgency: 'normal' },         // 48 uur
@@ -79,6 +80,7 @@
       soort === 'maandag' ||
       soort === 'dinsdag_herinnering' ||
       soort === 'vrijdag_vuilnis' ||
+      soort === 'zaterdag_vuilnis' ||
       soort === 'afgevinkt_checker'
     ) {
       return { view: 'taken', subtab: 'mijn', label: 'Mijn taak' };
@@ -126,6 +128,7 @@
       s === 'maandag' ||
       s === 'dinsdag_herinnering' ||
       s === 'vrijdag_vuilnis' ||
+      s === 'zaterdag_vuilnis' ||
       s === 'afgevinkt_checker'
     ) {
       return 'Huistaak';
