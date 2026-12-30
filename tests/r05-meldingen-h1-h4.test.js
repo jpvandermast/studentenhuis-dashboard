@@ -97,6 +97,9 @@ test('H1: cron.js met dry_run en gesimuleerde datums (ma 09:00, di 12:00, vr 09:
     if (u.includes('/sd_taak_ruilen')) return mockResp(200, []);
     if (u.includes('/sd_taak_overdrachten')) return mockResp(200, []);
     if (u.includes('/sd_taak_statussen')) return mockResp(200, statussen);
+    // Ronde 08: situatie van vóór de migratie, de cron valt terug op sd_taak_statussen
+    if (u.includes('/sd_taak_beurt_statussen')) return mockResp(404, { code: 'PGRST205', message: "Could not find the table 'public.sd_taak_beurt_statussen'" });
+    if (u.includes('/sd_instellingen')) return mockResp(200, []);
     if (u.includes('/sd_huisgenoten?actief=eq.true')) return mockResp(200, huisgenoten);
     if (u.includes('/sd_activiteiten')) return mockResp(200, []);
     if (u.includes('/sd_activiteit_genodigden')) return mockResp(200, []);

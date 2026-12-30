@@ -64,6 +64,9 @@ test('meldingstijden: geen activiteitherinnering, verjaardag vanaf 10:00, datump
     if (u.includes('/sd_taak_ruilen')) return mockResp(200, []);
     if (u.includes('/sd_taak_overdrachten')) return mockResp(200, []);
     if (u.includes('/sd_taak_statussen')) return mockResp(200, []);
+    // Ronde 08: situatie van vóór de migratie, de cron valt terug op sd_taak_statussen
+    if (u.includes('/sd_taak_beurt_statussen')) return mockResp(404, { code: 'PGRST205', message: "Could not find the table 'public.sd_taak_beurt_statussen'" });
+    if (u.includes('/sd_instellingen')) return mockResp(200, []);
     if (u.includes('/sd_huisgenoten?actief=eq.true')) return mockResp(200, huisgenoten);
     if (u.includes('/sd_huisgenoten?id=eq.')) {
       const id = /id=eq\.([^&]+)/.exec(u)[1];

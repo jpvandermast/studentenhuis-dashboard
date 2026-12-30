@@ -17,7 +17,7 @@ function isAtOrAfter(nowParts, targetHHMM, fallbackHour) {
 
 function isMissingTableError(err) {
   const msg = String((err && err.message) || err || '');
-  return /PGRST205|42P01|does not exist|Could not find the table|Onverwachte fetch/i.test(msg);
+  return /PGRST205|42P01|does not exist|Could not find the table/i.test(msg);
 }
 
 function formatTaskList(names) {
@@ -66,8 +66,7 @@ module.exports = async function handler(req, res) {
         throw err;
       });
 
-    const startweekPromise = supabaseFetch('/rest/v1/sd_instellingen?sleutel=eq.r08_startweek&select=waarde')
-      .catch(() => []);
+    const startweekPromise = supabaseFetch('/rest/v1/sd_instellingen?sleutel=eq.r08_startweek&select=waarde');
 
     const [cfgRows, taken, vasteRuilen, weekRuilen, overdrachten, statussen, huisgenoten, beurtStatussen, startweekRows] = await Promise.all([
       supabaseFetch('/rest/v1/sd_rooster_config?id=eq.1&select=*'),
@@ -214,7 +213,7 @@ module.exports = async function handler(req, res) {
       if (!r08Startweek || prevMonday >= r08Startweek) {
         const [prevWeekRuilen, prevOverdrachten, prevBeurtStatussen] = await Promise.all([
           supabaseFetch(`/rest/v1/sd_taak_ruilen?week_maandag=eq.${prevMonday}&ongedaan_op=is.null&select=*`),
-          supabaseFetch(`/rest/v1/sd_taak_overdrachten?week_maandag=eq.${prevMonday}&ongedaan_op=is.null&select=*`).catch(() => []),
+          supabaseFetch(`/rest/v1/sd_taak_overdrachten?week_maandag=eq.${prevMonday}&ongedaan_op=is.null&select=*`),
           supabaseFetch(`/rest/v1/sd_taak_beurt_statussen?week_maandag=eq.${prevMonday}&select=*`)
         ]);
         const prevWeekData = engine.computeWeekAssignments({
