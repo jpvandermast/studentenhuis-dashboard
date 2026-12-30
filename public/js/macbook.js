@@ -617,11 +617,57 @@
 
   function openProductPanel(prod) {
     var isNew = !prod;
+    var todayIso = SD.r06Logica ? SD.r06Logica.getAmsterdamDateParts().dateStr : '';
+    var selectedIso = todayIso;
+    var dateTouched = false;
+    var calOpen = false;
+    var minIso = null;
+    var maxIso = todayIso;
+    var priceRpcAvailable = !isNew && !!(SD.api && SD.api.r08PreviewPrijswijziging);
+    var previewSeq = 0;
+
+    function formatVanafLabel(iso, vandaag) {
+      if (!iso || iso === vandaag) return 'Vandaag (' + shortDate(iso || vandaag) + ')';
+      return shortDate(iso);
+    }
+
+    function renderPreviewBox(el, data, currentCenten) {
+      if (!el) return;
+      if (!data) { el.innerHTML = ''; return; }
+      var samePrice = data.nieuwe_prijs_centen === currentCenten;
+      var isToday = data.geldt_vanaf === data.vandaag;
+      if (samePrice && isToday && !dateTouched) {
+        el.innerHTML = '';
+        return;
+      }
+      var n = data.aantal_drankjes || 0;
+      var rijen = data.aantal_rijen || 0;
+      var v = data.verschil_centen || 0;
+      var kop = rijen === 0
+        ? (samePrice ? 'Alles vanaf die dag heeft deze prijs al' : 'Alleen nieuwe turven krijgen deze prijs')
+        : (n + ' ' + (n === 1 ? 'drankje krijgt' : 'drankjes krijgen') + ' de nieuwe prijs');
+      var sub = rijen === 0
+        ? 'Er verandert niets aan eerdere turven. Afgesloten maanden veranderen niet.'
+        : ((v !== 0 ? ('Het huis betaalt samen ' + eur(Math.abs(v)) + ' ' + (v > 0 ? 'meer' : 'minder') + '. ') : '') + 'Afgesloten maanden veranderen niet.');
+      el.innerHTML = '<div class="prijsgevolg"><b>' + esc(kop) + '</b><span class="ds-sub">' + esc(sub) + '</span></div>';
+    }
+
     SD.dsUi.openPanel({
       title: isNew ? 'Drankje toevoegen' : prod.naam,
       html:
         '<div class="ds-field"><label for="mp-naam">Naam</label><input id="mp-naam" value="' + esc(prod ? prod.naam : '') + '"></div>' +
         '<div class="ds-field"><label for="mp-prijs">Prijs (€)</label><input id="mp-prijs" inputmode="decimal" value="' + esc(prod ? SD.utils.formatCentenInput(prod.prijs_centen) : '1,00') + '"></div>' +
+        (!isNew
+          ? '<div class="ds-field" id="mp-vanaf-wrap">' +
+              '<label>Geldt vanaf</label>' +
+              '<button type="button" class="ds-pick" id="mp-vanaf-pick" aria-expanded="false">' +
+                ic('calendar-blank') +
+                '<span id="mp-vanaf-lbl">' + esc(formatVanafLabel(selectedIso, todayIso)) + '</span>' +
+              '</button>' +
+              '<div class="ds-drop hidden" id="mp-vanaf-cal"></div>' +
+            '</div>' +
+            '<div id="mp-prijsgevolg"></div>'
+          : '') +
         '<div class="twee">' +
           '<div class="ds-field"><label for="mp-verp">Verpakking</label><input id="mp-verp" inputmode="numeric" value="' + (prod ? prod.standaard_verpakking || 24 : 24) + '"></div>' +
           '<div class="ds-field"><label for="mp-drem">Drempel</label><input id="mp-drem" inputmode="numeric" value="' + (prod ? prod.lage_voorraad_drempel || 12 : 12) + '"></div>' +
@@ -635,21 +681,139 @@
             '</div>'
           : ''),
       onRender: function (body) {
+        var prijsInput = body.querySelector('#mp-prijs');
+        var vanafWrap = body.querySelector('#mp-vanaf-wrap');
+        var vanafPick = body.querySelector('#mp-vanaf-pick');
+        var vanafLbl = body.querySelector('#mp-vanaf-lbl');
+        var vanafCal = body.querySelector('#mp-vanaf-cal');
+        var previewEl = body.querySelector('#mp-prijsgevolg');
+
+        function mountVanafCal() {
+          if (!vanafCal) return;
+          SD.dsUi.mountCalendar(vanafCal, {
+            selected: selectedIso || maxIso,
+            todayIso: maxIso,
+            minIso: minIso,
+            maxIso: maxIso,
+            onChange: function (iso) {
+              selectedIso = iso;
+              dateTouched = true;
+              calOpen = false;
+              vanafCal.classList.add('hidden');
+              if (vanafPick) vanafPick.setAttribute('aria-expanded', 'false');
+              if (vanafLbl) vanafLbl.textContent = formatVanafLabel(selectedIso, maxIso);
+              requestPreview();
+            }
+          });
+        }
+
+        function requestPreview() {
+          if (isNew || !priceRpcAvailable) return;
+          var centen = SD.utils.parseEuroToCenten(prijsInput.value);
+          if (centen === null || centen < 0) {
+            if (previewEl) previewEl.innerHTML = '';
+            return;
+          }
+          var mySeq = ++previewSeq;
+          SD.api.r08PreviewPrijswijziging(prod.id, centen, dateTouched ? selectedIso : null)
+            .then(function (data) {
+              if (mySeq !== previewSeq) return;
+              if (data.vroegste_dag) minIso = data.vroegste_dag;
+              if (data.vandaag) {
+                maxIso = data.vandaag;
+                if (!dateTouched) {
+                  selectedIso = data.vandaag;
+                  if (vanafLbl) vanafLbl.textContent = formatVanafLabel(selectedIso, maxIso);
+                }
+              }
+              if (calOpen) mountVanafCal();
+              renderPreviewBox(previewEl, data, prod.prijs_centen);
+            })
+            .catch(function (err) {
+              if (mySeq !== previewSeq) return;
+              if (SD.api.isMissingRpcError && SD.api.isMissingRpcError(err)) {
+                priceRpcAvailable = false;
+                if (vanafWrap) vanafWrap.classList.add('hidden');
+                if (previewEl) previewEl.innerHTML = '';
+                return;
+              }
+              if (previewEl) {
+                previewEl.innerHTML = '<div class="prijsgevolg"><b>' + esc((err && err.message) || 'Voorbeeld laden mislukt.') + '</b></div>';
+              }
+            });
+        }
+
+        if (!isNew && priceRpcAvailable) {
+          requestPreview();
+          prijsInput.addEventListener('input', requestPreview);
+          if (vanafPick) {
+            vanafPick.addEventListener('click', function () {
+              calOpen = !calOpen;
+              vanafPick.setAttribute('aria-expanded', calOpen ? 'true' : 'false');
+              vanafCal.classList.toggle('hidden', !calOpen);
+              if (calOpen) mountVanafCal();
+            });
+          }
+        }
+
         body.querySelector('#mp-save').addEventListener('click', function () {
+          if (!SD.app || !SD.app.isOnline()) { SD.dsUi.showToast('Dit kan weer zodra je internet hebt.'); return; }
           var naam = body.querySelector('#mp-naam').value.trim();
-          var centen = SD.utils.parseEuroToCenten(body.querySelector('#mp-prijs').value);
+          var centen = SD.utils.parseEuroToCenten(prijsInput.value);
           if (!naam || centen === null) return;
-          SD.api.adminSaveProduct({
+          var saveBtn = body.querySelector('#mp-save');
+          saveBtn.disabled = true;
+
+          var otherFields = {
             id: prod ? prod.id : null,
             naam: naam,
-            prijs_centen: centen,
             standaard_verpakking: parseInt(body.querySelector('#mp-verp').value, 10) || 24,
             lage_voorraad_drempel: parseInt(body.querySelector('#mp-drem').value, 10) || 12,
             volgorde: parseInt(body.querySelector('#mp-volg').value, 10) || 1,
             actief: prod ? prod.actief !== false : true
-          }).then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Drankje opgeslagen'); return refreshAll(); })
-            .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
+          };
+
+          if (isNew || !priceRpcAvailable) {
+            otherFields.prijs_centen = centen;
+            SD.api.adminSaveProduct(otherFields)
+              .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Drankje opgeslagen'); return refreshAll(); })
+              .catch(function (err) { saveBtn.disabled = false; SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
+            return;
+          }
+
+          // D7: prijs gelijk én datum niet veranderd -> geen prijs-RPC aanroepen
+          var shouldCallPriceRpc = (centen !== prod.prijs_centen) || dateTouched;
+          var priceStep = shouldCallPriceRpc
+            ? SD.api.r08WijzigPrijs(prod.id, centen, dateTouched ? selectedIso : null)
+            : Promise.resolve({ gewijzigd: false });
+
+          priceStep
+            .then(function (priceRes) {
+              return SD.api.adminSaveProduct(otherFields).then(function () { return priceRes; });
+            })
+            .then(function (priceRes) {
+              SD.dsUi.closePanel();
+              return refreshAll().then(function () {
+                if (priceRes && priceRes.gewijzigd && priceRes.wijziging_id) {
+                  SD.dsUi.showToast('Prijs opgeslagen', {
+                    durationMs: 6000,
+                    onUndo: function () {
+                      SD.api.r08UndoPrijswijziging(priceRes.wijziging_id)
+                        .then(function () { SD.dsUi.showToast('Oude prijs en turven hersteld'); return refreshAll(); })
+                        .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Ongedaan maken mislukt.', { isError: true }); });
+                    }
+                  });
+                } else {
+                  SD.dsUi.showToast('Drankje opgeslagen');
+                }
+              });
+            })
+            .catch(function (err) {
+              saveBtn.disabled = false;
+              SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true });
+            });
         });
+
         var defBtn = body.querySelector('#mp-def');
         if (defBtn) defBtn.addEventListener('click', function () {
           SD.api.adminSetDefaultProduct(prod.id)
@@ -658,7 +822,15 @@
         });
         var togBtn = body.querySelector('#mp-tog');
         if (togBtn) togBtn.addEventListener('click', function () {
-          SD.api.adminSaveProduct(Object.assign({}, prod, { actief: prod.actief === false }))
+          var upd = {
+            id: prod.id,
+            naam: prod.naam,
+            lage_voorraad_drempel: prod.lage_voorraad_drempel,
+            standaard_verpakking: prod.standaard_verpakking,
+            volgorde: prod.volgorde,
+            actief: prod.actief === false
+          };
+          SD.api.adminSaveProduct(upd)
             .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Drankje bijgewerkt'); return refreshAll(); })
             .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Mislukt.', { isError: true }); });
         });

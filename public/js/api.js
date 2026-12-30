@@ -181,13 +181,15 @@
   function adminSaveProduct(product) {
     var payload = {
       naam: product.naam,
-      prijs_centen: product.prijs_centen,
       lage_voorraad_drempel: product.lage_voorraad_drempel,
       standaard_verpakking: product.standaard_verpakking,
       volgorde: product.volgorde,
       actief: product.actief,
       updated_at: new Date().toISOString()
     };
+    if (product.prijs_centen !== undefined) {
+      payload.prijs_centen = product.prijs_centen;
+    }
     if (product.id) {
       return getClient()
         .from('sd_producten')
@@ -204,6 +206,34 @@
       .insert(payload)
       .select()
       .single()
+      .then(unwrap);
+  }
+
+  function r08PreviewPrijswijziging(productId, nieuwePrijsCenten, geldtVanaf) {
+    return getClient()
+      .rpc('sd_r08_preview_prijswijziging', {
+        p_product_id: productId,
+        p_nieuwe_prijs_centen: nieuwePrijsCenten,
+        p_geldt_vanaf: geldtVanaf || null
+      })
+      .then(unwrap);
+  }
+
+  function r08WijzigPrijs(productId, nieuwePrijsCenten, geldtVanaf) {
+    return getClient()
+      .rpc('sd_r08_wijzig_prijs', {
+        p_product_id: productId,
+        p_nieuwe_prijs_centen: nieuwePrijsCenten,
+        p_geldt_vanaf: geldtVanaf || null
+      })
+      .then(unwrap);
+  }
+
+  function r08UndoPrijswijziging(wijzigingId) {
+    return getClient()
+      .rpc('sd_r08_undo_prijswijziging', {
+        p_wijziging_id: wijzigingId
+      })
       .then(unwrap);
   }
 
@@ -1268,6 +1298,9 @@
     checkIsAdmin: checkIsAdmin,
     adminFetchAllProducten: adminFetchAllProducten,
     adminSaveProduct: adminSaveProduct,
+    r08PreviewPrijswijziging: r08PreviewPrijswijziging,
+    r08WijzigPrijs: r08WijzigPrijs,
+    r08UndoPrijswijziging: r08UndoPrijswijziging,
     adminSetDefaultProduct: adminSetDefaultProduct,
     adminSetVoorraad: adminSetVoorraad,
     adminFetchAllHuisgenoten: adminFetchAllHuisgenoten,

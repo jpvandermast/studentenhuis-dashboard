@@ -336,6 +336,7 @@
     var daysInMonth = new Date(year, month0 + 1, 0).getDate();
     var todayIso = o.todayIso || '';
     var minIso = o.minIso || null;
+    var maxIso = o.maxIso || null;
     var selectedList = Array.isArray(o.selected) ? o.selected : (o.selected ? [o.selected] : []);
     var calClass = o.calClass || '';
     var dayExtraFn = typeof o.dayExtra === 'function' ? o.dayExtra : function () { return ''; };
@@ -356,7 +357,7 @@
       var iso = toIsoDate(year, month0 + 1, day);
       var isPressed = selectedList.indexOf(iso) !== -1;
       var isToday = iso === todayIso;
-      var isDisabled = !!(minIso && iso < minIso);
+      var isDisabled = !!((minIso && iso < minIso) || (maxIso && iso > maxIso));
       html +=
         '<button type="button" data-ds-cal-day="' + iso + '" class="num' + (isToday ? ' today' : '') + '"' +
         ' aria-pressed="' + (isPressed ? 'true' : 'false') + '" aria-label="' + esc(formatShortDate(iso)) + '"' +
@@ -385,6 +386,7 @@
         month0: state.month0,
         todayIso: todayIso,
         minIso: o.minIso || null,
+        maxIso: o.maxIso || null,
         selected: state.selected,
         calClass: o.calClass || '',
         dayExtra: o.dayExtra
