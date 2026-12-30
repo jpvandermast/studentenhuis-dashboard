@@ -42,7 +42,7 @@
     var s = String(soort || '');
     if (s === 'eetpoll_nieuw') return ['cooking-pot', 'b'];
     if (s === 'verjaardag') return ['cake', 'c'];
-    if (s === 'maandag' || s === 'dinsdag_herinnering' || s === 'vrijdag_vuilnis' || s === 'afgevinkt_checker') {
+    if (s === 'maandag' || s === 'dinsdag_herinnering' || s === 'vrijdag_vuilnis' || s === 'zaterdag_vuilnis' || s === 'afgevinkt_checker') {
       return ['broom', 'a'];
     }
     if (s.indexOf('ruil') !== -1) return ['arrows-left-right', 'a'];

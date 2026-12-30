@@ -106,6 +106,7 @@
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_producten' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_huisgenoten' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_taak_statussen' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_taak_beurt_statussen' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_taak_ruilen' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_taak_overdrachten' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sd_ruilverzoeken' }, onChange)
@@ -180,13 +181,15 @@
   function adminSaveProduct(product) {
     var payload = {
       naam: product.naam,
-      prijs_centen: product.prijs_centen,
       lage_voorraad_drempel: product.lage_voorraad_drempel,
       standaard_verpakking: product.standaard_verpakking,
       volgorde: product.volgorde,
       actief: product.actief,
       updated_at: new Date().toISOString()
     };
+    if (product.prijs_centen !== undefined) {
+      payload.prijs_centen = product.prijs_centen;
+    }
     if (product.id) {
       return getClient()
         .from('sd_producten')
@@ -203,6 +206,34 @@
       .insert(payload)
       .select()
       .single()
+      .then(unwrap);
+  }
+
+  function r08PreviewPrijswijziging(productId, nieuwePrijsCenten, geldtVanaf) {
+    return getClient()
+      .rpc('sd_r08_preview_prijswijziging', {
+        p_product_id: productId,
+        p_nieuwe_prijs_centen: nieuwePrijsCenten,
+        p_geldt_vanaf: geldtVanaf || null
+      })
+      .then(unwrap);
+  }
+
+  function r08WijzigPrijs(productId, nieuwePrijsCenten, geldtVanaf) {
+    return getClient()
+      .rpc('sd_r08_wijzig_prijs', {
+        p_product_id: productId,
+        p_nieuwe_prijs_centen: nieuwePrijsCenten,
+        p_geldt_vanaf: geldtVanaf || null
+      })
+      .then(unwrap);
+  }
+
+  function r08UndoPrijswijziging(wijzigingId) {
+    return getClient()
+      .rpc('sd_r08_undo_prijswijziging', {
+        p_wijziging_id: wijzigingId
+      })
       .then(unwrap);
   }
 
@@ -360,6 +391,25 @@
       .then(unwrap);
   }
 
+  function r08ToggleTaakBeurt(weekMaandag, taakId, beurt, gedaan, bron, huisgenootId) {
+    return getClient()
+      .rpc('sd_r08_toggle_taak_beurt', {
+        p_week_maandag: weekMaandag,
+        p_taak_id: taakId,
+        p_beurt: beurt || 'enkel',
+        p_gedaan: !!gedaan,
+        p_bron: bron || 'telefoon',
+        p_huisgenoot_id: huisgenootId || null
+      })
+      .then(unwrap)
+      .catch(function (err) {
+        if (isMissingRpcError(err) && huisgenootId) {
+          return toggleTaakStatus(weekMaandag, huisgenootId, gedaan, bron);
+        }
+        throw err;
+      });
+  }
+
   function createRuil(weekMaandag, huisgenootAId, huisgenootBId, doorId) {
     return getClient()
       .rpc('sd_create_ruil', {
@@ -388,6 +438,26 @@
         p_bron: bron || 'checker'
       })
       .then(unwrap);
+  }
+
+  function r08CheckerUpdateBeurt(weekMaandag, taakId, beurt, status, gedaanDoorId, notitie, bron, fallbackHuisgenootId) {
+    return getClient()
+      .rpc('sd_r08_checker_update_beurt', {
+        p_week_maandag: weekMaandag,
+        p_taak_id: taakId,
+        p_beurt: beurt || 'enkel',
+        p_status: status,
+        p_gedaan_door_id: gedaanDoorId || null,
+        p_notitie: notitie || null,
+        p_bron: bron || 'checker'
+      })
+      .then(unwrap)
+      .catch(function (err) {
+        if (isMissingRpcError(err) && fallbackHuisgenootId) {
+          return checkerUpdateStatus(weekMaandag, fallbackHuisgenootId, status, gedaanDoorId, notitie, bron);
+        }
+        throw err;
+      });
   }
 
   function signInHuisgenoot(email, password) {
@@ -1228,6 +1298,9 @@
     checkIsAdmin: checkIsAdmin,
     adminFetchAllProducten: adminFetchAllProducten,
     adminSaveProduct: adminSaveProduct,
+    r08PreviewPrijswijziging: r08PreviewPrijswijziging,
+    r08WijzigPrijs: r08WijzigPrijs,
+    r08UndoPrijswijziging: r08UndoPrijswijziging,
     adminSetDefaultProduct: adminSetDefaultProduct,
     adminSetVoorraad: adminSetVoorraad,
     adminFetchAllHuisgenoten: adminFetchAllHuisgenoten,
@@ -1241,9 +1314,11 @@
     adminTriggerMonthlyClose: adminTriggerMonthlyClose,
     fetchHuistakenState: fetchHuistakenState,
     toggleTaakStatus: toggleTaakStatus,
+    r08ToggleTaakBeurt: r08ToggleTaakBeurt,
     createRuil: createRuil,
     undoRuil: undoRuil,
     checkerUpdateStatus: checkerUpdateStatus,
+    r08CheckerUpdateBeurt: r08CheckerUpdateBeurt,
     signInHuisgenoot: signInHuisgenoot,
     linkMyAccount: linkMyAccount,
     savePushSubscription: savePushSubscription,

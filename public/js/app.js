@@ -575,6 +575,8 @@
     if (view === 'taken' && o.subtab) phoneTakenSubtab = o.subtab;
     if (view === 'agenda' && o.subtab) phoneAgendaSubtab = o.subtab;
     renderPhone();
+    var phoneRoot = document.getElementById('phone-huistaken-root');
+    if (phoneRoot) phoneRoot.scrollTop = 0;
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 

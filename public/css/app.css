@@ -70,6 +70,39 @@ input, textarea, select {
   overscroll-behavior: contain;
 }
 
+/* Ronde 08 (F1/F2): vaste onderste balk op de telefoon zonder position:fixed-hoogtesprong in iOS PWA.
+   Alleen telefoon (html:not(.ds-wall):not(.ds-desk)); iPad en MacBook blijven ongemoeid. */
+html:not(.ds-wall):not(.ds-desk),
+html:not(.ds-wall):not(.ds-desk) body {
+  height: 100dvh;
+  overflow: hidden;
+}
+@media (display-mode: standalone) {
+  html:not(.ds-wall):not(.ds-desk),
+  html:not(.ds-wall):not(.ds-desk) body {
+    height: 100vh;
+  }
+}
+html:not(.ds-wall):not(.ds-desk) .app-shell,
+html:not(.ds-wall):not(.ds-desk) .phone-shell {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+html:not(.ds-wall):not(.ds-desk) .phone-shell > .app-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: env(safe-area-inset-top, 0px) 16px 24px;
+}
+html:not(.ds-wall):not(.ds-desk) .ds-tabs.phone-nav {
+  position: static;
+  flex: none;
+}
+
 /* Kop */
 .top-date {
   color: var(--sub);
@@ -1441,4 +1474,98 @@ html.ds-desk .ds-chips button {
 }
 .ds-table td .ds-icon-btn {
   margin: 0 -8px 0 auto;
+}
+
+/* Ronde 08: vuilnisbeurten, anytimers in huis (.wiewie) en prijsgevolg */
+.beurt {
+  border-top: 1px solid var(--line);
+  margin: 0 0 4px;
+}
+.beurt .ds-row {
+  min-height: 68px;
+}
+.beurt .ds-btn {
+  flex: none;
+}
+
+.wiewie {
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 2px;
+}
+.wiewie th {
+  font-size: var(--t-small);
+  font-weight: 500;
+  padding: 0;
+  text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.wiewie tbody th {
+  width: 76px;
+  height: 32px;
+}
+.wiewie thead th:first-child {
+  width: 76px;
+  vertical-align: bottom;
+  color: var(--sub);
+  line-height: 1.35;
+  padding-bottom: 4px;
+}
+.wiewie thead th:not(:first-child) {
+  height: 78px;
+  vertical-align: bottom;
+}
+.wiewie thead span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  display: block;
+  margin: 0 auto;
+  line-height: 1;
+}
+.wiewie td {
+  height: 32px;
+  padding: 0;
+  text-align: center;
+  border-radius: 8px;
+  background: var(--mute);
+  font-size: var(--t-body);
+  font-weight: 700;
+}
+.wiewie td.vol {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.wiewie td.zelf {
+  height: 32px;
+  border-radius: 8px;
+  background: repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 7px);
+}
+.wiewie .ik {
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.prijsgevolg {
+  background: var(--mute);
+  border-radius: var(--r-ctl);
+  padding: 12px 14px;
+  margin-top: 14px;
+}
+.prijsgevolg b {
+  display: block;
+}
+
+@media (max-width: 350px) {
+  .wiewie tbody th,
+  .wiewie thead th:first-child {
+    width: 68px;
+  }
+  .wiewie th {
+    font-size: 11px;
+  }
+  .wiewie td {
+    font-size: 13px;
+  }
 }
