@@ -102,6 +102,53 @@
     return dateStr >= sundayStr;
   }
 
+  // Ronde 08: dagregels per beurt ('enkel' | 'maandag' | 'vrijdag') in Amsterdamse tijd
+  function canToggleBeurtOnDate(dateInput, weekMondayStr, beurt, opts) {
+    var o = opts || {};
+    if (o.isAdmin) return { ok: true, reason: '', tooEarly: false, tooLate: false };
+    var dateStr = typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateInput)
+      ? dateInput
+      : getAmsterdamDateParts(dateInput).dateStr;
+    var b = beurt || 'enkel';
+    var allowEarly = !!o.allowEarly;
+
+    if (b === 'maandag') {
+      if (!allowEarly && dateStr < addDays(weekMondayStr, -1)) {
+        return { ok: false, reason: 'Kan vanaf zondag', tooEarly: true, tooLate: false };
+      }
+      if (dateStr > addDays(weekMondayStr, 4)) {
+        return { ok: false, reason: 'Kan t/m vrijdag', tooEarly: false, tooLate: true };
+      }
+      return { ok: true, reason: '', tooEarly: false, tooLate: false };
+    }
+    if (b === 'vrijdag') {
+      if (!allowEarly && dateStr < addDays(weekMondayStr, 3)) {
+        return { ok: false, reason: 'Kan vanaf donderdag', tooEarly: true, tooLate: false };
+      }
+      if (dateStr > addDays(weekMondayStr, 6)) {
+        return { ok: false, reason: 'Kan t/m zondag', tooEarly: false, tooLate: true };
+      }
+      return { ok: true, reason: '', tooEarly: false, tooLate: false };
+    }
+    // enkel: vanaf zondag zonder einddatum
+    if (!allowEarly && dateStr < addDays(weekMondayStr, -1)) {
+      return { ok: false, reason: 'Afvinken kan vanaf zondag', tooEarly: true, tooLate: false };
+    }
+    return { ok: true, reason: '', tooEarly: false, tooLate: false };
+  }
+
+  // Ronde 08 (B5): vrijdagbeurt van vorige week tonen op zaterdag en zondag, mits >= startweek
+  function isPreviousWeekFridayVisible(dateInput, currentMondayStr, r08Startweek) {
+    if (!currentMondayStr || !r08Startweek) return false;
+    var dateStr = typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateInput)
+      ? dateInput
+      : getAmsterdamDateParts(dateInput).dateStr;
+    var wd = getWeekdayUTC(dateStr);
+    if (wd !== 6 && wd !== 0) return false;
+    var prevMonday = addDays(currentMondayStr, -7);
+    return prevMonday >= r08Startweek;
+  }
+
   function getWeekIndex(startMondayStr, targetMondayStr) {
     var diffDays = Math.round((parseDateUTC(targetMondayStr) - parseDateUTC(startMondayStr)) / MS_PER_DAY);
     return Math.round(diffDays / 7);
@@ -392,6 +439,8 @@
     getAmsterdamDateParts: getAmsterdamDateParts,
     getTaskWeekMonday: getTaskWeekMonday,
     canCheckOffOnDate: canCheckOffOnDate,
+    canToggleBeurtOnDate: canToggleBeurtOnDate,
+    isPreviousWeekFridayVisible: isPreviousWeekFridayVisible,
     getWeekIndex: getWeekIndex,
     getISOWeekNumber: getISOWeekNumber,
     formatShortDutchDate: formatShortDutchDate,

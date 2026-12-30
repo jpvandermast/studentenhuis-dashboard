@@ -186,20 +186,19 @@
     var maandNaam = (dash && dash.huidige_maand && dash.huidige_maand.maand_naam) || 'deze maand';
 
     var curMon = ht ? ht.huidige_week_maandag : null;
-    var wd = (ht && curMon && SD.huistaken.computeWeek) ? SD.huistaken.computeWeek(ht, curMon) : { assignments: [] };
     var doneCount = 0;
     var openNames = [];
     var hMap = hgMap();
     var totalTasks = 0;
-    if (ht && ht.taken) {
-      var realTasks = ht.taken.filter(function (t) { return !t.is_vrij && !t.is_checker; });
-      totalTasks = realTasks.length;
-      realTasks.forEach(function (t) {
-        var ass = wd.assignments.find(function (a) { return (a.taak && a.taak.id === t.id) || a.taak_id === t.id; });
-        if (!ass) return;
-        var sr = (ht.statussen || []).find(function (s) { return s.huisgenoot_id === ass.huisgenoot_id; });
-        if (sr && (sr.status === 'gedaan' || sr.status === 'gedaan_door_ander')) doneCount++;
-        else if (hMap[ass.huisgenoot_id]) openNames.push(hMap[ass.huisgenoot_id].naam);
+    if (ht && curMon && SD.huistaken && SD.huistaken.getWeekTaskStatuses) {
+      var wsOv = SD.huistaken.getWeekTaskStatuses(ht, curMon, true);
+      totalTasks = wsOv.checkableTotal;
+      doneCount = wsOv.checkableDone;
+      wsOv.rows.forEach(function (r) {
+        if (r.taak.is_checker || r.isKlaar) return;
+        if (hMap[r.ownerId] && openNames.indexOf(hMap[r.ownerId].naam) === -1) {
+          openNames.push(hMap[r.ownerId].naam);
+        }
       });
     }
 
@@ -962,18 +961,16 @@
     }
     var hMap = hgMap();
     var mon = SD.roosterEngine.addDays(ht.huidige_week_maandag, weekOffset * 7);
-    var wd = SD.huistaken.computeWeek(ht, mon);
+    var ws = SD.huistaken.getWeekTaskStatuses(ht, mon, true);
     var realTasks = (ht.taken || []).filter(function (t) { return !t.is_vrij; });
     var swaps = SD.huistaken.getApprovedUpcomingSwaps(ht, null);
 
     var tRows = realTasks.map(function (t) {
-      var ass = wd.assignments.find(function (a) { return (a.taak && a.taak.id === t.id) || a.taak_id === t.id; });
-      var hg = ass ? hMap[ass.huisgenoot_id] : null;
-      var sRow = weekOffset === 0 && hg ? (ht.statussen || []).find(function (s) { return s.huisgenoot_id === hg.id; }) : null;
-      var badge = sRow && sRow.status === 'gedaan' ? '<span class="klaar">Gedaan</span>'
-        : (sRow && sRow.status === 'vrijgesteld' ? '<span class="ds-sub">Vrij</span>'
-          : (sRow && sRow.status === 'gedaan_door_ander' ? '<span class="klaar">Door ander</span>'
-            : (weekOffset === 0 ? '<span class="open">Nog open</span>' : '')));
+      var ti = ws.byTaakId[t.id || t.slug];
+      var hg = ti ? hMap[ti.ownerId] : null;
+      var badge = (weekOffset === 0 && ti)
+        ? '<span class="' + esc(ti.badge.cls) + '">' + esc(ti.badge.label) + '</span>'
+        : '';
       return '<tr><td><button type="button" class="ds-open" data-mt-open="' + esc(t.id) + '"><span class="mp">' + tile(SD.dsIcons.taskIcon(t.slug || t.naam, false), 'a') + esc(cap(t.naam)) + '</span></button></td>' +
         '<td>' + (hg ? mp(hg.naam, hg.kleur) : '—') + '</td><td>' + badge + '</td></tr>';
     }).join('');
@@ -1014,37 +1011,50 @@
     main.querySelectorAll('[data-mt-open]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var t = realTasks.find(function (x) { return x.id === btn.getAttribute('data-mt-open'); });
-        var ass = wd.assignments.find(function (a) { return (a.taak && a.taak.id === t.id) || a.taak_id === t.id; });
-        var hg = ass ? hMap[ass.huisgenoot_id] : null;
-        if (!t || !hg) return;
+        var ti = t ? ws.byTaakId[t.id || t.slug] : null;
+        var hg = ti ? hMap[ti.ownerId] : null;
+        if (!t || !hg || !ti) return;
         var others = (cache.huisgenoten || []).filter(function (h) { return h.actief !== false && h.id !== hg.id; });
         var pickedOther = others[0] ? others[0].id : null;
-        var showOther = false;
-        function drawStatus() {
-          return '<div class="feit">' + person(hg.naam, hg.kleur, 'kl') + '<span>' + esc(hg.naam + ', ' + shortDate(mon)) + '</span></div>' +
+        var showOtherBeurt = null;
+        function drawBeurtSection(b) {
+          var isOth = showOtherBeurt === b.beurt;
+          return (ti.isVuilnisBeurten ? '<h3 class="ds-section" style="margin-top:16px">' + esc(b.label) + ' <span class="' + esc(b.badge.cls) + '" style="margin-left:auto">' + esc(b.badge.label) + '</span></h3>' : '') +
             '<div class="ds-chips one mt">' +
               [['gedaan', 'Gedaan'], ['open', 'Nog open'], ['vrijgesteld', 'Vrij'], ['gedaan_door_ander', 'Door een ander']].map(function (p) {
-                return '<button type="button" data-mts="' + p[0] + '"' + (p[0] === 'gedaan_door_ander' && showOther ? ' aria-pressed="true"' : '') + '>' + p[1] + '</button>';
+                var pressed = isOth ? (p[0] === 'gedaan_door_ander') : (b.status === p[0]);
+                return '<button type="button" data-mts="' + p[0] + '" data-mtb="' + esc(b.beurt) + '" aria-pressed="' + (pressed ? 'true' : 'false') + '">' + p[1] + '</button>';
               }).join('') +
             '</div>' +
-            (showOther
+            (isOth
               ? '<div class="ds-field mt"><label>Wie heeft het gedaan?</label><div class="ds-chips one">' +
                   others.map(function (o) { return '<button type="button" data-mt-oth="' + esc(o.id) + '" aria-pressed="' + (pickedOther === o.id ? 'true' : 'false') + '">' + esc(o.naam) + '</button>'; }).join('') +
-                '</div></div><button type="button" class="ds-btn main wide knop" id="mt-oth-save">Opslaan</button>'
+                '</div></div><button type="button" class="ds-btn main wide knop" data-mt-oth-save="' + esc(b.beurt) + '">Opslaan</button>'
               : '');
+        }
+        function drawStatus() {
+          return '<div class="feit">' + person(hg.naam, hg.kleur, 'kl') + '<span>' + esc(hg.naam + ', ' + shortDate(mon)) + '</span></div>' +
+            ti.beurten.map(drawBeurtSection).join('');
+        }
+        function saveBeurtStatus(beurt, status, otherId) {
+          var call = SD.api.r08CheckerUpdateBeurt
+            ? SD.api.r08CheckerUpdateBeurt(mon, t.id, beurt, status, otherId, null, 'admin', hg.id)
+            : SD.api.checkerUpdateStatus(mon, hg.id, status, otherId, null, 'admin');
+          call
+            .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Status opgeslagen'); return refreshAll(); })
+            .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
         }
         function bindStatus(body) {
           body.querySelectorAll('[data-mts]').forEach(function (b) {
             b.addEventListener('click', function () {
               var status = b.getAttribute('data-mts');
+              var beurt = b.getAttribute('data-mtb');
               if (status === 'gedaan_door_ander') {
-                showOther = true;
+                showOtherBeurt = beurt;
                 SD.dsUi.updatePanelContent(drawStatus(), bindStatus);
                 return;
               }
-              SD.api.checkerUpdateStatus(mon, hg.id, status, null)
-                .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Status opgeslagen'); return refreshAll(); })
-                .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
+              saveBeurtStatus(beurt, status, null);
             });
           });
           body.querySelectorAll('[data-mt-oth]').forEach(function (b) {
@@ -1053,12 +1063,11 @@
               body.querySelectorAll('[data-mt-oth]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
             });
           });
-          var othSave = body.querySelector('#mt-oth-save');
-          if (othSave) othSave.addEventListener('click', function () {
-            if (!pickedOther) return;
-            SD.api.checkerUpdateStatus(mon, hg.id, 'gedaan_door_ander', pickedOther)
-              .then(function () { SD.dsUi.closePanel(); SD.dsUi.showToast('Status opgeslagen'); return refreshAll(); })
-              .catch(function (err) { SD.dsUi.showToast((err && err.message) || 'Opslaan mislukt.', { isError: true }); });
+          body.querySelectorAll('[data-mt-oth-save]').forEach(function (othSave) {
+            othSave.addEventListener('click', function () {
+              if (!pickedOther) return;
+              saveBeurtStatus(othSave.getAttribute('data-mt-oth-save'), 'gedaan_door_ander', pickedOther);
+            });
           });
         }
         SD.dsUi.openPanel({ title: cap(t.naam), html: drawStatus(), onRender: bindStatus });

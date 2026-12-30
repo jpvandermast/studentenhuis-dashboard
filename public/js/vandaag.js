@@ -273,26 +273,39 @@
 
   function renderThisWeekSection(htState, r04State, myId, todayStr) {
     var rows = [];
-    if (htState && htState.config && myId && SD.huistaken && SD.huistaken.computeWeek) {
+    if (htState && htState.config && myId && SD.huistaken && SD.huistaken.getWeekTaskStatuses) {
       var curMon = htState.huidige_week_maandag;
-      var weekData = SD.huistaken.computeWeek(htState, curMon);
-      var myTasks = (weekData && weekData.byPersonTasks && weekData.byPersonTasks[myId]) || [];
-      var stRow = (htState.statussen || []).find(function (s) { return s.huisgenoot_id === myId; });
-      var isDone = stRow && (stRow.status === 'gedaan' || stRow.status === 'gedaan_door_ander');
-      if (myTasks.length) {
-        var names = myTasks.map(function (mt) { return SD.utils.capitalize(mt.taak.naam); }).join(' + ');
-        var firstIcon = SD.dsIcons.taskIcon(myTasks[0].taak.slug || myTasks[0].taak.naam, false);
+      var auth = SD.settings ? SD.settings.getAuthState() : {};
+      var ws = SD.huistaken.getWeekTaskStatuses(htState, curMon, !!auth.isAdmin);
+      // B5: vrijdagbeurt van vorige week op zaterdag en zondag als eigen regel
+      if (ws.prevWeekVuilnis && ws.prevWeekVuilnis.ownerId === myId) {
+        var pv = ws.prevWeekVuilnis;
         rows.push(
-          '<button type="button" class="ds-row" id="vandaag-goto-taken">' +
-            tile(firstIcon, 'a') +
-            '<span class="grow"><span class="ds-item lijn">' + esc(names) + '</span><span class="ds-sub">Jouw taak, ' + esc(shortDate(curMon)) + '</span></span>' +
-            (isDone ? '<span class="klaar">Gedaan</span>' : '<span class="open">Nog open</span>') +
+          '<button type="button" class="ds-row" data-vandaag-goto-taken="1">' +
+            tile('trash', 'a') +
+            '<span class="grow"><span class="ds-item lijn">Vuilnis</span><span class="ds-sub">Vorige week, vrijdag</span></span>' +
+            '<span class="' + esc(pv.badge.cls) + '">' + esc(pv.badge.label) + '</span>' +
             ic('caret-right') +
           '</button>'
         );
+      }
+      // A4: elke taak een eigen regel met zijn eigen status
+      var myTasks = (ws.byPerson && ws.byPerson[myId]) || [];
+      if (myTasks.length) {
+        myTasks.forEach(function (ti) {
+          var tIcon = SD.dsIcons.taskIcon(ti.taak.slug || ti.taak.naam, false);
+          rows.push(
+            '<button type="button" class="ds-row" data-vandaag-goto-taken="1">' +
+              tile(tIcon, 'a') +
+              '<span class="grow"><span class="ds-item lijn">' + esc(SD.utils.capitalize(ti.taak.naam)) + '</span><span class="ds-sub">Jouw taak, ' + esc(shortDate(curMon)) + '</span></span>' +
+              '<span class="' + esc(ti.badge.cls) + '">' + esc(ti.badge.label) + '</span>' +
+              ic('caret-right') +
+            '</button>'
+          );
+        });
       } else {
         rows.push(
-          '<button type="button" class="ds-row" id="vandaag-goto-taken">' +
+          '<button type="button" class="ds-row" data-vandaag-goto-taken="1">' +
             tile('umbrella', '') +
             '<span class="grow"><span class="ds-item lijn">Vrij</span><span class="ds-sub">Jouw week, ' + esc(shortDate(curMon)) + '</span></span>' +
             ic('caret-right') +
@@ -470,12 +483,11 @@
       });
     }
 
-    var gotoTaken = container.querySelector('#vandaag-goto-taken');
-    if (gotoTaken) {
+    container.querySelectorAll('[data-vandaag-goto-taken]').forEach(function (gotoTaken) {
       gotoTaken.addEventListener('click', function () {
         if (SD.app && SD.app.setPhoneView) SD.app.setPhoneView('taken', { subtab: 'mijn' });
       });
-    }
+    });
 
     container.querySelectorAll('[data-ag-ev]').forEach(function (btn) {
       btn.addEventListener('click', function () {

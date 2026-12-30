@@ -15,12 +15,13 @@
   if (typeof module === 'object' && module.exports) {
     var r01 = require('./activiteit-kosten');
     var r04 = require('./r04-logica');
-    module.exports = factory(r01, r04);
+    var rooster = require('./rooster-engine');
+    module.exports = factory(r01, r04, rooster);
   } else {
     root.SD = root.SD || {};
-    root.SD.r06Logica = factory(root.SD.r01Logic || null, root.SD.r04Logica || null);
+    root.SD.r06Logica = factory(root.SD.r01Logic || null, root.SD.r04Logica || null, root.SD.roosterEngine || null);
   }
-})(typeof self !== 'undefined' ? self : this, function (r01Logic, r04Logica) {
+})(typeof self !== 'undefined' ? self : this, function (r01Logic, r04Logica, roosterEngine) {
   'use strict';
 
   var SEEN_POPUPS_KEY = 'sd_r06_seen_popups_v1';
@@ -272,8 +273,34 @@
     }
 
     // Controleer of een betrokken taak in deze ruil al als gedaan is gemarkeerd
+    var beurtStatussen = Array.isArray(o.beurtStatussen) ? o.beurtStatussen : null;
+    var r08Startweek = o.r08Startweek || null;
     var statussen = Array.isArray(o.statussen) ? o.statussen : [];
-    if (statussen.length > 0) {
+
+    if (beurtStatussen && Array.isArray(ruil.items) && ruil.items.length > 0) {
+      for (var bi = 0; bi < ruil.items.length; bi++) {
+        var itR08 = ruil.items[bi];
+        if (!itR08 || !itR08.week_maandag) continue;
+        if (!r08Startweek || itR08.week_maandag >= r08Startweek) {
+          var hitBeurt = beurtStatussen.some(function (bs) {
+            return bs && bs.week_maandag === itR08.week_maandag && bs.taak_id === itR08.taak_id &&
+              (bs.status === 'gedaan' || bs.status === 'gedaan_door_ander');
+          });
+          if (hitBeurt) {
+            return { ok: false, reason: 'Een van de taken in deze ruil is al gedaan. Die ruil kan niet meer terug.' };
+          }
+        } else if (statussen.length > 0) {
+          var hitOld = statussen.some(function (st) {
+            return st && st.week_maandag === itR08.week_maandag &&
+              (st.huisgenoot_id === itR08.van_huisgenoot_id || st.huisgenoot_id === itR08.naar_huisgenoot_id) &&
+              (st.status === 'gedaan' || st.status === 'gedaan_door_ander');
+          });
+          if (hitOld) {
+            return { ok: false, reason: 'Een van de taken in deze ruil is al gedaan. Die ruil kan niet meer terug.' };
+          }
+        }
+      }
+    } else if (statussen.length > 0) {
       var affected = [];
       if (Array.isArray(ruil.items) && ruil.items.length > 0) {
         ruil.items.forEach(function (it) {
@@ -542,6 +569,204 @@
     };
   }
 
+  // --- Ronde 08: gedeelde rekenfunctie voor taak- en beurtstatussen (A1–A4, B1–B6) ---
+
+  function isBeurtKlaar(status) {
+    return status === 'gedaan' || status === 'gedaan_door_ander' || status === 'vrijgesteld';
+  }
+
+  function isBeurtDone(status) {
+    return status === 'gedaan' || status === 'gedaan_door_ander';
+  }
+
+  function formatStatusBadge(status) {
+    if (status === 'gedaan') return { label: 'Gedaan', cls: 'klaar' };
+    if (status === 'vrijgesteld') return { label: 'Vrij', cls: 'klaar' };
+    if (status === 'gedaan_door_ander') return { label: 'Door ander', cls: 'klaar' };
+    if (status === '1_van_2') return { label: '1 van 2', cls: 'open' };
+    return { label: 'Nog open', cls: 'open' };
+  }
+
+  function findBeurtRow(beurtStatussen, weekMonday, taakId, beurt) {
+    if (!Array.isArray(beurtStatussen)) return null;
+    for (var i = 0; i < beurtStatussen.length; i++) {
+      var r = beurtStatussen[i];
+      if (r && r.week_maandag === weekMonday && r.taak_id === taakId && r.beurt === beurt) return r;
+    }
+    return null;
+  }
+
+  function findLegacyRow(statussen, weekMonday, huisgenootId) {
+    if (!Array.isArray(statussen)) return null;
+    for (var i = 0; i < statussen.length; i++) {
+      var r = statussen[i];
+      if (r && r.huisgenoot_id === huisgenootId && (!r.week_maandag || r.week_maandag === weekMonday)) return r;
+    }
+    return null;
+  }
+
+  /**
+   * Eén gedeelde rekenfunctie voor alle schermen (Vandaag, Mijn taak, Rooster,
+   * taakpaneel, Checken, huis-iPad, Beheer Overzicht en Taken).
+   */
+  function buildWeekTaskStatusRows(opts) {
+    var o = opts || {};
+    var st = o.state || {};
+    var weekMonday = o.weekMonday || st.week_maandag || st.huidige_week_maandag;
+    var todayStr = o.todayStr || st.amsterdam_date || getAmsterdamDateParts().dateStr;
+    var isAdmin = !!o.isAdmin;
+    var assignments = Array.isArray(o.assignments) ? o.assignments : [];
+    var hasBeurtTable = Array.isArray(st.beurt_statussen);
+    var startweek = st.r08_startweek || null;
+    var useBeurt = hasBeurtTable && (!startweek || weekMonday >= startweek);
+    var beurtStatussen = hasBeurtTable ? st.beurt_statussen : [];
+    var legacyStatussen = Array.isArray(st.statussen) ? st.statussen : [];
+
+    var rows = [];
+    var byTaakId = {};
+    var byPerson = {};
+    var checkableTotal = 0;
+    var checkableDone = 0;
+
+    for (var i = 0; i < assignments.length; i++) {
+      var ass = assignments[i];
+      var taak = ass && ass.taak;
+      if (!taak || taak.is_vrij) continue;
+      var ownerId = ass.huisgenoot_id;
+      var beurten = [];
+      var summaryStatus = 'open';
+      var isKlaar = false;
+
+      if (useBeurt && taak.is_vuilnis) {
+        var specs = [
+          { beurt: 'maandag', label: 'Maandag', datum: weekMonday },
+          { beurt: 'vrijdag', label: 'Vrijdag', datum: roosterEngine ? roosterEngine.addDays(weekMonday, 4) : weekMonday }
+        ];
+        var klaarCnt = 0;
+        for (var k = 0; k < specs.length; k++) {
+          var sp = specs[k];
+          var bRow = findBeurtRow(beurtStatussen, weekMonday, taak.id, sp.beurt);
+          var bStatus = (bRow && bRow.status) || 'open';
+          var bKlaar = isBeurtKlaar(bStatus);
+          var bDone = isBeurtDone(bStatus);
+          if (bKlaar) klaarCnt++;
+          var check = roosterEngine
+            ? roosterEngine.canToggleBeurtOnDate(todayStr, weekMonday, sp.beurt, { isAdmin: isAdmin })
+            : { ok: true, reason: '', tooEarly: false, tooLate: false };
+          beurten.push({
+            beurt: sp.beurt,
+            label: sp.label,
+            datum: sp.datum,
+            status: bStatus,
+            statusRow: bRow,
+            isDone: bDone,
+            isKlaar: bKlaar,
+            badge: formatStatusBadge(bStatus),
+            canToggle: check.ok,
+            blockedReason: check.reason,
+            tooEarly: check.tooEarly,
+            tooLate: check.tooLate
+          });
+        }
+        summaryStatus = klaarCnt === 2 ? 'gedaan' : (klaarCnt === 1 ? '1_van_2' : 'open');
+        isKlaar = klaarCnt === 2;
+      } else {
+        var row = useBeurt
+          ? findBeurtRow(beurtStatussen, weekMonday, taak.id, 'enkel')
+          : findLegacyRow(legacyStatussen, weekMonday, ownerId);
+        var s = (row && row.status) || 'open';
+        var checkEnkel = roosterEngine
+          ? roosterEngine.canToggleBeurtOnDate(todayStr, weekMonday, 'enkel', { isAdmin: isAdmin })
+          : { ok: true, reason: '', tooEarly: false, tooLate: false };
+        beurten.push({
+          beurt: 'enkel',
+          label: '',
+          datum: weekMonday,
+          status: s,
+          statusRow: row,
+          isDone: isBeurtDone(s),
+          isKlaar: isBeurtKlaar(s),
+          badge: formatStatusBadge(s),
+          canToggle: checkEnkel.ok,
+          blockedReason: checkEnkel.reason,
+          tooEarly: checkEnkel.tooEarly,
+          tooLate: checkEnkel.tooLate
+        });
+        summaryStatus = s;
+        isKlaar = isBeurtKlaar(s);
+      }
+
+      var item = {
+        weekMonday: weekMonday,
+        taak: taak,
+        taakId: taak.id || taak.slug,
+        ownerId: ownerId,
+        isSwapped: !!(ass.is_geruild || ass.is_overdracht || ass.is_ruil || ass.geruild),
+        useBeurt: useBeurt,
+        isVuilnisBeurten: !!(useBeurt && taak.is_vuilnis),
+        beurten: beurten,
+        summaryStatus: summaryStatus,
+        isKlaar: isKlaar,
+        badge: formatStatusBadge(summaryStatus)
+      };
+      rows.push(item);
+      byTaakId[item.taakId] = item;
+      if (!byPerson[ownerId]) byPerson[ownerId] = [];
+      byPerson[ownerId].push(item);
+
+      if (!taak.is_checker) {
+        checkableTotal++;
+        if (isKlaar) checkableDone++;
+      }
+    }
+
+    // B5: vrijdagbeurt van vorige week op zaterdag & zondag
+    var prevWeekVuilnis = null;
+    if (
+      useBeurt &&
+      roosterEngine &&
+      weekMonday === st.huidige_week_maandag &&
+      roosterEngine.isPreviousWeekFridayVisible(todayStr, weekMonday, startweek) &&
+      Array.isArray(o.prevWeekAssignments)
+    ) {
+      var prevMonday = roosterEngine.addDays(weekMonday, -7);
+      for (var p = 0; p < o.prevWeekAssignments.length; p++) {
+        var pa = o.prevWeekAssignments[p];
+        if (pa && pa.taak && pa.taak.is_vuilnis) {
+          var prevRow = findBeurtRow(beurtStatussen, prevMonday, pa.taak.id, 'vrijdag');
+          var prevStatus = (prevRow && prevRow.status) || 'open';
+          var prevCheck = roosterEngine.canToggleBeurtOnDate(todayStr, prevMonday, 'vrijdag', { isAdmin: isAdmin });
+          prevWeekVuilnis = {
+            weekMonday: prevMonday,
+            taak: pa.taak,
+            taakId: pa.taak.id,
+            ownerId: pa.huisgenoot_id,
+            beurt: 'vrijdag',
+            datum: roosterEngine.addDays(prevMonday, 4),
+            status: prevStatus,
+            statusRow: prevRow,
+            isDone: isBeurtDone(prevStatus),
+            isKlaar: isBeurtKlaar(prevStatus),
+            badge: formatStatusBadge(prevStatus),
+            canToggle: prevCheck.ok,
+            blockedReason: prevCheck.reason
+          };
+          break;
+        }
+      }
+    }
+
+    return {
+      useBeurt: useBeurt,
+      rows: rows,
+      byTaakId: byTaakId,
+      byPerson: byPerson,
+      checkableTotal: checkableTotal,
+      checkableDone: checkableDone,
+      prevWeekVuilnis: prevWeekVuilnis
+    };
+  }
+
   return {
     SEEN_POPUPS_KEY: SEEN_POPUPS_KEY,
     getAmsterdamDateParts: getAmsterdamDateParts,
@@ -558,6 +783,10 @@
     createIpadInactivityManager: createIpadInactivityManager,
     shouldIpadBeDark: shouldIpadBeDark,
     msUntilNextIpadThemeBoundary: msUntilNextIpadThemeBoundary,
-    createDeferredActionQueue: createDeferredActionQueue
+    createDeferredActionQueue: createDeferredActionQueue,
+    isBeurtKlaar: isBeurtKlaar,
+    isBeurtDone: isBeurtDone,
+    formatStatusBadge: formatStatusBadge,
+    buildWeekTaskStatusRows: buildWeekTaskStatusRows
   };
 });

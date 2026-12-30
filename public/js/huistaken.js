@@ -165,6 +165,95 @@
     return !!(row && (row.status === 'gedaan' || row.status === 'gedaan_door_ander'));
   }
 
+  // Ronde 08: gedeelde statusberekening voor alle schermen (A1–A4, B1–B6)
+  function getWeekTaskStatuses(st, weekMonday, isAdmin) {
+    if (!st || !SD.r06Logica || !SD.r06Logica.buildWeekTaskStatusRows) {
+      return { useBeurt: false, rows: [], byTaakId: {}, byPerson: {}, checkableTotal: 0, checkableDone: 0, prevWeekVuilnis: null };
+    }
+    var wd = computeWeek(st, weekMonday);
+    var prevAss = null;
+    if (weekMonday === st.huidige_week_maandag && SD.roosterEngine) {
+      var prevMon = SD.roosterEngine.addDays(weekMonday, -7);
+      prevAss = computeWeek(st, prevMon).assignments;
+    }
+    return SD.r06Logica.buildWeekTaskStatusRows({
+      state: st,
+      weekMonday: weekMonday,
+      assignments: wd.assignments,
+      prevWeekAssignments: prevAss,
+      todayStr: st.amsterdam_date,
+      isAdmin: !!isAdmin
+    });
+  }
+
+  function formatBeurtTaskLabel(taak, beurt) {
+    if (!taak) return 'de huistaak';
+    if (taak.is_vuilnis && (beurt === 'maandag' || beurt === 'vrijdag')) {
+      return 'vuilnis van ' + beurt;
+    }
+    return taak.naam || 'de huistaak';
+  }
+
+  // Eén gedeelde afvinkfunctie voor Mijn taak, taakpaneel en huis-iPad (C6, B5)
+  function toggleBeurt(opts) {
+    var o = opts || {};
+    var st = huistakenState;
+    if (!st) return Promise.reject(new Error('Gegevens nog niet geladen.'));
+    var weekMonday = o.weekMonday;
+    var taak = o.taak;
+    var beurt = o.beurt || 'enkel';
+    var ownerId = o.ownerId;
+    var nextDone = !!o.nextDone;
+    var bron = o.bron || 'telefoon';
+    var hgMap = buildHgMap(st);
+    var owner = hgMap[ownerId];
+    var wd = computeWeek(st, weekMonday);
+    var call = SD.api.r08ToggleTaakBeurt
+      ? SD.api.r08ToggleTaakBeurt(weekMonday, taak.id, beurt, nextDone, bron, ownerId)
+      : SD.api.toggleTaakStatus(weekMonday, ownerId, nextDone, bron);
+
+    return call.then(function () {
+      if (nextDone && wd.checkerId && wd.checkerId !== ownerId && SD.api.triggerNotificationEvent) {
+        SD.api.triggerNotificationEvent({
+          event: 'afgevinkt',
+          week_maandag: weekMonday,
+          huisgenoot_id: ownerId,
+          huisgenoot_naam: owner ? owner.naam : '',
+          taak_naam: formatBeurtTaskLabel(taak, beurt),
+          checker_id: wd.checkerId
+        }).catch(function () {});
+      }
+      // Altijd huidige week herladen (ook na afvinken vorige week, B5)
+      return loadState(null);
+    });
+  }
+
+  function renderBeurtRowsHtml(taskInfo, opts) {
+    var o = opts || {};
+    var canAct = o.canAct !== false;
+    var weekMon = taskInfo.weekMonday;
+    var taakId = taskInfo.taak.id;
+    return '<div class="beurt">' + taskInfo.beurten.map(function (b) {
+      var subText = b.isDone
+        ? (b.status === 'gedaan_door_ander' ? 'Door ander' : 'Gedaan')
+        : (b.status === 'vrijgesteld'
+          ? 'Vrij'
+          : (b.canToggle ? shortDate(b.datum) : (b.blockedReason || shortDate(b.datum))));
+      var btnHtml = '';
+      if (canAct && b.canToggle) {
+        if (b.isDone) {
+          btnHtml = '<button type="button" class="ds-btn calm" data-beurt-wk="' + esc(weekMon) + '" data-beurt-tid="' + esc(taakId) + '" data-beurt-k="' + esc(b.beurt) + '" data-beurt-next="0">Toch niet gedaan</button>';
+        } else if (b.status !== 'vrijgesteld') {
+          btnHtml = '<button type="button" class="ds-btn main" data-beurt-wk="' + esc(weekMon) + '" data-beurt-tid="' + esc(taakId) + '" data-beurt-k="' + esc(b.beurt) + '" data-beurt-next="1">Afvinken</button>';
+        }
+      }
+      return '<div class="ds-row">' +
+        '<span class="grow"><span class="ds-item lijn">' + esc(b.label) + '</span><span class="ds-sub">' + esc(subText) + '</span></span>' +
+        btnHtml +
+      '</div>';
+    }).join('') + '</div>';
+  }
+
   function getApprovedUpcomingSwaps(st, myId) {
     if (!st) return [];
     var curMon = st.huidige_week_maandag || '2026-12-21';
@@ -273,16 +362,12 @@
     var hgMap = buildHgMap(st);
     var auth = SD.settings ? SD.settings.getAuthState() : {};
     var myId = isIpad ? null : auth.huisgenootId;
-    var wd = st ? computeWeek(st, weekMonday) : { assignments: [] };
-    var ownerId = o.ownerId || null;
-    if (!ownerId && wd.assignments) {
-      var found = wd.assignments.find(function (a) { return (a.taak && (a.taak.id === taak.id || a.taak.slug === taak.slug)) || a.taak_id === taak.id; });
-      if (found) ownerId = found.huisgenoot_id;
-    }
+    var isAdmin = !isIpad && !!auth.isAdmin;
+    var ws = st ? getWeekTaskStatuses(st, weekMonday, isAdmin) : { byTaakId: {} };
+    var taskInfo = ws.byTaakId[taak.id || taak.slug] || null;
+    var ownerId = o.ownerId || (taskInfo ? taskInfo.ownerId : null);
     var owner = hgMap[ownerId];
     var isCurWeek = st && weekMonday === st.huidige_week_maandag;
-    var stRow = (isCurWeek && ownerId) ? getStatusRow(st, weekMonday, ownerId) : null;
-    var done = isDoneStatus(stRow);
     var points = Array.isArray(taak.beschrijving) ? taak.beschrijving : [];
     var canToggle = isCurWeek && ownerId && (isIpad || ownerId === myId);
     var swapForTask = (!isIpad && myId && st)
@@ -293,9 +378,20 @@
         })
       : null;
 
-    var btnLabel = done
-      ? 'Toch niet gedaan'
-      : (isIpad && owner ? ('Ik ben ' + owner.naam + ', taak afvinken') : 'Taak afvinken');
+    var actionHtml = '';
+    if (canToggle && taskInfo && taskInfo.isVuilnisBeurten) {
+      actionHtml = renderBeurtRowsHtml(taskInfo, { canAct: true });
+    } else if (canToggle && taskInfo && taskInfo.beurten[0]) {
+      var b0 = taskInfo.beurten[0];
+      if (b0.canToggle) {
+        var btnLabel = b0.isDone
+          ? 'Toch niet gedaan'
+          : (isIpad && owner ? ('Ik ben ' + owner.naam + ', taak afvinken') : 'Taak afvinken');
+        actionHtml = '<button type="button" class="ds-btn ' + (b0.isDone ? 'calm' : 'main') + ' wide" data-beurt-wk="' + esc(weekMonday) + '" data-beurt-tid="' + esc(taak.id) + '" data-beurt-k="enkel" data-beurt-next="' + (b0.isDone ? '0' : '1') + '">' + esc(btnLabel) + '</button>';
+      } else if (b0.blockedReason) {
+        actionHtml = '<p class="ds-sub" style="margin-top:10px">' + esc(b0.blockedReason) + '.</p>';
+      }
+    }
 
     var html =
       '<div class="feit">' + (owner ? person(owner.naam, owner.kleur, 'kl') : '') +
@@ -304,7 +400,7 @@
       '<ul class="punt">' +
         (points.length ? points.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') : '<li>Bekijk de taakafspraken.</li>') +
       '</ul>' +
-      (canToggle ? '<button type="button" class="ds-btn ' + (done ? 'calm' : 'main') + ' wide" id="td-toggle">' + esc(btnLabel) + '</button>' : '') +
+      actionHtml +
       (swapForTask ? '<button type="button" class="ds-btn calm wide mt" id="td-open-swap">Ruil met ' + esc(swapForTask.other_naam) + ' bekijken</button>' : '');
 
     var openFn = o.push ? SD.dsUi.pushPanel : SD.dsUi.openPanel;
@@ -312,36 +408,31 @@
       title: cap(taak.naam),
       html: html,
       onRender: function (body) {
-        var tog = body.querySelector('#td-toggle');
-        if (tog) {
-          tog.addEventListener('click', function () {
+        body.querySelectorAll('[data-beurt-k]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
             if (!SD.app || !SD.app.isOnline()) { SD.dsUi.showToast('Dit kan weer zodra je internet hebt.'); return; }
-            tog.disabled = true;
-            var nextDone = !done;
-            SD.api.toggleTaakStatus(weekMonday, ownerId, nextDone, isIpad ? 'tablet' : 'telefoon')
-              .then(function () {
-                if (nextDone && wd.checkerId && wd.checkerId !== ownerId && SD.api.triggerNotificationEvent) {
-                  SD.api.triggerNotificationEvent({
-                    event: 'afgevinkt',
-                    week_maandag: weekMonday,
-                    huisgenoot_id: ownerId,
-                    huisgenoot_naam: owner ? owner.naam : '',
-                    taak_naam: taak.naam,
-                    checker_id: wd.checkerId
-                  }).catch(function () {});
-                }
-                return loadState(weekMonday);
-              })
+            var beurt = btn.getAttribute('data-beurt-k');
+            var nextDone = btn.getAttribute('data-beurt-next') === '1';
+            btn.disabled = true;
+            toggleBeurt({
+              weekMonday: weekMonday,
+              taak: taak,
+              beurt: beurt,
+              ownerId: ownerId,
+              nextDone: nextDone,
+              bron: isIpad ? 'tablet' : 'telefoon'
+            })
               .then(function () {
                 SD.dsUi.closePanel();
-                SD.dsUi.showToast(nextDone ? (cap(taak.naam) + ' is gedaan') : (cap(taak.naam) + ' is weer open'));
+                var lbl = cap(formatBeurtTaskLabel(taak, beurt));
+                SD.dsUi.showToast(nextDone ? (lbl + ' is gedaan') : (lbl + ' is weer open'));
               })
               .catch(function (err) {
-                tog.disabled = false;
+                btn.disabled = false;
                 SD.dsUi.showToast((err && err.message) || 'Bijwerken mislukt.', { isError: true });
               });
           });
-        }
+        });
         var swBtn = body.querySelector('#td-open-swap');
         if (swBtn && swapForTask) {
           swBtn.addEventListener('click', function () {
@@ -777,35 +868,63 @@
     });
   }
 
-  // --- D8: Checker paneel ---
+  // --- D8 / B6 / A3: Checker paneel (per taak, vuilnis maandag & vrijdag apart) ---
 
   function openCheckerModal() {
     var st = huistakenState;
     if (!st) return;
     var mon = st.huidige_week_maandag;
-    var wd = computeWeek(st, mon);
+    var auth = SD.settings ? SD.settings.getAuthState() : {};
+    var isAdmin = !!auth.isAdmin;
     var hgMap = buildHgMap(st);
-    var expandedId = null;
+    var expandedKey = null;
     var showPickOther = false;
 
+    function getEntries() {
+      var curSt = huistakenState || st;
+      var ws = getWeekTaskStatuses(curSt, mon, isAdmin);
+      var out = [];
+      ws.rows.forEach(function (r) {
+        if (r.taak.is_checker) return;
+        var hg = hgMap[r.ownerId];
+        if (!hg) return;
+        if (r.isVuilnisBeurten) {
+          r.beurten.forEach(function (b) {
+            out.push({
+              key: r.taak.id + '|' + b.beurt,
+              taakId: r.taak.id,
+              beurt: b.beurt,
+              ownerId: hg.id,
+              hg: hg,
+              subLabel: 'Vuilnis, ' + b.beurt,
+              badge: b.badge
+            });
+          });
+        } else {
+          var b0 = r.beurten[0];
+          out.push({
+            key: r.taak.id + '|enkel',
+            taakId: r.taak.id,
+            beurt: 'enkel',
+            ownerId: hg.id,
+            hg: hg,
+            subLabel: cap(r.taak.naam),
+            badge: b0 ? b0.badge : r.badge
+          });
+        }
+      });
+      return out;
+    }
+
     function buildHtml() {
-      var rows = (st.taken || []).filter(function (t) { return !t.is_vrij && !t.is_checker; }).map(function (t) {
-        var ass = wd.assignments.find(function (a) { return (a.taak && a.taak.id === t.id) || a.taak_id === t.id; });
-        if (!ass) return '';
-        var hg = hgMap[ass.huisgenoot_id];
-        if (!hg) return '';
-        var sRow = getStatusRow(st, mon, hg.id);
-        var stLbl = sRow && sRow.status === 'gedaan'
-          ? 'Gedaan'
-          : (sRow && sRow.status === 'vrijgesteld'
-            ? 'Vrij'
-            : (sRow && sRow.status === 'gedaan_door_ander' ? 'Door ander' : ''));
-        var isExp = expandedId === hg.id;
+      var entries = getEntries();
+      var rows = entries.map(function (en) {
+        var isExp = expandedKey === en.key;
         return (
-          '<button type="button" class="ds-row' + (isExp ? ' noline' : '') + '" data-chk-p="' + esc(hg.id) + '" aria-expanded="' + (isExp ? 'true' : 'false') + '">' +
-            person(hg.naam, hg.kleur) +
-            '<span class="grow"><span class="ds-item lijn">' + esc(hg.naam) + '</span><span class="ds-sub">' + esc(cap(t.naam)) + '</span></span>' +
-            '<span class="' + (stLbl ? 'klaar' : 'open') + '">' + (stLbl || 'Nog open') + '</span>' +
+          '<button type="button" class="ds-row' + (isExp ? ' noline' : '') + '" data-chk-k="' + esc(en.key) + '" aria-expanded="' + (isExp ? 'true' : 'false') + '">' +
+            person(en.hg.naam, en.hg.kleur) +
+            '<span class="grow"><span class="ds-item lijn">' + esc(en.hg.naam) + '</span><span class="ds-sub">' + esc(en.subLabel) + '</span></span>' +
+            '<span class="' + esc(en.badge.cls) + '">' + esc(en.badge.label) + '</span>' +
           '</button>' +
           (isExp
             ? '<div style="padding-bottom:14px;border-bottom:1px solid var(--line)">' +
@@ -816,7 +935,7 @@
                 '</div>' +
                 (showPickOther
                   ? '<p class="ds-sub mt" style="margin-bottom:8px">Wie deed het?</p><div class="ds-chips one">' +
-                      (st.huisgenoten || []).filter(function (x) { return x.id !== hg.id; }).map(function (x) {
+                      ((huistakenState || st).huisgenoten || []).filter(function (x) { return x.id !== en.ownerId; }).map(function (x) {
                         return '<button type="button" data-chk-other="' + esc(x.id) + '">' + esc(x.naam) + '</button>';
                       }).join('') +
                     '</div>'
@@ -829,10 +948,12 @@
     }
 
     function bind(body) {
-      body.querySelectorAll('[data-chk-p]').forEach(function (btn) {
+      var entries = getEntries();
+      function currentEntry() { return entries.find(function (e) { return e.key === expandedKey; }); }
+      body.querySelectorAll('[data-chk-k]').forEach(function (btn) {
         btn.addEventListener('click', function () {
-          var id = btn.getAttribute('data-chk-p');
-          expandedId = expandedId === id ? null : id;
+          var k = btn.getAttribute('data-chk-k');
+          expandedKey = expandedKey === k ? null : k;
           showPickOther = false;
           SD.dsUi.updatePanelContent(buildHtml(), bind);
         });
@@ -841,10 +962,15 @@
         btn.addEventListener('click', function () {
           var val = btn.getAttribute('data-chk-s');
           if (val === 'ander') { showPickOther = true; SD.dsUi.updatePanelContent(buildHtml(), bind); return; }
-          SD.api.checkerUpdateStatus(mon, expandedId, val, null)
-            .then(function () { return loadState(mon); })
+          var en = currentEntry();
+          if (!en) return;
+          var call = SD.api.r08CheckerUpdateBeurt
+            ? SD.api.r08CheckerUpdateBeurt(mon, en.taakId, en.beurt, val, null, null, isAdmin ? 'admin' : 'checker', en.ownerId)
+            : SD.api.checkerUpdateStatus(mon, en.ownerId, val, null);
+          call
+            .then(function () { return loadState(null); })
             .then(function () {
-              expandedId = null;
+              expandedKey = null;
               showPickOther = false;
               SD.dsUi.updatePanelContent(buildHtml(), bind);
             })
@@ -854,10 +980,15 @@
       body.querySelectorAll('[data-chk-other]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var otherId = btn.getAttribute('data-chk-other');
-          SD.api.checkerUpdateStatus(mon, expandedId, 'gedaan_door_ander', otherId)
-            .then(function () { return loadState(mon); })
+          var en = currentEntry();
+          if (!en) return;
+          var call = SD.api.r08CheckerUpdateBeurt
+            ? SD.api.r08CheckerUpdateBeurt(mon, en.taakId, en.beurt, 'gedaan_door_ander', otherId, null, isAdmin ? 'admin' : 'checker', en.ownerId)
+            : SD.api.checkerUpdateStatus(mon, en.ownerId, 'gedaan_door_ander', otherId);
+          call
+            .then(function () { return loadState(null); })
             .then(function () {
-              expandedId = null;
+              expandedKey = null;
               showPickOther = false;
               SD.dsUi.updatePanelContent(buildHtml(), bind);
             })
@@ -879,10 +1010,31 @@
     }
     var mon = getMondayByOffset(st, weekOffset);
     var wd = computeWeek(st, mon);
+    var ws = getWeekTaskStatuses(st, mon, false);
     var hgMap = buildHgMap(st);
     var label = weekOffset === 0 ? 'Deze week' : (weekOffset === 1 ? 'Volgende week' : ('Over ' + weekOffset + ' weken'));
     var realTasks = (st.taken || []).filter(function (t) { return !t.is_vrij; });
     var freeNames = wd.freeIds.map(function (id) { return hgMap[id] ? hgMap[id].naam : ''; }).filter(Boolean);
+
+    // B5: vrijdagbeurt vorige week boven de 8 kaarten op zaterdag en zondag
+    var prevBannerHtml = '';
+    if (weekOffset === 0 && ws.prevWeekVuilnis) {
+      var pv = ws.prevWeekVuilnis;
+      var pvOwner = hgMap[pv.ownerId];
+      prevBannerHtml =
+        '<div class="ds-list" style="margin-bottom:16px">' +
+          '<div class="ds-row">' +
+            tile('trash', 'a') +
+            '<span class="grow">' +
+              '<span class="ds-item lijn">Vuilnis, vorige week' + (pvOwner ? ' · ' + esc(pvOwner.naam) : '') + '</span>' +
+              '<span class="ds-sub">' + (pv.isDone ? 'Vrijdag, gedaan' : 'Vrijdag, kan nog t/m zondag') + '</span>' +
+            '</span>' +
+            (pv.canToggle
+              ? '<button type="button" class="ds-btn ' + (pv.isDone ? 'calm' : 'soft') + '" id="ipad-prev-vuilnis-btn">' + (pv.isDone ? 'Toch niet' : 'Afvinken') + '</button>'
+              : '') +
+          '</div>' +
+        '</div>';
+    }
 
     container.innerHTML =
       '<header class="ds-top">' +
@@ -895,15 +1047,18 @@
         '<span class="sp"></span>' +
         '<button type="button" class="ds-btn soft" id="ht-drie-btn">Komende 3 maanden</button>' +
       '</header>' +
+      prevBannerHtml +
       '<div class="tk">' +
         realTasks.map(function (t) {
-          var ass = wd.assignments.find(function (a) { return (a.taak && a.taak.id === t.id) || a.taak_id === t.id; });
-          var hg = ass ? hgMap[ass.huisgenoot_id] : null;
-          var done = weekOffset === 0 && hg && isDoneStatus(getStatusRow(st, mon, hg.id));
+          var taskInfo = ws.byTaakId[t.id || t.slug];
+          var hg = taskInfo ? hgMap[taskInfo.ownerId] : null;
+          var badgeHtml = (weekOffset === 0 && taskInfo)
+            ? '<span class="' + esc(taskInfo.badge.cls) + '">' + esc(taskInfo.badge.label) + '</span>'
+            : '';
           return '<button type="button" class="ds-card" data-ipad-taak="' + esc(t.id || t.slug) + '">' +
             tile(SD.dsIcons.taskIcon(t.slug || t.naam, false), 'a', 'big') +
             '<span class="grow"><b>' + esc(cap(t.naam)) + '</b></span>' +
-            (done ? '<span class="klaar">Gedaan</span>' : (weekOffset === 0 ? '<span class="open">Nog open</span>' : '')) +
+            badgeHtml +
             (hg ? '<span class="wie2">' + person(hg.naam, hg.kleur) + '<span>' + esc(hg.naam) + '</span></span>' : '') +
           '</button>';
         }).join('') +
@@ -913,6 +1068,18 @@
     container.querySelector('#ht-wk-prev').addEventListener('click', function () { weekOffset = Math.max(0, weekOffset - 1); renderIpadHuistakenPage(container); });
     container.querySelector('#ht-wk-next').addEventListener('click', function () { weekOffset = Math.min(MAX_WEEKS - 1, weekOffset + 1); renderIpadHuistakenPage(container); });
     container.querySelector('#ht-drie-btn').addEventListener('click', function () { openThreeMonthsPanel('huis', true); });
+    var pvBtn = container.querySelector('#ipad-prev-vuilnis-btn');
+    if (pvBtn && ws.prevWeekVuilnis) {
+      pvBtn.addEventListener('click', function () {
+        if (!SD.app || !SD.app.isOnline()) { SD.dsUi.showToast('Dit kan weer zodra je internet hebt.'); return; }
+        var pv = ws.prevWeekVuilnis;
+        var nextDone = !pv.isDone;
+        pvBtn.disabled = true;
+        toggleBeurt({ weekMonday: pv.weekMonday, taak: pv.taak, beurt: 'vrijdag', ownerId: pv.ownerId, nextDone: nextDone, bron: 'tablet' })
+          .then(function () { SD.dsUi.showToast(nextDone ? 'Vuilnis van vrijdag is gedaan' : 'Vuilnis van vrijdag is weer open'); })
+          .catch(function (err) { pvBtn.disabled = false; SD.dsUi.showToast((err && err.message) || 'Bijwerken mislukt.', { isError: true }); });
+      });
+    }
     container.querySelectorAll('[data-ipad-taak]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var id = btn.getAttribute('data-ipad-taak');
@@ -960,21 +1127,53 @@
     var contentHtml = '';
     if (activeSubtab === 'mijn') {
       var wd0 = computeWeek(st, curMon);
-      var myNow = (wd0.byPersonTasks && wd0.byPersonTasks[myId]) || [];
-      var stRow = getStatusRow(st, curMon, myId);
-      var isDone = isDoneStatus(stRow);
+      var ws0 = getWeekTaskStatuses(st, curMon, !!auth.isAdmin);
+      var myNow = (ws0.byPerson && myId && ws0.byPerson[myId]) || [];
+
+      // B5: vrijdagbeurt van vorige week op zaterdag & zondag onder "Vorige week"
+      var prevHtml = '';
+      if (ws0.prevWeekVuilnis && ws0.prevWeekVuilnis.ownerId === myId) {
+        var pv = ws0.prevWeekVuilnis;
+        prevHtml =
+          '<h2 class="ds-section" style="margin-top:4px">Vorige week</h2>' +
+          '<div class="ds-list">' +
+            '<div class="ds-row">' +
+              tile('trash', 'a') +
+              '<span class="grow">' +
+                '<span class="ds-item lijn">Vuilnis</span>' +
+                '<span class="ds-sub">' + (pv.isDone ? 'Vrijdag, gedaan' : 'Vrijdag, kan nog t/m zondag') + '</span>' +
+              '</span>' +
+              (pv.canToggle
+                ? '<button type="button" class="ds-btn ' + (pv.isDone ? 'calm' : 'soft') + '" data-beurt-wk="' + esc(pv.weekMonday) + '" data-beurt-tid="' + esc(pv.taak.id) + '" data-beurt-k="vrijdag" data-beurt-next="' + (pv.isDone ? '0' : '1') + '">' + (pv.isDone ? 'Toch niet' : 'Afvinken') + '</button>'
+                : '') +
+            '</div>' +
+          '</div>' +
+          '<h2 class="ds-section">Deze week</h2>';
+      }
 
       var cardHtml = myNow.length
-        ? myNow.map(function (mt) {
-            var pts = Array.isArray(mt.taak.beschrijving) ? mt.taak.beschrijving : [];
+        ? myNow.map(function (taskInfo) {
+            var taak = taskInfo.taak;
+            var pts = Array.isArray(taak.beschrijving) ? taak.beschrijving : [];
+            var actHtml = '';
+            if (taskInfo.isVuilnisBeurten) {
+              actHtml = renderBeurtRowsHtml(taskInfo, { canAct: true });
+            } else if (taskInfo.beurten[0]) {
+              var b0 = taskInfo.beurten[0];
+              if (b0.canToggle) {
+                actHtml = '<button type="button" class="ds-btn ' + (b0.isDone ? 'calm' : 'main') + ' wide" data-beurt-wk="' + esc(curMon) + '" data-beurt-tid="' + esc(taak.id) + '" data-beurt-k="enkel" data-beurt-next="' + (b0.isDone ? '0' : '1') + '">' + (b0.isDone ? 'Toch niet gedaan' : 'Taak afvinken') + '</button>';
+              } else if (b0.blockedReason) {
+                actHtml = '<p class="ds-sub" style="margin:10px 4px 0">' + esc(b0.blockedReason) + '.</p>';
+              }
+            }
             return '<section class="ds-card big taak-groot">' +
-              '<div class="kopje">' + tile(SD.dsIcons.taskIcon(mt.taak.slug || mt.taak.naam, false), 'a', 'big') +
-                (isDone ? '<span class="klaar">Gedaan</span>' : '<span class="open">Nog open</span>') +
+              '<div class="kopje">' + tile(SD.dsIcons.taskIcon(taak.slug || taak.naam, false), 'a', 'big') +
+                '<span class="' + esc(taskInfo.badge.cls) + '">' + esc(taskInfo.badge.label) + '</span>' +
               '</div>' +
-              '<h2 class="ds-title">' + esc(cap(mt.taak.naam)) + '</h2>' +
+              '<h2 class="ds-title">' + esc(cap(taak.naam)) + '</h2>' +
               '<p class="ds-sub">Week van ' + esc(shortDate(curMon)) + '</p>' +
               '<ul class="punt">' + pts.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' +
-              '<button type="button" class="ds-btn ' + (isDone ? 'calm' : 'main') + ' wide" data-ht-my-toggle="1">' + (isDone ? 'Toch niet gedaan' : 'Taak afvinken') + '</button>' +
+              actHtml +
             '</section>';
           }).join('')
         : '<section class="ds-card big taak-groot">' +
@@ -1001,39 +1200,38 @@
 
       var checkerHtml = '';
       if (wd0.checkerId === myId || auth.isAdmin) {
-        var realTasksForChecker = (st.taken || []).filter(function (t) { return !t.is_vrij && !t.is_checker; });
-        var totalTasks = realTasksForChecker.length;
-        var doneCount = realTasksForChecker.filter(function (t) {
-          var ass = wd0.assignments.find(function (a) { return (a.taak && a.taak.id === t.id) || a.taak_id === t.id; });
-          return ass && isDoneStatus(getStatusRow(st, curMon, ass.huisgenoot_id));
-        }).length;
         checkerHtml =
           '<h2 class="ds-section">Als jij checker bent</h2>' +
           '<div class="ds-list">' +
             '<button type="button" class="ds-row" id="ht-checker-btn">' +
               tile('clipboard-text', 'a') +
-              '<span class="grow"><span class="ds-item lijn">' + doneCount + ' van ' + totalTasks + ' klaar</span><span class="ds-sub">Taken controleren en afvinken</span></span>' +
+              '<span class="grow"><span class="ds-item lijn">' + ws0.checkableDone + ' van ' + ws0.checkableTotal + ' klaar</span><span class="ds-sub">Taken controleren en afvinken</span></span>' +
               ic('caret-right') +
             '</button>' +
           '</div>';
       }
 
-      contentHtml = cardHtml +
+      contentHtml = prevHtml + cardHtml +
         '<h2 class="ds-section">Daarna</h2><div class="ds-list">' + nextRows + '</div>' +
         '<button type="button" class="ds-btn soft wide mt" id="ht-drie-btn">Komende 3 maanden</button>' +
         checkerHtml;
     } else if (activeSubtab === 'rooster') {
       var monR = getMondayByOffset(st, weekOffset);
       var wdR = computeWeek(st, monR);
+      var wsR = getWeekTaskStatuses(st, monR, !!auth.isAdmin);
       var wLabel = weekOffset === 0 ? 'Deze week' : (weekOffset === 1 ? 'Volgende week' : ('Over ' + weekOffset + ' weken'));
       var rRows = (st.taken || []).filter(function (t) { return !t.is_vrij; }).map(function (t) {
-        var ass = wdR.assignments.find(function (a) { return (a.taak && a.taak.id === t.id) || a.taak_id === t.id; });
-        var owner = ass ? hgMap[ass.huisgenoot_id] : null;
+        var taskInfo = wsR.byTaakId[t.id || t.slug];
+        var owner = taskInfo ? hgMap[taskInfo.ownerId] : null;
         var isMe = owner && owner.id === myId;
-        var done = weekOffset === 0 && owner && isDoneStatus(getStatusRow(st, monR, owner.id));
+        var done = weekOffset === 0 && taskInfo && taskInfo.isKlaar;
+        var partial = weekOffset === 0 && taskInfo && taskInfo.summaryStatus === '1_van_2';
+        var subParts = [];
+        if (partial) subParts.push('1 van 2 gedaan');
+        if (taskInfo && taskInfo.isSwapped) subParts.push('Geruild');
         return '<button type="button" class="ds-row' + (isMe ? ' jij' : '') + '" data-ht-open="' + esc(monR + '|' + (t.id || t.slug)) + '">' +
           tile(SD.dsIcons.taskIcon(t.slug || t.naam, false), 'a') +
-          '<span class="grow"><span class="ds-item lijn">' + esc(cap(t.naam)) + '</span>' + (ass && (ass.is_geruild || ass.is_ruil) ? '<span class="ds-sub">Geruild</span>' : '') + '</span>' +
+          '<span class="grow"><span class="ds-item lijn">' + esc(cap(t.naam)) + '</span>' + (subParts.length ? '<span class="ds-sub">' + esc(subParts.join(' · ')) + '</span>' : '') + '</span>' +
           (done ? '<span class="gd" aria-label="Gedaan">' + ic('check') + '</span>' : '') +
           (owner ? '<span class="wie">' + esc(isMe ? 'Jij' : owner.naam) + person(owner.naam, owner.kleur) + '</span>' : '') +
         '</button>';
@@ -1153,20 +1351,23 @@
     var chkBtn = container.querySelector('#ht-checker-btn');
     if (chkBtn) chkBtn.addEventListener('click', openCheckerModal);
 
-    container.querySelectorAll('[data-ht-my-toggle]').forEach(function (myTog) {
+    container.querySelectorAll('[data-beurt-k]').forEach(function (myTog) {
       myTog.addEventListener('click', function () {
         if (!SD.app || !SD.app.isOnline()) { SD.dsUi.showToast('Dit kan weer zodra je internet hebt.'); return; }
-        var stRow = getStatusRow(st, curMon, myId);
-        var nextDone = !isDoneStatus(stRow);
-        container.querySelectorAll('[data-ht-my-toggle]').forEach(function (b) { b.disabled = true; });
-        SD.api.toggleTaakStatus(curMon, myId, nextDone, 'telefoon')
-          .then(function () { return loadState(curMon); })
+        var wk = myTog.getAttribute('data-beurt-wk');
+        var tid = myTog.getAttribute('data-beurt-tid');
+        var beurt = myTog.getAttribute('data-beurt-k');
+        var nextDone = myTog.getAttribute('data-beurt-next') === '1';
+        var taak = (st.taken || []).find(function (t) { return t.id === tid; });
+        if (!taak) return;
+        myTog.disabled = true;
+        toggleBeurt({ weekMonday: wk, taak: taak, beurt: beurt, ownerId: myId, nextDone: nextDone, bron: 'telefoon' })
           .then(function () {
-            if (SD.app && SD.app.renderAll) SD.app.renderAll();
-            SD.dsUi.showToast(nextDone ? 'Taak is gedaan' : 'Taak is weer open');
+            var lbl = cap(formatBeurtTaskLabel(taak, beurt));
+            SD.dsUi.showToast(nextDone ? (lbl + ' is gedaan') : (lbl + ' is weer open'));
           })
           .catch(function (err) {
-            container.querySelectorAll('[data-ht-my-toggle]').forEach(function (b) { b.disabled = false; });
+            myTog.disabled = false;
             SD.dsUi.showToast((err && err.message) || 'Bijwerken mislukt.', { isError: true });
           });
       });
@@ -1254,6 +1455,7 @@
     getRuilAanpassingen: function () { return ruilAanpassingen; },
     isR06RpcAvailable: function () { return r06RpcAvailable; },
     computeWeek: computeWeek,
+    getWeekTaskStatuses: getWeekTaskStatuses,
     getApprovedUpcomingSwaps: getApprovedUpcomingSwaps,
     summarizeSwapForUser: summarizeSwapForUser,
     summarizeAanpassing: summarizeAanpassing,

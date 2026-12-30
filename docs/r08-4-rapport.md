@@ -3,8 +3,8 @@
 **Branch:** r08-vuilnis-prijs-anytimers (gepusht, niet gemerged) · **Laatste commit:** (wordt bijgewerkt) · **Status:** bezig
 
 ## Voortgangslogboek
-- [x] Stap 1: `supabase/migration_r08.sql`, mock-server en DB-tests (`tests/db/r08-draaien.sh` + `r08-test.sql`) gebouwd en groen gedraaid in Docker Postgres 16.
-- [ ] Stap 2: Taken los & vuilnis twee keer in schermen en gedeelde logica.
+- [x] Stap 1: `supabase/migration_r08.sql`, mock-server en DB-tests (`tests/db/r08-draaien.sh` + `r08-test.sql`) gebouwd en groen gedraaid in Docker Postgres 16 (commit `b59a4e6`).
+- [x] Stap 2: Taken los & vuilnis twee keer in `rooster-engine.js`, `r06-logica.js`, `api.js`, `huistaken.js`, `vandaag.js`, `macbook.js` en `app.css`.
 - [ ] Stap 3: Meldingen ma/di/vr/za + meldingenlijst.
 - [ ] Stap 4: Prijs met ingangsdatum in Beheer.
 - [ ] Stap 5: Anytimers in huis, onderste balk iPhone en afronden.
