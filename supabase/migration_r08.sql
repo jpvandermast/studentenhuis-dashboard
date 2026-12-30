@@ -1737,14 +1737,14 @@ BEGIN
 
   v_vanaf_ts := (v_vanaf_dag::timestamp AT TIME ZONE 'Europe/Amsterdam');
 
-  -- Snapshot en update van alle actieve turven vanaf 00:00 Amsterdam met andere prijs
+  -- Snapshot van alle actieve turven vanaf 00:00 Amsterdam, ook die de prijs al hadden: zo weet
+  -- ongedaan maken welke turven er pas na het opslaan bijkwamen (ook laat verstuurde offline turven).
   WITH doel AS (
     SELECT t.id, t.aantal, t.prijs_centen
     FROM public.sd_turven t
     WHERE t.product_id = p_product_id
       AND t.ongedaan_op IS NULL
       AND t.created_at >= v_vanaf_ts
-      AND t.prijs_centen <> p_nieuwe_prijs_centen
     FOR UPDATE
   ),
   upd AS (
@@ -1752,15 +1752,15 @@ BEGIN
     SET prijs_centen = p_nieuwe_prijs_centen
     FROM doel d
     WHERE t.id = d.id
-    RETURNING d.id, d.aantal, d.prijs_centen AS oude_prijs
+      AND d.prijs_centen <> p_nieuwe_prijs_centen
   )
   SELECT
-    COALESCE(jsonb_agg(jsonb_build_object('id', u.id, 'prijs_centen', u.oude_prijs)), '[]'::jsonb),
-    COUNT(*)::integer,
-    COALESCE(SUM(u.aantal), 0)::integer,
-    COALESCE(SUM(u.aantal * (p_nieuwe_prijs_centen - u.oude_prijs)), 0)::integer
+    COALESCE(jsonb_agg(jsonb_build_object('id', d.id, 'prijs_centen', d.prijs_centen)), '[]'::jsonb),
+    (COUNT(*) FILTER (WHERE d.prijs_centen <> p_nieuwe_prijs_centen))::integer,
+    COALESCE(SUM(d.aantal) FILTER (WHERE d.prijs_centen <> p_nieuwe_prijs_centen), 0)::integer,
+    COALESCE(SUM(d.aantal * (p_nieuwe_prijs_centen - d.prijs_centen)), 0)::integer
   INTO v_oude_turven, v_rijen, v_aantal, v_verschil
-  FROM upd u;
+  FROM doel d;
 
   INSERT INTO public.sd_prijswijzigingen (
     product_id, oude_prijs_centen, nieuwe_prijs_centen, geldt_vanaf, oude_turf_prijzen, aangemaakt_op
@@ -1871,12 +1871,12 @@ BEGIN
     AND t.ongedaan_op IS NULL;
   GET DIAGNOSTICS v_hersteld = ROW_COUNT;
 
-  -- Turven die na het opslaan zijn aangemaakt krijgen de prijs die nu (na undo) geldt
+  -- Turven die na het opslaan zijn binnengekomen krijgen de prijs die nu (na undo) geldt
   UPDATE public.sd_turven t
   SET prijs_centen = public.sd_r08_prijs_op_moment(v_w.product_id, t.created_at)
   WHERE t.product_id = v_w.product_id
     AND t.ongedaan_op IS NULL
-    AND t.created_at >= v_w.aangemaakt_op
+    AND t.created_at >= v_w.geldt_vanaf
     AND NOT EXISTS (
       SELECT 1 FROM jsonb_array_elements(v_w.oude_turf_prijzen) item
       WHERE (item->>'id')::uuid = t.id

@@ -38,6 +38,7 @@ DECLARE
   v_t_act uuid;
   v_t_undone uuid;
   v_t_live uuid;
+  v_t_laat uuid;
   v_p integer;
   v_close jsonb;
   v_jaar jsonb;
@@ -309,12 +310,20 @@ BEGIN
     RAISE EXCEPTION 'FOUT: live turf kreeg niet 45 maar %', v_res->'turf'->>'prijs_centen';
   END IF;
 
+  -- D tussendoor, offline: telefoon was zonder internet, turfde een uur vóór het opslaan en verstuurt nu pas -> krijgt 45
+  v_res := public.sd_add_turf(v_hg[3], v_prod_bier, NULL, now() - interval '1 hour', 'offline');
+  v_t_laat := (v_res->'turf'->>'id')::uuid;
+  IF (v_res->'turf'->>'prijs_centen')::integer <> 45 THEN
+    RAISE EXCEPTION 'FOUT: late offline turf kreeg niet 45 maar %', v_res->'turf'->>'prijs_centen';
+  END IF;
+
   -- D8: Ongedaan maken -> oude prijzen (52, 40, 40) terug én live turf terug naar 40!
   PERFORM public.sd_r08_undo_prijswijziging(v_w1_id);
   IF (SELECT prijs_centen FROM public.sd_turven WHERE id = v_t_old) <> 52 THEN RAISE EXCEPTION 'FOUT: undo v_t_old'; END IF;
   IF (SELECT prijs_centen FROM public.sd_turven WHERE id = v_t_mid) <> 40 THEN RAISE EXCEPTION 'FOUT: undo v_t_mid'; END IF;
   IF (SELECT prijs_centen FROM public.sd_turven WHERE id = v_t_act) <> 40 THEN RAISE EXCEPTION 'FOUT: undo v_t_act'; END IF;
   IF (SELECT prijs_centen FROM public.sd_turven WHERE id = v_t_live) <> 40 THEN RAISE EXCEPTION 'FOUT: undo v_t_live'; END IF;
+  IF (SELECT prijs_centen FROM public.sd_turven WHERE id = v_t_laat) <> 40 THEN RAISE EXCEPTION 'FOUT: undo late offline turf'; END IF;
   IF (SELECT prijs_centen FROM public.sd_producten WHERE id = v_prod_bier) <> 40 THEN RAISE EXCEPTION 'FOUT: undo product'; END IF;
 
   -- D gestapeld: start 52, wijziging 1 = 40 vanaf v_vandaag - 1, wijziging 2 = 45 vanaf v_vandaag - 3
